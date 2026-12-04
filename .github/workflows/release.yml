@@ -103,6 +103,9 @@ jobs:
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          # The organization App is installed on several repositories; scope the token to this one.
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
           permission-contents: write
           # GitHub checks workflow-file differences when tagging an older main commit.
           permission-workflows: write

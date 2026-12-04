@@ -177,12 +177,15 @@ to an unauthenticated request. Before the first publication, a repository
 administrator must configure and verify the following controls.
 
 - Restrict the `release` environment to the single **Branch** rule `main`.
-  Leave the tag rule list empty. Install a dedicated release App on this
-  repository and keep it off branch bypass lists. Allow the commit of
-  `actions/create-github-app-token` pinned in the [Release workflow].
+  Leave the tag rule list empty. Add this repository to the selected
+  repositories of the organization release App and keep the App off branch
+  bypass lists. Allow the commit of `actions/create-github-app-token` pinned
+  in the [Release workflow].
 - In that environment set variables `RELEASE_APP_CLIENT_ID` and
   `RELEASE_SIGNING_FINGERPRINT`, and secrets `RELEASE_APP_PRIVATE_KEY`
-  (App PEM) and `RELEASE_SIGNING_KEY` (armored OpenPGP secret key).
+  (an App PEM generated only for this repository) and `RELEASE_SIGNING_KEY`
+  (armored OpenPGP secret key). The publication job requests its App token
+  for this repository only.
   Record the approved signing fingerprint, key owner and public verification
   key independently of the workflow. The release App needs **Contents** and
   **Workflows** write permissions so it can tag the tested commit even if
