@@ -211,7 +211,7 @@ compiles both layout probes. The CTest runner still requires every v0.1.0 case.
 
 | Addition | Interface |
 | --- | --- |
-| Header | `opentlv/core/structure.h`, included by `<opentlv/tlv.h>`. |
+| Headers | `opentlv/core/structure.h` and `opentlv/io/reader/tree_reader.h`, both included by `<opentlv/tlv.h>`. |
 | Core function | `tlv_classify(const tlv_classifier_t *, const tlv_tag_t *, tlv_kind_t *)`. Core now exports 11 functions. |
 | Result codes | `TLV_ERR_NESTING` = 7 in `TLV_CATEGORY_MALFORMED_DATA` and `TLV_ERR_DEPTH` = 15 in `TLV_CATEGORY_CAPACITY`, filling gaps in `tlv_result_t`. The C++ `opentlv::core::result` adds `nesting` and `depth`. |
 | C enums | `tlv_kind_t`: `TLV_KIND_PRIMITIVE` = 0, `TLV_KIND_CONSTRUCTED` = 1. `tlv_event_kind_t`: `TLV_EVENT_BEGIN` = 1, `TLV_EVENT_ELEMENT` = 2, `TLV_EVENT_END` = 3. |
@@ -219,10 +219,14 @@ compiles both layout probes. The CTest runner still requires every v0.1.0 case.
 | `tlv_classifier_t` | `tlv_classify_fn_t classify`, `void *context` |
 | `tlv_event_t` | `tlv_event_kind_t kind`, `size_t depth`, `size_t offset`, `tlv_element_t element` |
 | `tlv_frame_t` | `size_t start`, `size_t end` |
+| IO functions | `tlv_tree_reader_init(tlv_tree_reader_t *, const uint8_t *, size_t, const tlv_fixed_format_t *, const tlv_classifier_t *, tlv_frame_t *, size_t)`, `tlv_tree_reader_next(tlv_tree_reader_t *, tlv_event_t *)`, `tlv_tree_reader_next_with_diagnostic(tlv_tree_reader_t *, tlv_event_t *, tlv_diagnostic_t *)` and `tlv_tree_reader_skip(tlv_tree_reader_t *)`. IO now exports 14 functions. |
+| `tlv_tree_reader_t` | `const uint8_t *data`, `size_t size`, `size_t pos`, `tlv_fixed_format_t format`, `tlv_classifier_t classifier`, `tlv_frame_t *frames`, `size_t capacity`, `size_t depth` |
 
 On x86-64, `tlv_classifier_t` and `tlv_frame_t` occupy 16 bytes and
 `tlv_event_t` occupies 56 bytes with the element at offset 24. On Win32 with
 MSVC packing, the first two occupy 8 bytes. `tlv_event_t` occupies 40 bytes,
 and four bytes of padding place its element at offset 16 with eight-byte alignment.
+`tlv_tree_reader_t` occupies 11 pointer-sized words, 88 bytes on x86-64 and
+44 bytes on Win32. Its first four members have the offsets of `tlv_reader_t`.
 No existing record, signature or enumerator value changes.
 The [structural contracts](structural-io.md) describe the behavior.

@@ -23,6 +23,14 @@ CHECK_MEMBER(tlv_event_t, offset, size_t);
 CHECK_MEMBER(tlv_event_t, element, tlv_element_t);
 CHECK_MEMBER(tlv_frame_t, start, size_t);
 CHECK_MEMBER(tlv_frame_t, end, size_t);
+CHECK_MEMBER(tlv_tree_reader_t, data, const uint8_t *);
+CHECK_MEMBER(tlv_tree_reader_t, size, size_t);
+CHECK_MEMBER(tlv_tree_reader_t, pos, size_t);
+CHECK_MEMBER(tlv_tree_reader_t, format, tlv_fixed_format_t);
+CHECK_MEMBER(tlv_tree_reader_t, classifier, tlv_classifier_t);
+CHECK_MEMBER(tlv_tree_reader_t, frames, tlv_frame_t *);
+CHECK_MEMBER(tlv_tree_reader_t, capacity, size_t);
+CHECK_MEMBER(tlv_tree_reader_t, depth, size_t);
 #undef CHECK_MEMBER
 
 static_assert(TLV_ERR_NESTING == 7 && TLV_ERR_DEPTH == 15);
@@ -57,5 +65,15 @@ static_assert(layout<tlv_event_t>(event_element + sizeof(tlv_element_t), 8));
 static_assert(offsetof(tlv_event_t, kind) == 0 && offsetof(tlv_event_t, depth) == word);
 static_assert(offsetof(tlv_event_t, offset) == 2 * word &&
               offsetof(tlv_event_t, element) == event_element);
+
+// The leading members match tlv_reader_t. The classifier and workspace follow.
+static_assert(layout<tlv_tree_reader_t>(11 * word, word));
+static_assert(offsetof(tlv_tree_reader_t, data) == 0 && offsetof(tlv_tree_reader_t, size) == word);
+static_assert(offsetof(tlv_tree_reader_t, pos) == 2 * word &&
+              offsetof(tlv_tree_reader_t, format) == 3 * word);
+static_assert(offsetof(tlv_tree_reader_t, classifier) == 6 * word &&
+              offsetof(tlv_tree_reader_t, frames) == 8 * word);
+static_assert(offsetof(tlv_tree_reader_t, capacity) == 9 * word &&
+              offsetof(tlv_tree_reader_t, depth) == 10 * word);
 } // namespace
 #endif

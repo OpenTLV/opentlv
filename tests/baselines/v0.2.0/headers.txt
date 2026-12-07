@@ -26,6 +26,7 @@ opentlv/core/value.hpp
 opentlv/io/export.h
 opentlv/io/reader/reader.h
 opentlv/io/reader/reader.hpp
+opentlv/io/reader/tree_reader.h
 opentlv/io/writer/writer.h
 opentlv/io/writer/writer.hpp
 opentlv/tlv.h
