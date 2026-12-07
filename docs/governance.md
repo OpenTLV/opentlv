@@ -152,8 +152,9 @@ It checks out the release tools separately from the candidate. The
    [Fixed TLV workflow] at that same SHA and runs the online zizmor audit.
    A direct manual Fixed TLV run uses the offline audit. The archive check builds
    and tests the source distribution for the requested version, including
-   any prerelease suffix. Keep the [Full CI evidence](quality.md#full-ci-and-release-evidence).
-   A preview ends after Full CI, before the signing key or publisher is used.
+   any prerelease suffix, and writes its `SHA256SUMS`. Keep the [Full CI evidence](quality.md#full-ci-and-release-evidence).
+   A preview ends after Full CI, before attestation, the signing key or the
+   publisher is used.
 
 To rehearse locally, use Python 3.11 or newer, Git, GnuPG and a checkout
 of `OpenTLV/.github` at the pinned commit above. From the candidate
@@ -179,8 +180,11 @@ administrator must configure and verify the following controls.
 - Restrict the `release` environment to the single **Branch** rule `main`.
   Leave the tag rule list empty. Add this repository to the selected
   repositories of the organization release App and keep the App off branch
-  bypass lists. Allow the commit of `actions/create-github-app-token` pinned
-  in the [Release workflow].
+  bypass lists. Allow the commits of `actions/create-github-app-token`,
+  `actions/download-artifact` and `actions/attest-build-provenance` pinned
+  in the [Release workflow], and the `actions/attest` commit that
+  `actions/attest-build-provenance` pins. Keep immutable releases disabled,
+  because assets are attached after the Release is created.
 - In that environment set variables `RELEASE_APP_CLIENT_ID` and
   `RELEASE_SIGNING_FINGERPRINT`, and secrets `RELEASE_APP_PRIVATE_KEY`
   (an App PEM generated only for this repository) and `RELEASE_SIGNING_KEY`
@@ -207,18 +211,27 @@ or if `main` advanced between approval and dispatch. A matching candidate
 runs Full CI again. Publication uses a single concurrency group for all
 versions. Only its `publish` job enters the protected `release` environment.
 
+After Full CI passes, the `attest` job checks the `fixed-tlv-source`
+archive against its `SHA256SUMS` and the dispatch SHA and records its build
+provenance. It is the only job with `id-token: write` and
+`attestations: write`, and it has no access to the `release` environment.
+The `publish` job repeats the archive check before it uses the signing key.
+
 The publisher signs an annotated `v<version>` tag, verifies its signer,
 embedded tag name and direct commit target, then pushes the verified
 object to GitHub. The GitHub Release title is `OpenTLV <version>` and
 its body comes from the dated changelog entry. A SemVer prerelease
 component sets GitHub's prerelease flag. A version with only build
-metadata is a final release.
+metadata is a final release. The job then attaches the archive and
+`SHA256SUMS` and checks the uploaded assets against the verified digests.
+See [checksums and provenance](release-artifacts.md#checksums-and-provenance).
 
 After an interruption, choose **Re-run failed jobs** on the original run
 to retain its candidate SHA even if `main` has advanced. The publisher
 reuses a matching signed tag and creates a missing Release. If both
 already exist, it checks the tag and the Release's title, body and flags.
-A conflicting tag or Release stops publication for maintainer review.
+The asset step uploads only missing assets. A conflicting tag, Release or
+asset stops publication for maintainer review.
 
 For `0.1.0`, complete [artifact integrity and provenance](https://github.com/OpenTLV/opentlv/issues/105)
 and [hosted CI and readiness evidence](https://github.com/OpenTLV/opentlv/issues/106)
