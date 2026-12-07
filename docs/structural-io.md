@@ -1,0 +1,269 @@
+# Structural Fixed TLV contracts
+
+A nested Fixed TLV stream uses the existing [wire layout](fixed-tlv.md). No
+new wire format is involved. A constructed element is an ordinary element
+whose value is a sequence of zero or more complete child elements in the
+same format. Children have the same tag width, length width and byte order
+as their parent. The length of a constructed element counts every byte of
+its children, including their headers.
+
+This guide defines the shared model for the
+[Tree Reader](https://github.com/OpenTLV/opentlv/issues/128) and the
+[Tree Writer](https://github.com/OpenTLV/opentlv/issues/129). It covers
+tag classification, structural events, depth, the caller-owned workspace,
+borrowed lifetimes, limits, the input policy, and failure behavior.
+Both cursors follow these rules. `<opentlv/core/structure.h>` declares
+the shared types and `tlv_classify` in Core. The umbrella header
+`<opentlv/tlv.h>` includes it. The cursors themselves are added to IO
+later in the v0.2.0 milestone.
+
+## Classifying tags
+
+A Fixed TLV tag is opaque. No bit or reserved value on the wire marks a tag
+as constructed. The caller decides by supplying a `tlv_classifier_t`.
+`classify` is a required callback, and `context` is passed to it unchanged.
+The callback receives the complete tag in wire order and stores
+`TLV_KIND_PRIMITIVE` or `TLV_KIND_CONSTRUCTED`.
+The model depends only on the tag bytes, never on the encoding scheme
+of a particular tag width.
+
+```c
+static tlv_result_t classify(void *context, const tlv_tag_t *tag, tlv_kind_t *kind)
+{
+    (void)context;
+    const int constructed = tag->size == 1 && (tag->data[0] == 0x20 || tag->data[0] == 0x21);
+    *kind = constructed ? TLV_KIND_CONSTRUCTED : TLV_KIND_PRIMITIVE;
+    return TLV_OK;
+}
+
+const tlv_classifier_t classifier = {classify, NULL};
+```
+
+A policy can also reject a tag by returning an error. The cursors classify
+through `tlv_classify(classifier, tag, kind)`, which applies these rules:
+
+- `classifier`, its callback, `tag` and `kind` are required. `tag->data`
+  can be null only for an empty tag. A missing argument returns
+  `TLV_ERR_NULL_ARG` without calling the policy.
+- An error from the callback is returned unchanged, including a code that
+  OpenTLV does not assign. `TLV_END` becomes `TLV_ERR_INVALID_ARG`, because
+  that result marks the end of a reader's input.
+- If the callback returns `TLV_OK` without storing either kind, the result
+  is `TLV_ERR_INVALID_ARG`.
+- On any failure, `*kind` keeps its previous value, even if the callback
+  wrote to its own output first.
+
+The callback must return the same kind for the same tag bytes for as long
+as a cursor uses the classifier. It must not call the cursor that invoked
+it. The tag descriptor and its bytes are readable only during the call.
+The cursors classify each element once, before publishing or encoding it.
+A failed step classifies again when the caller retries it.
+Flat reads and writes never classify tags and gain no extra work.
+
+## Structural events
+
+Both cursors exchange `tlv_event_t` records in depth-first wire order.
+
+| `kind` | Meaning | `element` |
+| --- | --- | --- |
+| `TLV_EVENT_BEGIN` | A constructed element opens. Its children follow. | The tag and the complete value, which spans all child bytes. |
+| `TLV_EVENT_ELEMENT` | A complete primitive element. | The tag and the opaque payload. |
+| `TLV_EVENT_END` | The innermost open constructed element closes. | The same tag and value as its `BEGIN`. |
+
+`depth` counts the constructed elements that enclose the event's element.
+Root elements have depth 0. A stream can hold any number of roots, including
+none. `offset` locates the first tag byte relative to the start of the
+reader's input. An `END` repeats the `depth`, `offset` and `element` of its
+`BEGIN`. An empty constructed element produces a `BEGIN` immediately
+followed by its `END`. Its value is empty and points just past its header.
+Zero is not an event kind.
+
+Every sequence published by the reader has these properties:
+
+- Each `BEGIN` has exactly one later `END`, and the pairs nest.
+- Each `BEGIN` or `ELEMENT` has a depth equal to the number of open
+  `BEGIN` events. Its offset is the end of the previous element in wire order,
+  or the end of the enclosing header for a first child.
+- Input that reaches `TLV_END` leaves no element open.
+- A primitive payload stays opaque, even when its bytes look like elements.
+
+With a classifier that returns `TLV_KIND_PRIMITIVE` for every tag, the
+reader publishes one depth-0 `ELEMENT` per element of the flat
+[reader](fixed-tlv.md#reading-elements), with the same tag and value views.
+Each offset equals the flat cursor's position before that element. The
+terminal result and its diagnostic also match the flat reader.
+
+The writer reads `kind` from every event. It reads the tag of a `BEGIN`
+and the tag and value of an `ELEMENT`. It ignores `depth`, `offset`, the
+value of a `BEGIN` and the element of an `END`. These are reader outputs:
+the writer derives lengths and depth from the events it has already
+accepted. Writing every event that the reader publishes, with the same
+format and classifier, reproduces the input bytes exactly. Fixed TLV has
+exactly one encoding for each element sequence.
+
+### Example
+
+The format uses a one-byte tag and a one-byte length. The classifier above
+treats tags `20` and `21` as constructed. The input
+`20 05 01 01 AA 21 00 02 00` holds two roots: element `20` contains
+`01 = AA` and an empty element `21`, followed by the empty primitive `02`.
+
+| Event | `kind` | `depth` | `offset` | Tag | Value |
+| --- | --- | ---: | ---: | --- | --- |
+| 1 | `BEGIN` | 0 | 0 | `20` | `01 01 AA 21 00` |
+| 2 | `ELEMENT` | 1 | 2 | `01` | `AA` |
+| 3 | `BEGIN` | 1 | 5 | `21` | Empty, at offset 7 |
+| 4 | `END` | 1 | 5 | `21` | Empty, at offset 7 |
+| 5 | `END` | 0 | 0 | `20` | `01 01 AA 21 00` |
+| 6 | `ELEMENT` | 0 | 7 | `02` | Empty, at offset 9 |
+
+The next read returns `TLV_END`. The traversal needs two frames, because
+event 3 opens a second element inside the first.
+
+## Depth and workspace
+
+Each cursor uses a caller-owned array of `tlv_frame_t` and its capacity in
+frames. Every open constructed element occupies one frame, so the capacity is
+the depth limit. A `BEGIN` is valid at depths 0 through capacity − 1. A
+primitive child of the deepest open element has a depth equal to the
+capacity. A capacity of zero is valid: flat streams traverse normally and
+the first constructed element fails. Neither cursor recurses or allocates.
+Workspace size and the input or output buffer are the only limits on
+traversal.
+
+A frame records the offset of the open element's first tag byte. The reader
+also records the offset just past its value. These two offsets are enough to
+repeat the `BEGIN` at its `END` and to place the next sibling. The writer
+patches the reserved length field at that recorded start when the element
+closes. The cursor maintains the frame members. The caller must not read or
+modify them while the cursor uses the workspace.
+
+Store the workspace outside the input and output buffers, the cursor, and
+the event and diagnostic outputs. A cursor owns its workspace from
+initialization until its last use or reinitialization. Copying a cursor
+object does not copy the workspace, so use only one copy after the
+copy is made. Two cursors cannot share a workspace.
+
+## Borrowed lifetimes
+
+Reader events borrow the input in the same way as the flat reader. The tag
+and value of each event point into the input and stay valid after the
+cursor advances. Keep the input alive, unchanged and at the same address
+while using the cursor or any published event.
+
+The writer copies tag and payload bytes into the destination during each
+call. The event and its bytes need only survive that call. They must be
+disjoint from the bytes being written. A source can lie in a committed prefix
+of the same buffer.
+
+## Limits
+
+Every element obeys the [flat size limits](fixed-tlv.md#checking-boundaries).
+A constructed element's length counts its children and must fit the length
+field.
+
+- **Reader.** A `BEGIN` is published only when the whole value lies inside
+  the input, or inside its parent's value. The reader never reads past the
+  extent of a parent.
+- **Writer.** A constructed element's final length is unknown until its
+  `END`. The writer therefore rejects the event that would make the outermost
+  open element's value too long for the length field. Every open element
+  shares the same field width, and the outermost one has the longest value,
+  so one check covers all of them. The rejected event returns
+  `TLV_ERR_INVALID_LENGTH` and changes nothing. Each open element can still
+  close, and an `END` never fails because of its length.
+
+There is no separate limit on element count or event count. The input size
+bounds both.
+
+## Input and output policy
+
+For v0.2.0, the reader requires the complete input in one bounded buffer,
+as the flat reader does. It does not resume a stream across separate chunks.
+
+- `TLV_ERR_TRUNCATED` is reported only for a root element that extends
+  past the end of the input. The reader detects it before publishing the
+  root's `BEGIN` or `ELEMENT`, with the same diagnostic as a flat read.
+- A child that extends past its parent's value returns `TLV_ERR_NESTING`,
+  even when more input follows. No additional input can repair a complete
+  parent that declares too few bytes.
+- After `TLV_ERR_TRUNCATED`, reinitialize the cursor with a buffer that
+  holds more of the stream. Traversal then restarts at offset 0.
+
+The writer encodes into one bounded buffer. When a constructed element
+opens, it writes the tag and reserves the length field. The reserved
+bytes are unspecified until the matching `END` writes the length.
+When no element is open, the committed prefix is a complete encoding.
+Finalization succeeds only at depth 0. With an element still open, it returns
+`TLV_ERR_INVALID_ARG`.
+
+## Failure behavior
+
+Every result other than `TLV_OK` preserves the cursor position, the workspace,
+the event output and every destination byte. Repeating the call without
+changing its inputs gives the same result.
+
+| Result | Reader | Writer |
+| --- | --- | --- |
+| `TLV_END` | The input is exhausted with no element open. | Not returned. |
+| `TLV_ERR_TRUNCATED` | A root element extends past the input. | Not returned. |
+| `TLV_ERR_NESTING` | A child's tag, length field or value extends past its parent's value. | Not returned. |
+| `TLV_ERR_DEPTH` | A constructed element needs a frame beyond the capacity. | A `BEGIN` needs a frame beyond the capacity. |
+| `TLV_ERR_INVALID_ARG` | A cursor position beyond its bound, or a classifier that returns `TLV_END` or no valid kind. | Same, and an unknown event kind, an `END` with no open element, a `BEGIN` whose tag is primitive, an `ELEMENT` whose tag is constructed, or finalization with an open element. |
+| `TLV_ERR_INVALID_TAG_SIZE` | Not returned for input. | The event's tag width differs from the format. |
+| `TLV_ERR_INVALID_LENGTH` | Not returned for input. | A payload exceeds its length field, or the outermost open value would exceed it. |
+| `TLV_ERR_BUFFER_TOO_SHORT` | Not returned. | The tag and reserved length of a `BEGIN`, or a complete `ELEMENT`, do not fit. |
+| Classifier error | Returned unchanged. | Returned unchanged. |
+
+Other argument, format and size errors follow the flat reader and writer.
+The reader checks each element in this order: framing within its parent
+or the input, then classification, then depth. The writer checks the
+event kind and sequence first. It then checks the tag and, for an
+`ELEMENT`, the value, in the order used by
+[`tlv_fixed_element_size`](fixed-tlv.md#checking-boundaries). Classification,
+depth, the outermost length and capacity follow, in that order.
+
+`TLV_ERR_NESTING` belongs to `TLV_CATEGORY_MALFORMED_DATA`, and
+`TLV_ERR_DEPTH` belongs to `TLV_CATEGORY_CAPACITY`. Only structural
+operations, and classifiers that choose them, return these codes.
+
+Optional diagnostics use the existing `tlv_diagnostic_t`. Truncation and
+nesting errors report `TLV_FIELD_TAG`, `TLV_FIELD_LENGTH` or
+`TLV_FIELD_VALUE`. The offset is measured from the start of the input. The
+`required` and `available` counts cover the bytes up to the end of the
+parent or input. A short output reports `TLV_FIELD_ELEMENT` at the
+proposed write, with the bytes that step needs and the capacity that
+remains. Every other result reports `TLV_FIELD_NONE` with zero offset and
+counts.
+
+In the [example](#example), the input `20 03 01 02 AA BB` returns a
+`BEGIN` for `20`, then `TLV_ERR_NESTING`. The child's value starts at
+offset 4. It requires 2 bytes, but only 1 byte remains inside the parent.
+`BB` lies outside the parent and is never borrowed. The input
+`20 05 01 01 AA` returns `TLV_ERR_TRUNCATED` before any event, at offset 2,
+with 5 bytes required and 3 available.
+
+## Compatibility
+
+The flat descriptors, reader, writer and their results are unchanged. The
+structural types are separate records, so `tlv_reader_t`, `tlv_writer_t`
+and every other v0.1.0 layout keep their size and members. The v0.1.0 CTest
+inventory must still pass. The additions are a new header, the
+`tlv_classify` export in Core, and two result codes in existing gaps of
+`tlv_result_t`. The [API and ABI baseline](api-abi.md#additions-for-v020) records
+them. C++17 code can include the C header. The
+[C++17 wrappers](https://github.com/OpenTLV/opentlv/issues/130) come later.
+
+## Verification
+
+`CoreStructure` in [structure_test.cpp](../tests/core/structure_test.cpp)
+checks `tlv_classify`. `StructureModel` in
+[structure_model_test.cpp](../tests/integration/structure_model_test.cpp)
+checks the event model against the vectors above. Its
+[reference reader and writer](../tests/integration/structure_model.hpp)
+decode lengths independently of Core. They check balance and depth, how
+the workspace bounds depth, nesting and truncation diagnostics, and
+equivalence with the flat reader for all 16 wire layouts. They also check
+the byte-exact round trip, invalid writer sequences, and outermost length
+overflow. The Tree Reader and Tree Writer must reproduce these models'
+events, results and bytes.

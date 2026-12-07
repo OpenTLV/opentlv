@@ -6,7 +6,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from release_baseline import BASELINE
+from release_baseline import INVENTORY, abi_functions, check_additive
 
 
 def tool_output(*command):
@@ -124,9 +124,9 @@ def check_symbols(prefix, shared, build):
         raise SystemExit("The symbol audit supports Linux ELF and Windows PE/COFF packages")
     msvc = windows and Path(tools.get("LINKER", "")).name.lower() == "link.exe"
 
+    check_additive()
     for module in ("core", "io"):
-        inventory = (BASELINE / f"{module}.h").read_text(encoding="utf-8")
-        expected = set(re.findall(r"^OPENTLV_ABI_FUNCTION\([^,]+,\s*(\w+),", inventory, re.MULTILINE))
+        expected = abi_functions(INVENTORY, module)
         name = f"opentlv_{module}"
         if windows and shared:
             filenames = {name + ".dll", "lib" + name + ".dll"}

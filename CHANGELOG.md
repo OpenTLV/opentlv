@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Defined the contracts for reading and writing nested Fixed TLV: tags classified by a caller policy through `tlv_classify`, shared begin, element and end events, a caller-owned workspace that limits depth, and the new `TLV_ERR_NESTING` and `TLV_ERR_DEPTH` results. See the [structural contracts](docs/structural-io.md). (#127)
+
 ## [0.1.0] - 2026-12-07
 
 ### Changed

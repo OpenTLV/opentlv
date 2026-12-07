@@ -159,9 +159,9 @@ unrecognized result maps to `TLV_CATEGORY_UNKNOWN` and the message
 | `TLV_CATEGORY_SUCCESS` | `TLV_OK` | The operation succeeded. |
 | `TLV_CATEGORY_END` | `TLV_END` | The reader reached the end of its input. |
 | `TLV_CATEGORY_INVALID_ARGUMENT` | `TLV_ERR_NULL_ARG`, `TLV_ERR_INVALID_ARG` | A required pointer is null, the format is invalid, or the cursor position exceeds its bound. |
-| `TLV_CATEGORY_MALFORMED_DATA` | `TLV_ERR_INVALID_TAG_SIZE`, `TLV_ERR_INVALID_LENGTH` | The supplied tag width differs from the format, or the supplied count exceeds the selected length width. |
+| `TLV_CATEGORY_MALFORMED_DATA` | `TLV_ERR_INVALID_TAG_SIZE`, `TLV_ERR_INVALID_LENGTH`, `TLV_ERR_NESTING` | The supplied tag width differs from the format, the supplied count exceeds the selected length width, or a nested child extends beyond its parent's value. |
 | `TLV_CATEGORY_TRUNCATED` | `TLV_ERR_TRUNCATED` | An input field or payload is incomplete. |
-| `TLV_CATEGORY_CAPACITY` | `TLV_ERR_BUFFER_TOO_SHORT` | The destination cannot hold the requested encoding. |
+| `TLV_CATEGORY_CAPACITY` | `TLV_ERR_BUFFER_TOO_SHORT`, `TLV_ERR_DEPTH` | The destination cannot hold the requested encoding, or nesting needs more workspace frames. |
 | `TLV_CATEGORY_RANGE` | `TLV_ERR_NATIVE_SIZE`, `TLV_ERR_OVERFLOW` | A logical size exceeds `SIZE_MAX`, or a checked sum exceeds its result type's maximum. |
 
 Every tag and length bit pattern is legal at its configured width, and
@@ -198,6 +198,10 @@ with 2 bytes required and 1 available. A one-shot read starting at the
 third element reports offset 2 for the same field. For a writer at offset
 4 in a six-byte destination, appending a five-byte element reports
 `TLV_FIELD_ELEMENT` at offset 4 with 5 required and 2 available.
+
+Flat reads and writes never return `TLV_ERR_NESTING` or `TLV_ERR_DEPTH`.
+The [structural contracts](structural-io.md#failure-behavior) define when
+nested traversal returns them.
 
 ## Running the tests
 

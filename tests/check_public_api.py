@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from release_baseline import BASELINE, public_headers
+from release_baseline import BASELINE, INVENTORY, public_headers
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -124,10 +124,12 @@ int probe(void);
     expect("umbrella", contract)
     if mode == "c99":
         expect("empty attribute fallback", EMPTY_FALLBACK)
-        signatures = UMBRELLA + "#define OPENTLV_ABI_FUNCTION(R, N, A) R (*probe_##N) A = &N;\n"
-        for module in ("core", "io"):
-            signatures += (BASELINE / f"{module}.h").read_text(encoding="utf-8")
-        expect("v0.1.0 C function pointer types", signatures)
+        # Released signatures must still compile beside the current inventory.
+        for baseline in (BASELINE, INVENTORY):
+            signatures = UMBRELLA + "#define OPENTLV_ABI_FUNCTION(R, N, A) R (*probe_##N) A = &N;\n"
+            for module in ("core", "io"):
+                signatures += (baseline / f"{module}.h").read_text(encoding="utf-8")
+            expect(f"{baseline.name} C function pointer types", signatures)
         # Copy the implementations so relative includes cannot reach src/io.
         source_build = core_build.parent / "implementation"
         sources = source_build / "src" / "core"

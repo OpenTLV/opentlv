@@ -13,6 +13,9 @@ result codes. IO depends on Core. Core can be used on its own. The fixed
 format defines how to encode an element and determine its extent in a
 buffer. The reader and writer use those rules and manage their own cursors.
 Protocol-specific interpretation stays outside both modules.
+Core also defines the tag classification, structural events and traversal
+frames that nested readers and writers share. See the
+[structural contracts](structural-io.md).
 
 Core defines the result codes, their categories and messages, and the
 `tlv_diagnostic_t` record. Validators can report a result without IO.

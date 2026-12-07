@@ -59,6 +59,7 @@ the mapped function and asserts its expected behavior.
 | `tlv_fixed_length_write` | `WireLayouts/FixedLength.MeasuresAndWritesExactlyOneField/LittleEndian3` |
 | `tlv_fixed_header_size` | `FixedMeasurement.MeasuresAnExactNativeHeaderAndRejectsTheNextWidth` |
 | `tlv_fixed_element_size` | `FixedElementSize.RejectsMismatchedTagWidths` |
+| `tlv_classify` | `CoreStructure.RejectsEndAndUnreportedOrUnknownKinds` |
 | `tlv_read` | `WireLayouts/ReaderLayout.BorrowsOnlyTheFirstElement/BigEndian1` |
 | `tlv_read_with_diagnostic` | `ReadDiagnostic.LocatesEachIncompleteFieldFromTheStartOfTheSuppliedBuffer` |
 | `tlv_reader_init` | `ReaderArguments.InvalidInitializationPreservesTheCurrentStream` |
