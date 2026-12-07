@@ -128,6 +128,18 @@ commit=$(git -C tag-check rev-parse "v$version^{commit}")
 test "$(gzip -dc "$archive" | git get-tar-commit-id)" = "$commit"
 ```
 
+On Windows, run the commands in Git Bash from Git for Windows. Git passes
+`GNUPGHOME` to `gpg` as a Windows path that the bundled `gpg` cannot read,
+so `git verify-tag` reports `NO_PUBKEY` and the check fails. Replace the
+`verify-tag` command with the following lines, which give `gpg` the key
+directory in its own path form.
+
+```bash
+printf '#!/bin/sh\nexec gpg --homedir "%s" "$@"\n' "$GNUPGHOME" > "$GNUPGHOME/gpg-wrapper.sh"
+git -C tag-check -c gpg.program="$(cygpath -m "$GNUPGHOME/gpg-wrapper.sh")" verify-tag --raw "v$version" 2>&1 |
+  grep -F "[GNUPG:] VALIDSIG 49D8C15C82037347080054D15354E92EB8287A98 "
+```
+
 Each command must succeed. The checksum detects a damaged or altered
 download. The signed tag identifies the reviewed commit, and the archive's
 embedded commit ID must match it. To confirm that the archive contents

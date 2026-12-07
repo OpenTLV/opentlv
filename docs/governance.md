@@ -172,10 +172,8 @@ prerelease and final flags, and retries.
 
 ### Configure the publisher
 
-On 2026-11-27 the [ruleset inventory including organization rules] listed
-only `main-protection`. The [release environment endpoint] returned 404
-to an unauthenticated request. Before the first publication, a repository
-administrator must configure and verify the following controls.
+A repository administrator configures and verifies the following controls
+before the first publication and after any change to them.
 
 - Restrict the `release` environment to the single **Branch** rule `main`.
   Leave the tag rule list empty. Add this repository to the selected
@@ -201,6 +199,22 @@ administrator must configure and verify the following controls.
   **Always allow** bypass actor. Keep both exclusion lists empty and verify
   the effective rules with an account that can inspect inherited rules and
   bypass actors.
+
+On 2026-12-07 unauthenticated requests returned the following configuration.
+The [ruleset inventory including organization rules] listed the active tag
+rulesets `immutable-tags` (ID 28917646), which restricts updates and
+deletions of all tags, and `create-release-tags` (ID 28917741), which
+restricts creation of `refs/tags/v*`. Neither has exclusions. The
+[release environment endpoint] reported a single **Branch** deployment
+policy for `main`, with administrator bypass of its protection rules enabled.
+These responses omit ruleset bypass actors and environment variables and
+secrets. Check them with an account that can inspect them.
+
+The [v0.1.0-rc.1 publication run] used this configuration. Its first
+attempt stopped at attestation because the allowlist lacked the pinned
+`actions/attest` commit. After that commit was allowed, the second attempt
+attested the archive, signed `v0.1.0-rc.1` with the approved key, and
+published the prerelease with its assets.
 
 ### Publish or retry
 
@@ -284,6 +298,7 @@ for a fresh inspection.
 | Control | Verified setting |
 | --- | --- |
 | Allowed actions | Organization actions plus `actions/checkout@*` and `actions/setup-python@*`. Actions must be pinned to full commit SHAs. |
+| Allowed release actions | On 2026-12-07 the allowlist also permitted `actions/upload-artifact`, `actions/download-artifact`, `actions/create-github-app-token`, `actions/attest-build-provenance` and `actions/attest` at the exact commits that the [Release workflow] and [Fixed TLV workflow] pin. See [allowlist updates](#allowlist-updates). |
 | Default `GITHUB_TOKEN` | Read access to contents and packages. The option allowing GitHub Actions to create or approve pull requests is disabled. |
 | Fork workflows | All external contributors require approval. |
 | Dependency security | Dependency graph, Dependabot alerts, and Dependabot security updates enabled. |
@@ -292,6 +307,20 @@ On 2026-11-23, GitHub returned the repository's [dependency graph export] and
 reported [private vulnerability reporting] enabled. The public [Advisories page]
 displayed **Report a vulnerability**. Opening the form as a signed-in
 non-maintainer remains unverified. [Reporting verification]
+
+### Allowlist updates
+
+The allowlist names exact commits for actions outside the organization.
+Before merging a change to one of those pins, including a Dependabot
+update, have the allowlist owner add the new commit. For
+`actions/attest-build-provenance`, also add the `actions/attest` commit
+that its `action.yml` pins. Pull request checks do not run the Release
+workflow, so a missing entry appears only when a Release run starts. A
+disallowed action in the Release or Fixed TLV workflow ends the run with
+`startup_failure` and no jobs. A disallowed `actions/attest` commit stops
+the `attest` job. Keep earlier commits allowed while a failed Release run
+may still be re-run, because a re-run uses the workflow files of its
+original commit.
 
 [adoption guide]: https://github.com/OpenTLV/.github/blob/main/docs/adoption.md
 [Community Standards]: https://github.com/OpenTLV/opentlv/community
@@ -308,6 +337,7 @@ non-maintainer remains unverified. [Reporting verification]
 [Fixed TLV workflow]: ../.github/workflows/fixed-tlv.yml
 [Release workflow]: ../.github/workflows/release.yml
 [release environment endpoint]: https://api.github.com/repos/OpenTLV/opentlv/environments/release
+[v0.1.0-rc.1 publication run]: https://github.com/OpenTLV/opentlv/actions/runs/47801055515
 [organization release policy]: https://github.com/OpenTLV/.github/blob/db813248c730dd29b217ad90d6a85a562ed98cd6/docs/releases.md
 [GitHub's job results]: https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#needs-context
 [header and package checks]: architecture.md#verification
