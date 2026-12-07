@@ -209,8 +209,10 @@ or Clang. After the runtime libraries load, GDB sets breakpoints on
 `malloc`, `calloc` and `realloc`, plus aligned allocation routines it can
 resolve. An empty measurement checks the boundary. Deliberate calls to
 the three C allocators and to scalar, array and over-aligned C++ allocation
-functions verify that the observer detects an allocation. The result applies to
-executed paths that reach the monitored allocators.
+functions verify that the observer detects an allocation. Each control
+releases its block with the matching deallocator. If a control allocation
+fails, the probe reports it and exits with a failure status. The result
+applies to executed paths that reach the monitored allocators.
 
 `OPENTLV_BUILD_FOOTPRINT` builds the C99 one-shot writer and the C++17
 cursor writer from `examples/`. Both encode and print the same seven bytes.
