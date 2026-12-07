@@ -74,7 +74,8 @@ it returns the borrowed tag and value and sets `*consumed` to the complete
 element size. To iterate through adjacent elements, initialize a
 `tlv_reader_t` and call `tlv_reader_next` until it returns `TLV_END`.
 Both APIs are available through `<opentlv/io/reader/reader.h>` or the
-umbrella header.
+umbrella header. To traverse nested elements as events, use the
+[Tree Reader](structural-io.md#reading-nested-elements).
 
 With one-byte tag and length fields, `10 01 AB 20 00 30 02 CD` contains
 two complete elements followed by an incomplete third element.

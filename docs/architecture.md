@@ -15,7 +15,9 @@ buffer. The reader and writer use those rules and manage their own cursors.
 Protocol-specific interpretation stays outside both modules.
 Core also defines the tag classification, structural events and traversal
 frames that nested readers and writers share. See the
-[structural contracts](structural-io.md).
+[structural contracts](structural-io.md). The IO Tree Reader frames nested
+elements with the flat reader and adds only classification and a
+caller-owned workspace.
 
 Core defines the result codes, their categories and messages, and the
 `tlv_diagnostic_t` record. Validators can report a result without IO.

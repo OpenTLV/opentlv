@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added the Tree Reader, which reads nested Fixed TLV as begin, element and end events using a caller-owned workspace, without allocating. It can skip the rest of an element. See [reading nested elements](docs/structural-io.md#reading-nested-elements). (#128)
 - Defined the contracts for reading and writing nested Fixed TLV: tags classified by a caller policy through `tlv_classify`, shared begin, element and end events, a caller-owned workspace that limits depth, and the new `TLV_ERR_NESTING` and `TLV_ERR_DEPTH` results. See the [structural contracts](docs/structural-io.md). (#127)
 
 ## [0.1.0] - 2026-12-07

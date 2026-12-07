@@ -13,9 +13,11 @@ This guide defines the shared model for the
 tag classification, structural events, depth, the caller-owned workspace,
 borrowed lifetimes, limits, the input policy, and failure behavior.
 Both cursors follow these rules. `<opentlv/core/structure.h>` declares
-the shared types and `tlv_classify` in Core. The umbrella header
-`<opentlv/tlv.h>` includes it. The cursors themselves are added to IO
-later in the v0.2.0 milestone.
+the shared types and `tlv_classify` in Core.
+`<opentlv/io/reader/tree_reader.h>` declares the Tree Reader in IO. See
+[reading nested elements](#reading-nested-elements). The umbrella header
+`<opentlv/tlv.h>` includes both. The Tree Writer is added to IO later in
+the v0.2.0 milestone.
 
 ## Classifying tags
 
@@ -243,6 +245,55 @@ offset 4. It requires 2 bytes, but only 1 byte remains inside the parent.
 `20 05 01 01 AA` returns `TLV_ERR_TRUNCATED` before any event, at offset 2,
 with 5 bytes required and 3 available.
 
+## Reading nested elements
+
+`tlv_tree_reader_init` copies the format and classifier and borrows the
+input and the workspace. The cursor starts at offset 0 with no element open.
+Each call to `tlv_tree_reader_next` publishes one event until the call
+returns `TLV_END` or an error. `tlv_tree_reader_next_with_diagnostic` also
+reports the [diagnostic](#failure-behavior) of each call.
+
+```c
+tlv_frame_t frames[2];
+tlv_tree_reader_t reader;
+tlv_event_t event;
+tlv_result_t result = tlv_tree_reader_init(&reader, input, input_size, &format, &classifier,
+                                           frames, 2);
+while (result == TLV_OK && (result = tlv_tree_reader_next(&reader, &event)) == TLV_OK) {
+    /* Handle event.kind at event.depth. */
+}
+/* TLV_END means that every element was read and closed. */
+```
+
+The reader frames each element with `tlv_read_with_diagnostic` inside the
+innermost open value, or inside the input at depth 0. Then it classifies the
+element and, for a constructed element, claims the next frame. It never
+allocates or recurses. The flat `tlv_reader_t` is unchanged and never
+classifies tags.
+
+Treat the cursor's fields as read-only. `pos` is the offset of the next
+element, or the end of the innermost open value before its `END`. `depth`
+counts the open elements. Initialization never reads the input, calls the
+classifier or writes the workspace. A failed initialization leaves the
+previous cursor unchanged. To restart after `TLV_ERR_TRUNCATED`, pass
+`&reader.format` and `&reader.classifier` to `tlv_tree_reader_init` with a
+buffer that holds more of the stream.
+
+### Skipping an element
+
+`tlv_tree_reader_skip` moves the cursor to the end of the innermost open
+element. The next call to `tlv_tree_reader_next` publishes that element's
+`END`. The skipped bytes are not framed or classified. A malformed child, a
+child rejected by the classifier, or a child nested beyond the workspace
+capacity is therefore not reported. The element's own extent was checked
+before its `BEGIN`, so skipping never leaves its parent. To validate a
+subtree, read its events instead. With no element open, the call returns
+`TLV_ERR_INVALID_ARG` and changes nothing.
+
+In the [example](#example), calling `tlv_tree_reader_skip` after event 1
+moves the cursor to offset 7. The next events are event 5, the `END` of
+`20`, and event 6.
+
 ## Compatibility
 
 The flat descriptors, reader, writer and their results are unchanged. The
@@ -267,3 +318,13 @@ equivalence with the flat reader for all 16 wire layouts. They also check
 the byte-exact round trip, invalid writer sequences, and outermost length
 overflow. The Tree Reader and Tree Writer must reproduce these models'
 events, results and bytes.
+
+The [Tree Reader tests](../tests/io/tree_reader_test.cpp) check its
+arguments, cursor bounds, unchanged state after each failure, diagnostics,
+classifier calls, restarts and skipping. `TreeReaderModel` in
+[tree_reader_test.cpp](../tests/integration/tree_reader_test.cpp) compares
+its events, results and diagnostics with the reference reader. The inputs are
+the vectors above at capacities 0 through 4, every prefix and single-byte
+change of valid nested streams, and nested streams in all 16 layouts. It also
+checks that every borrowed byte lies within the parent's value and that
+the reader never writes beyond the workspace capacity.

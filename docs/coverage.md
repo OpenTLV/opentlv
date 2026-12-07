@@ -65,6 +65,10 @@ the mapped function and asserts its expected behavior.
 | `tlv_reader_init` | `ReaderArguments.InvalidInitializationPreservesTheCurrentStream` |
 | `tlv_reader_next` | `ReaderStream.CopiesTheFormatAndAdvancesIndependentCursors` |
 | `tlv_reader_next_with_diagnostic` | `ReadDiagnostic.LocatesEachIncompleteFieldFromTheStartOfTheSuppliedBuffer` |
+| `tlv_tree_reader_init` | `TreeReaderArguments.InitializationRejectsMissingArgumentsAndPreservesTheCursor` |
+| `tlv_tree_reader_next` | `TreeReaderFailures.ReportsAChildBeyondItsParentAsNesting` |
+| `tlv_tree_reader_next_with_diagnostic` | `TreeReaderTraversal.PublishesTheDocumentedEvents` |
+| `tlv_tree_reader_skip` | `TreeReaderSkip.ClosesTheInnermostElementWithoutReadingItsChildren` |
 | `tlv_write` | `IOWrite.EncodesTheTagLengthAndPayloadForEveryLayout` |
 | `tlv_write_with_diagnostic` | `WriteDiagnostic.ReportsTheWholeElementAndTheCapacityOfTheSuppliedSlice` |
 | `tlv_writer_init` | `IOWriter.RetriesAfterShortAppendAndKeepsItsFormatSnapshot` |
