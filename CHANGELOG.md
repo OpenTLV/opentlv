@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The heap allocation check releases each allocator control block exactly once and reports allocation failures instead of leaking memory. (#117)
+
 ### Changed
 
 - C++17 reads and checked value-view construction skip redundant descriptor initialization and preserve the caller's view on failure. (#69)

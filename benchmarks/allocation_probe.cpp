@@ -6,6 +6,7 @@
 
 #include <cstdlib>
 #include <iostream>
+#include <memory>
 #include <new>
 
 // The debugger marks an allocator entry only while a measured call is active.
@@ -16,6 +17,23 @@ volatile int opentlv_allocation_seen = 0;
 
 namespace {
 using namespace opentlv_bench;
+
+constexpr auto control_alignment = std::align_val_t{64};
+
+// Each allocation control owns its block and releases it with the matching deallocator.
+struct free_block {
+    void operator()(void *block) const noexcept { std::free(block); }
+};
+struct delete_block {
+    void operator()(void *block) const noexcept { ::operator delete(block); }
+};
+struct delete_array_block {
+    void operator()(void *block) const noexcept { ::operator delete[](block); }
+};
+struct delete_aligned_block {
+    void operator()(void *block) const noexcept { ::operator delete(block, control_alignment); }
+};
+using c_block = std::unique_ptr<void, free_block>;
 
 template<class Call> bool allocated(Call call)
 {
@@ -38,21 +56,29 @@ bool check_controls()
     using aligned_new_function = void *(*)(std::size_t, std::align_val_t);
     volatile aligned_new_function aligned_new = &::operator new;
 
-    void *memory = allocate(8);
+    const c_block held(allocate(8));
     const bool empty = allocated([] {});
-    std::free(memory);
-    const bool malloc_seen = allocated([&] { memory = allocate(8); });
-    const bool realloc_seen = allocated([&] { memory = resize(memory, 16); });
-    std::free(memory);
-    const bool calloc_seen = allocated([&] { memory = zero_allocate(1, 8); });
-    std::free(memory);
-    const bool new_seen = allocated([&] { memory = scalar_new(8); });
-    ::operator delete(memory);
-    const bool array_seen = allocated([&] { memory = array_new(8); });
-    ::operator delete[](memory);
-    const auto alignment = std::align_val_t{64};
-    const bool aligned_seen = allocated([&] { memory = aligned_new(64, alignment); });
-    ::operator delete(memory, alignment);
+    c_block block;
+    const bool malloc_seen = allocated([&] { block.reset(allocate(8)); });
+    void *resized = nullptr;
+    const bool realloc_seen = allocated([&] { resized = resize(block.get(), 16); });
+    if (resized != nullptr) {
+        // realloc() has released the original block. On failure the block keeps its owner.
+        static_cast<void>(block.release());
+        block.reset(resized);
+    }
+    c_block zeroed;
+    const bool calloc_seen = allocated([&] { zeroed.reset(zero_allocate(1, 8)); });
+    std::unique_ptr<void, delete_block> scalar;
+    const bool new_seen = allocated([&] { scalar.reset(scalar_new(8)); });
+    std::unique_ptr<void, delete_array_block> array;
+    const bool array_seen = allocated([&] { array.reset(array_new(8)); });
+    std::unique_ptr<void, delete_aligned_block> aligned;
+    const bool aligned_seen = allocated([&] { aligned.reset(aligned_new(64, control_alignment)); });
+    if (!held || !block || resized == nullptr || !zeroed) {
+        std::cerr << "Allocation controls failed: malloc, realloc or calloc returned null\n";
+        return false;
+    }
     if (empty || !malloc_seen || !calloc_seen || !realloc_seen || !new_seen || !array_seen ||
         !aligned_seen) {
         std::cerr
@@ -124,7 +150,15 @@ template<class Adapter> bool check(const workload &entry, const fixture &data, c
 
 int main()
 {
-    if (!check_controls() || !check_core_views()) {
+    bool controls = false;
+    try {
+        controls = check_controls();
+    } catch (const std::bad_alloc &) {
+        // The owners have released the earlier control blocks.
+        opentlv_allocation_active = 0;
+        std::cerr << "Allocation controls failed: operator new could not allocate memory\n";
+    }
+    if (!controls || !check_core_views()) {
         return EXIT_FAILURE;
     }
     const auto cases = workloads();
