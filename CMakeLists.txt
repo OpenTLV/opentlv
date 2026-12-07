@@ -20,6 +20,7 @@ add_library(opentlv_core
     src/core/fixed.c
     src/core/result.c
     src/core/size.c
+    src/core/structure.c
     src/core/value.c
 )
 # CMake 3.15 rejects C++ compile features when the consumer enables only C.

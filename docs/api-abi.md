@@ -110,16 +110,20 @@ python tests/check_cmake_package.py --check-symbols
 python tests/check_cmake_package.py --check-symbols --shared
 ```
 
-The [header inventory](../tests/baselines/v0.1.0/headers.txt) lists 17 C
-headers and 14 C++ headers. The source and install checks require exactly
-those paths. Each header compiles in its own translation unit. Core headers
-and C sources also compile with only Core available. The package checks
+The source and install checks require exactly the paths in the current
+[header inventory](../tests/baselines/v0.2.0/headers.txt): the 17 C headers
+and 14 C++ headers released in [v0.1.0](../tests/baselines/v0.1.0/headers.txt)
+and the [v0.2.0 additions](#additions-for-v020). Each header compiles in its
+own translation unit. Core headers and C sources also compile with only Core
+available. The package checks
 compile the installed headers through their imported targets and check the
 public link from IO to Core in the build tree and both install locations.
 
 The symbol check compares each library's static definitions or shared exports
-with its inventory. For static archives, GNU `nm` reports externally defined
-symbols. The MSVC check reads the archive's public symbol index and skips
+with its [current inventory](../tests/baselines/v0.2.0/). The header, symbol
+and package checks first confirm that the current inventories keep every
+released v0.1.0 header and function. For static archives, GNU `nm` reports
+externally defined symbols. The MSVC check reads the archive's public symbol index and skips
 compiler-generated entries for pooled string literals (`??_C@` COMDATs). For
 shared ELF libraries, the check uses `objdump -p` to identify loader entries
 by address and reports them separately. An extra symbol, a missing name, or
@@ -195,3 +199,30 @@ changed behavior, identify the affected callers or wire data and follow the
 [compatibility policy](architecture.md#compatibility). Record any intentional
 break and migration steps in the PR and changelog. Add accepted expectations
 under the new release version and retain the v0.1.0 reference for comparison.
+
+## Additions for v0.2.0
+
+The [v0.2.0 inventories](../tests/baselines/v0.2.0/) record the accepted
+additions for the next release. They contain the [headers](../tests/baselines/v0.2.0/headers.txt),
+the [Core](../tests/baselines/v0.2.0/core.h) and [IO](../tests/baselines/v0.2.0/io.h)
+functions, and the [layouts](../tests/baselines/v0.2.0/abi_layout.cpp) of the
+new records. The v0.1.0 files above stay unchanged. The `abi-layout` test
+compiles both layout probes. The CTest runner still requires every v0.1.0 case.
+
+| Addition | Interface |
+| --- | --- |
+| Header | `opentlv/core/structure.h`, included by `<opentlv/tlv.h>`. |
+| Core function | `tlv_classify(const tlv_classifier_t *, const tlv_tag_t *, tlv_kind_t *)`. Core now exports 11 functions. |
+| Result codes | `TLV_ERR_NESTING` = 7 in `TLV_CATEGORY_MALFORMED_DATA` and `TLV_ERR_DEPTH` = 15 in `TLV_CATEGORY_CAPACITY`, filling gaps in `tlv_result_t`. The C++ `opentlv::core::result` adds `nesting` and `depth`. |
+| C enums | `tlv_kind_t`: `TLV_KIND_PRIMITIVE` = 0, `TLV_KIND_CONSTRUCTED` = 1. `tlv_event_kind_t`: `TLV_EVENT_BEGIN` = 1, `TLV_EVENT_ELEMENT` = 2, `TLV_EVENT_END` = 3. |
+| Callback type | `tlv_classify_fn_t`, a pointer to `tlv_result_t (void *, const tlv_tag_t *, tlv_kind_t *)`. |
+| `tlv_classifier_t` | `tlv_classify_fn_t classify`, `void *context` |
+| `tlv_event_t` | `tlv_event_kind_t kind`, `size_t depth`, `size_t offset`, `tlv_element_t element` |
+| `tlv_frame_t` | `size_t start`, `size_t end` |
+
+On x86-64, `tlv_classifier_t` and `tlv_frame_t` occupy 16 bytes and
+`tlv_event_t` occupies 56 bytes with the element at offset 24. On Win32 with
+MSVC packing, the first two occupy 8 bytes. `tlv_event_t` occupies 40 bytes,
+and four bytes of padding place its element at offset 16 with eight-byte alignment.
+No existing record, signature or enumerator value changes.
+The [structural contracts](structural-io.md) describe the behavior.

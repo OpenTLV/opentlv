@@ -40,8 +40,9 @@ The runner checks source and header files beneath `include/`, `src/`,
 `examples/`, `tests/` and `benchmarks/`, including ABI inventories,
 package consumers, fuzz targets and diagnostic probes. It skips CMake
 build trees, fetched dependencies, generated code and vendor directories.
-Public C headers are analyzed in both C99 and C++17. The ABI inventory headers
-are analyzed through the [release layout probe](../tests/baselines/v0.1.0/abi_layout.cpp), which supplies their macro and types.
+Public C headers are analyzed in both C99 and C++17. Each set of ABI inventory headers
+is analyzed through its layout probe, the [v0.1.0 release probe](../tests/baselines/v0.1.0/abi_layout.cpp)
+or the [v0.2.0 additions probe](../tests/baselines/v0.2.0/abi_layout.cpp), which supplies their macro and types.
 
 Clang-tidy treats the checks selected in [the configuration](../.clang-tidy)
 as errors. They cover memory and pointer use, object lifetimes, and suspicious

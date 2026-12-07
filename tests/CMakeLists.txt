@@ -47,6 +47,7 @@ add_executable(opentlv_core_tests
     core/fixed_measure_test.cpp
     core/result_test.cpp
     core/size_test.cpp
+    core/structure_test.cpp
     core/value_test.cpp
 )
 add_executable(opentlv_io_tests
@@ -57,7 +58,10 @@ add_executable(opentlv_io_tests
     io/writer_test.cpp
 )
 
-add_executable(opentlv_integration_tests integration/fixed_round_trip_test.cpp)
+add_executable(opentlv_integration_tests
+    integration/fixed_round_trip_test.cpp
+    integration/structure_model_test.cpp
+)
 add_subdirectory(abi)
 
 foreach(target IN ITEMS opentlv_core opentlv_io)

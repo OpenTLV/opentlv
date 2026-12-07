@@ -66,7 +66,9 @@ def public_api():
     declared = set()
     for header in (ROOT / "include").rglob("*.h"):
         code = re.sub(r"/\*.*?\*/|//[^\n]*", "", header.read_text(encoding="utf-8"), flags=re.S)
-        declared.update(re.findall(r"\b(tlv_\w+)\s*\(", code))
+        # Skip typedef names such as the tlv_classify_fn_t function pointer type.
+        declared.update(name for name in re.findall(r"\b(tlv_\w+)\s*\(", code)
+                        if not name.endswith("_t"))
     mapping = dict(re.findall(r"^\| `(tlv_\w+)` \| `([^`]+)` \|$",
                               (ROOT / "docs/coverage.md").read_text(encoding="utf-8"), re.M))
     if not declared:

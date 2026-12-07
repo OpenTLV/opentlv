@@ -19,9 +19,11 @@ typedef enum tlv_result {
     TLV_ERR_TRUNCATED = 3,         /**< Input ended inside a field or element. */
     TLV_ERR_INVALID_TAG_SIZE = 5,  /**< The tag width differs from the format's width. */
     TLV_ERR_INVALID_LENGTH = 6,    /**< The length falls outside the format's range. */
+    TLV_ERR_NESTING = 7,           /**< A child element extends beyond its parent's value. */
     TLV_ERR_NULL_ARG = 10,         /**< A required pointer was null. */
     TLV_ERR_INVALID_ARG = 11,      /**< An argument or format setting is invalid. */
     TLV_ERR_BUFFER_TOO_SHORT = 14, /**< The destination has insufficient capacity. */
+    TLV_ERR_DEPTH = 15,            /**< Nesting exceeds the traversal workspace. */
     TLV_ERR_OVERFLOW = 16,         /**< A size calculation exceeded its result type's range. */
     TLV_ERR_NATIVE_SIZE = 17       /**< A logical size cannot be represented by size_t. */
 } tlv_result_t;
@@ -32,9 +34,11 @@ typedef enum tlv_category {
     TLV_CATEGORY_END = 1,              /**< TLV_END at an element boundary. */
     TLV_CATEGORY_INVALID_ARGUMENT = 2, /**< TLV_ERR_NULL_ARG or TLV_ERR_INVALID_ARG. */
     TLV_CATEGORY_MALFORMED_DATA = 3,   /**< TLV_ERR_INVALID_TAG_SIZE or TLV_ERR_INVALID_LENGTH
-                                           for an element that cannot be encoded in its format. */
+                                           for an element that cannot be encoded in its format,
+                                           or TLV_ERR_NESTING for a child outside its parent. */
     TLV_CATEGORY_TRUNCATED = 4,        /**< TLV_ERR_TRUNCATED for incomplete input. */
-    TLV_CATEGORY_CAPACITY = 5,         /**< TLV_ERR_BUFFER_TOO_SHORT for an undersized output. */
+    TLV_CATEGORY_CAPACITY = 5,         /**< TLV_ERR_BUFFER_TOO_SHORT for an undersized output,
+                                           or TLV_ERR_DEPTH for an undersized workspace. */
     TLV_CATEGORY_RANGE = 6,            /**< TLV_ERR_OVERFLOW or TLV_ERR_NATIVE_SIZE. */
     TLV_CATEGORY_UNKNOWN = 7           /**< Unrecognized result code. */
 } tlv_result_category_t;

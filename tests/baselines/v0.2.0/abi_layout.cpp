@@ -1,0 +1,61 @@
+#include <opentlv/tlv.h>
+
+#include <cstddef>
+#include <type_traits>
+
+// Additions accepted for v0.2.0. The v0.1.0 probe in the same executable
+// keeps checking every released declaration, value and layout.
+#define OPENTLV_ABI_FUNCTION(Return, Name, Args)                                                   \
+    static_assert(std::is_same_v<decltype(&Name), Return(*) Args>, #Name);
+#include "core.h"
+#include "io.h"
+#undef OPENTLV_ABI_FUNCTION
+
+static_assert(
+    std::is_same_v<tlv_classify_fn_t, tlv_result_t (*)(void *, const tlv_tag_t *, tlv_kind_t *)>);
+#define CHECK_MEMBER(Record, Member, Type)                                                         \
+    static_assert(std::is_same_v<decltype(Record::Member), Type>)
+CHECK_MEMBER(tlv_classifier_t, classify, tlv_classify_fn_t);
+CHECK_MEMBER(tlv_classifier_t, context, void *);
+CHECK_MEMBER(tlv_event_t, kind, tlv_event_kind_t);
+CHECK_MEMBER(tlv_event_t, depth, size_t);
+CHECK_MEMBER(tlv_event_t, offset, size_t);
+CHECK_MEMBER(tlv_event_t, element, tlv_element_t);
+CHECK_MEMBER(tlv_frame_t, start, size_t);
+CHECK_MEMBER(tlv_frame_t, end, size_t);
+#undef CHECK_MEMBER
+
+static_assert(TLV_ERR_NESTING == 7 && TLV_ERR_DEPTH == 15);
+static_assert(TLV_KIND_PRIMITIVE == 0 && TLV_KIND_CONSTRUCTED == 1);
+static_assert(TLV_EVENT_BEGIN == 1 && TLV_EVENT_ELEMENT == 2 && TLV_EVENT_END == 3);
+
+// CI ABI profiles: x86-64 with eight-byte pointers, and Win32 with MSVC packing.
+#if defined(_M_X64) || (defined(__x86_64__) && !defined(__ILP32__)) || defined(_M_IX86)
+namespace {
+#ifdef _M_IX86
+constexpr std::size_t word = 4;
+#else
+constexpr std::size_t word = 8;
+#endif
+
+template<typename T> constexpr bool layout(std::size_t size, std::size_t alignment)
+{
+    return sizeof(T) == size && alignof(T) == alignment;
+}
+
+static_assert(layout<tlv_kind_t>(4, 4) && layout<tlv_event_kind_t>(4, 4));
+static_assert(layout<tlv_classify_fn_t>(word, word));
+static_assert(layout<tlv_classifier_t>(2 * word, word));
+static_assert(offsetof(tlv_classifier_t, classify) == 0 &&
+              offsetof(tlv_classifier_t, context) == word);
+static_assert(layout<tlv_frame_t>(2 * word, word));
+static_assert(offsetof(tlv_frame_t, start) == 0 && offsetof(tlv_frame_t, end) == word);
+
+// The element contains a 64-bit count, so Win32 pads it to an eight-byte offset.
+constexpr std::size_t event_element = word == 8 ? 24 : 16;
+static_assert(layout<tlv_event_t>(event_element + sizeof(tlv_element_t), 8));
+static_assert(offsetof(tlv_event_t, kind) == 0 && offsetof(tlv_event_t, depth) == word);
+static_assert(offsetof(tlv_event_t, offset) == 2 * word &&
+              offsetof(tlv_event_t, element) == event_element);
+} // namespace
+#endif
