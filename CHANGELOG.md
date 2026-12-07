@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Documented how to verify a release's signed tag in Git Bash on Windows and how to keep the Actions allowlist in step with pinned release actions. (#107)
+- Documented how to verify a release's signed tag in Git Bash on Windows and its provenance without the GitHub CLI, and how to keep the Actions allowlist in step with pinned release actions. (#107)
 
 ## [0.1.0-rc.1] - 2026-12-07
 

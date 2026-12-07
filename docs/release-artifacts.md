@@ -109,9 +109,11 @@ bytes and does not rebuild them.
 
 Download the archive and `SHA256SUMS` from the GitHub Release into an empty
 directory. The following Bash commands need only `sha256sum`, `gzip`, Git,
-GnuPG and `curl`. On macOS, use `shasum -a 256 --check SHA256SUMS`.
+GnuPG and `curl`. On macOS, use `shasum -a 256 --check SHA256SUMS`. Run
+this and the later blocks in one Bash session.
 
 ```bash
+set -o pipefail
 version=0.1.0
 archive="opentlv-$version-source.tar.gz"
 sha256sum --check --strict SHA256SUMS
@@ -140,9 +142,12 @@ git -C tag-check -c gpg.program="$(cygpath -m "$GNUPGHOME/gpg-wrapper.sh")" veri
   grep -F "[GNUPG:] VALIDSIG 49D8C15C82037347080054D15354E92EB8287A98 "
 ```
 
-Each command must succeed. The checksum detects a damaged or altered
-download. The signed tag identifies the reviewed commit, and the archive's
-embedded commit ID must match it. To confirm that the archive contents
+Each command must succeed. With `pipefail`, a pipeline fails when any of
+its commands fails. A `grep` match alone cannot hide a failed download,
+import or `git verify-tag`, for example when the signing key has expired.
+The checksum detects a damaged or altered download. The signed tag
+identifies the reviewed commit, and the archive's embedded commit ID must
+match it. To confirm that the archive contents
 match the tagged source, rebuild it from the tag with Python 3.8 or newer
 and compare the uncompressed tar streams.
 
@@ -160,6 +165,32 @@ gh attestation verify "$archive" --repo OpenTLV/opentlv \
   --signer-workflow OpenTLV/opentlv/.github/workflows/release.yml \
   --source-ref refs/heads/main --source-digest "$commit" --deny-self-hosted-runners
 ```
+
+Without the GitHub CLI, use [sigstore-python](https://github.com/sigstore/sigstore-python)
+with Python 3.11 or newer. The commands download the attestation for the
+archive's digest from the GitHub API, install the verifier in a virtual
+environment and check the Sigstore signature. They also check that the
+certificate names the `release.yml` workflow on `refs/heads/main`, a
+`workflow_dispatch` run for the tagged commit, and that the attestation
+covers the downloaded archive. On Windows, use `sigstore-venv/Scripts/python`.
+
+```bash
+digest=$(sha256sum "$archive" | cut -d ' ' -f 1)
+curl --fail --silent --show-error --location -H "Accept: application/vnd.github+json" \
+  "https://api.github.com/repos/OpenTLV/opentlv/attestations/sha256:$digest" |
+  python3 -c 'import json, sys; json.dump(json.load(sys.stdin)["attestations"][0]["bundle"], sys.stdout)' \
+  > "$archive.sigstore.json"
+python3 -m venv sigstore-venv
+sigstore-venv/bin/python -m pip install --quiet sigstore==4.6.0
+sigstore-venv/bin/python -m sigstore verify github --bundle "$archive.sigstore.json" \
+  --cert-identity https://github.com/OpenTLV/opentlv/.github/workflows/release.yml@refs/heads/main \
+  --repository OpenTLV/opentlv --ref refs/heads/main --sha "$commit" \
+  --trigger workflow_dispatch "$archive"
+```
+
+Unlike `--deny-self-hosted-runners`, this check does not inspect the
+runner type. The certificate records it in the Runner Environment
+extension, which is `github-hosted` for the release workflow.
 
 ## Trust model
 
