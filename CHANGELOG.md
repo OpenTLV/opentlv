@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- GitHub Releases include the source archive with `SHA256SUMS` and a build provenance attestation. The release guide explains how to verify a download against the signed tag. (#105)
 - Added a release workflow that previews changelog notes and publishes prerelease or stable GitHub Releases with a signed tag after Full CI passes on the reviewed `main` commit. (#104)
 - Added a Fixed TLV Core and IO source archive with checks that compare two clean builds, verify the packaged files and license, and test static and shared consumers from the extracted source. (#103)
 - Added release checks that build the README consumer and C++17 guide examples against installed packages, compare program output with the README, and verify documentation links. (#102)

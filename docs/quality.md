@@ -187,7 +187,7 @@ the comparison. Review timing changes alongside the raw measurements.
 
 | Artifact | What to check |
 | --- | --- |
-| `fixed-tlv-source` | Extract the source tarball from the Actions ZIP. Check the candidate's CMake version in its filename, including any prerelease or build suffix supplied by the Release workflow. Its embedded Git commit must match the Full CI SHA. See the [release artifact guide](release-artifacts.md#build-the-archive). |
+| `fixed-tlv-source` | Extract the source tarball from the Actions ZIP. Check the candidate's CMake version in its filename, including any prerelease or build suffix supplied by the Release workflow. Its embedded Git commit must match the Full CI SHA. Check it with the included `SHA256SUMS` using `scripts/release_assets.py verify`. See the [release artifact guide](release-artifacts.md#verify-the-archive). |
 | `ctest-reports` | GCC Debug and Release, Clang Release and Clang Debug ASan/UBSan results. In Full CI, `Release/passed-cases.txt` and `Release-repeat/passed-cases.txt` agree. |
 | `ctest-reports-x86`, `ctest-reports-x64` | MSVC Win32 Release and x64 Debug results, including the ABI and native-size cases. In each Full CI artifact, `passed-cases.txt` and `repeat/passed-cases.txt` agree. |
 | `coverage-reports` | Both GCC/gcov reports agree and meet the [production coverage gates](coverage.md). |

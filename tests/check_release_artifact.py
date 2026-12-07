@@ -13,6 +13,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from package_source import GIT, release_version
+from release_assets import write_checksums
 
 
 def package_checkout(directory, commit, version, autocrlf):
@@ -93,7 +94,9 @@ def verify(output_dir, ref, version):
         for linkage in ([], ["--shared"]):
             subprocess.run([sys.executable, "-B", "tests/check_cmake_package.py", "--check-symbols",
                             *linkage], cwd=source, env=env, check=True)
-        first.replace(output_dir / first.name)
+        archive = output_dir / first.name
+        first.replace(archive)
+        write_checksums(archive)
         print(f"{hashlib.sha256(data).hexdigest()}  {first.name}")
 
 
