@@ -134,6 +134,29 @@ report, identify the affected workloads or artifacts, and collect repeatable
 evidence under the new procedure before proposing its pin. Keep both sets
 of evidence available for review.
 
+## Structural IO measurements
+
+The comparison covers only the flat v1 catalog. Its fingerprinted protocol
+does not include the [structural workloads](testing.md#structural-io-workloads),
+so adding them did not change the comparison with the pinned revision. After
+collecting the candidate, the `callgrind` job builds `opentlv_structure_benchmark`
+in the candidate timing tree. That tree uses the same compiler, flags and
+static linkage. The job runs three repetitions of 8,192 iterations and writes
+`structure/workloads.txt`, `structure/results.json` and `structure/timing.log`
+to the `fixed-tlv-performance` artifact.
+
+| Question | Where to look |
+| --- | --- |
+| Overhead of structural events over flat reading or writing | `tree-read/flat64` and `tree-write/flat64` against `flat-read/flat64` and `flat-write/flat64`, which process the same 448 bytes. |
+| Effect of depth | Time per event, 10⁹ / `items_per_second`, for `chain1`, `chain4`, `chain16` and `chain64`. Both cursors do a constant amount of work per event, so it should not grow with depth. |
+| Workspace | `workspace_bytes`, 16 bytes per open level on x64. The cursors use no other storage that grows with depth or size. |
+| Skipping | `tree-skip/wide64` reads a container's `BEGIN` and `END` without visiting its 64 children. |
+
+These timings are observations. No pass or fail threshold applies until
+repeated evidence on the reference runner supports one. Record a structural
+budget with that evidence, as for the flat metrics. The allocation probe
+covers the same workloads without timing them.
+
 ## Hand off release evidence
 
 For v0.1.0, retain the `fixed-tlv-performance` artifact from the successful

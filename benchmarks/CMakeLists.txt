@@ -18,9 +18,16 @@ set_target_properties(opentlv_benchmark_workloads PROPERTIES
     CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO
 )
 target_link_libraries(opentlv_benchmark_workloads PUBLIC OpenTLV::io)
+# Structural workloads stay outside the v1 catalog and its performance protocol.
+add_library(opentlv_structure_workloads STATIC structure.cpp)
+set_target_properties(opentlv_structure_workloads PROPERTIES
+    CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO
+)
+target_link_libraries(opentlv_structure_workloads PUBLIC OpenTLV::io)
 if(opentlv_build_tests AND OPENTLV_TEST_COVERAGE)
     # Consumers of coverage-instrumented static libraries need the gcov runtime.
     target_link_options(opentlv_benchmark_workloads INTERFACE --coverage)
+    target_link_options(opentlv_structure_workloads INTERFACE --coverage)
 endif()
 
 if(OPENTLV_BUILD_ALLOCATION_CHECKS)
@@ -83,3 +90,15 @@ set_target_properties(opentlv_check_fixtures opentlv_benchmark PROPERTIES
 add_test(NAME BenchmarkFixtures COMMAND opentlv_check_fixtures)
 add_test(NAME BenchmarkRunner COMMAND opentlv_benchmark --benchmark_min_time=32x)
 set_tests_properties(BenchmarkFixtures BenchmarkRunner PROPERTIES LABELS benchmark)
+
+add_executable(opentlv_structure_benchmark structure_benchmark.cpp)
+target_link_libraries(opentlv_structure_benchmark PRIVATE opentlv_structure_workloads
+                      benchmark::benchmark)
+add_dependencies(opentlv_structure_benchmark opentlv_benchmark_metadata)
+set_target_properties(opentlv_structure_benchmark PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:opentlv_io>"
+    CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO
+)
+add_test(NAME StructureBenchmarkFixtures COMMAND opentlv_structure_benchmark --list)
+add_test(NAME StructureBenchmarkRunner COMMAND opentlv_structure_benchmark --benchmark_min_time=32x)
+set_tests_properties(StructureBenchmarkFixtures StructureBenchmarkRunner PROPERTIES LABELS benchmark)

@@ -195,6 +195,46 @@ CPU frequency, scheduling and background load can shift the measurements.
 Use timing as observational evidence and compare matching workload IDs,
 machines, toolchains and build settings.
 
+## Structural IO workloads
+
+The same `OPENTLV_BUILD_BENCHMARKS` build adds `opentlv_structure_benchmark`.
+It times whole-stream traversals and encodings of nested Fixed TLV through
+the C99 and C++17 APIs. Its catalog is separate from the 1,792 v1 workloads
+above, so the [flat performance comparison](performance-baseline.md) and its
+protocol are unchanged. Every stream uses a two-byte tag and a two-byte
+big-endian length. It is built byte by byte from literal offsets, without
+OpenTLV. Tags whose first byte has the high bit set are constructed.
+
+| Workload ID | Stream and operation |
+| --- | --- |
+| `v1/flat-read/flat64`, `v1/flat-write/flat64` | 64 three-byte primitives at depth 0, read or written with the flat cursor. |
+| `v1/tree-read/flat64`, `v1/tree-write/flat64` | The same 448 bytes through the Tree Reader or Tree Writer with no workspace. |
+| `v1/tree-read/wide64`, `v1/tree-write/wide64` | One container holding the 64 primitives, with one frame. |
+| `v1/tree-skip/wide64` | Read the container's `BEGIN`, skip its children and read its `END`. |
+| `v1/tree-read/chainN`, `v1/tree-write/chainN` | N nested containers around one primitive for N = 1, 4, 16 and 64, with N frames. |
+
+`--list` checks every workload in both languages and prints the sorted IDs,
+each prefixed by `c99/` or `cpp17/`. Before timing, the runner checks one
+run against the expected events, result, cursor position, depth and bytes.
+After timing, it checks the result, counts and destination of each of the
+32 prepared cursors. Cursors are initialized outside the timed interval.
+One iteration is one complete operation. `items_per_second` counts events, or
+elements for flat cursors, so 10⁹ divided by it is the time per event.
+`workspace_bytes` is the number of frames times `sizeof(tlv_frame_t)`, which is
+16 bytes on x64 and 8 bytes on x86. Neither cursor uses other storage.
+
+```sh
+../opentlv-bench/opentlv_structure_benchmark --list
+../opentlv-bench/opentlv_structure_benchmark --benchmark_min_time=8192x --benchmark_repetitions=3 --benchmark_out_format=json --benchmark_out=../opentlv-bench/structure.json
+```
+
+Compare `tree-read/flat64` with `flat-read/flat64` to see the cost of
+classification and events over the same bytes. Compare the `chainN` rows
+to see how time per event changes with depth. The `callgrind` CI job runs
+the catalog in its candidate timing build and publishes the JSON in
+`fixed-tlv-performance` under `structure/`. These timings are observations.
+No threshold applies to them. [Performance baseline](performance-baseline.md#structural-io-measurements)
+
 ## Heap allocation and binary size
 
 `OPENTLV_BUILD_ALLOCATION_CHECKS` checks all 1,792 v1 inputs through both
@@ -204,6 +244,12 @@ and calls Core or IO. It disarms the check before comparing the results
 with the golden fixture. A failure identifies the language and workload ID.
 Separate checks exercise result classification and borrowed value-view
 construction with valid and null inputs through both APIs.
+
+The probe also checks every [structural workload](#structural-io-workloads)
+through both APIs, including cursor initialization. It then checks five
+failure paths with a diagnostic: a truncated root, a child that extends past
+its parent, the reader's and writer's depth limits, and output one byte short.
+Each failure must return the expected result without allocating.
 
 The probe runs under Python-enabled GDB on native Linux or MinGW with GCC
 or Clang. After the runtime libraries load, GDB sets breakpoints on
@@ -271,7 +317,7 @@ these files in `fixed-tlv-resource-usage-static` and `fixed-tlv-resource-usage-s
 | --- | --- | --- |
 | `tests/core/` | `core` | Fixed length fields of 1–8 bytes in both byte orders, size limits, borrowed values and result codes. |
 | `tests/io/` | `io` | One-shot and cursor operations, bounds, diagnostic offsets, and preservation of outputs and committed bytes on error. |
-| `tests/integration/` | `integration` | Literal wire vectors, binary round trips, every prefix of a final record, and writer capacities from zero remaining bytes through exact fit at a stream offset above 255. |
+| `tests/integration/` | `integration` | Literal wire vectors, binary round trips, every prefix of a final record, and writer capacities from zero remaining bytes through exact fit at a stream offset above 255. Nested streams against the reference model, C and C++17 cursors crossed, and interoperation with the flat cursors. |
 
 CTest discovers individual GoogleTest cases after the build. List them with
 `-N`, select a suite by label with `-L`, or filter case names with `-R`.
@@ -504,9 +550,10 @@ These tests exercise the conversion without allocating a large buffer.
 
 ## Fuzzing and compatibility
 
-The standalone Clang/libFuzzer project under `tests/fuzz/` checks the reader
-and writer. Its runner replays the checked-in seed corpus before bounded
-mutation. A saved input can be replayed directly with its target, for example
+The standalone Clang/libFuzzer project under `tests/fuzz/` checks the flat
+reader and writer, and the Tree Reader and Tree Writer. Its runner replays
+the checked-in seed corpus before bounded mutation. A saved input can be
+replayed directly with its target, for example
 `build-fuzz/fuzz_reader tests/fuzz/corpus/reader/partial-value`. See the
 [fuzz build, run and replay commands](../tests/fuzz/README.md).
 

@@ -248,6 +248,15 @@ jobs:
       - name: Collect candidate counts, footprint and timing
         id: candidate
         run: python3 -B benchmarks/collect_performance.py . "$RUNNER_TEMP/build-candidate" "$RUNNER_TEMP/performance-reports/candidate"
+      - name: Measure structural IO timing in the candidate build
+        run: |
+          build="$RUNNER_TEMP/build-candidate/timing"
+          reports="$RUNNER_TEMP/performance-reports/structure"
+          mkdir "$reports"
+          cmake --build "$build" --target opentlv_structure_benchmark
+          "$build/opentlv_structure_benchmark" --list > "$reports/workloads.txt"
+          "$build/opentlv_structure_benchmark" --benchmark_min_time=8192x --benchmark_repetitions=3 \
+            --benchmark_out_format=json --benchmark_out="$reports/results.json" > "$reports/timing.log"
       - name: Collect evidence for the reviewed baseline
         if: ${{ !cancelled() && steps.checks.outcome == 'success' }}
         run: |

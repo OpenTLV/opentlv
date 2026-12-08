@@ -15,11 +15,18 @@ add_compile_options(-fsanitize=fuzzer-no-link,address,undefined
                     -fno-sanitize-recover=all -fno-omit-frame-pointer)
 add_subdirectory(../.. opentlv EXCLUDE_FROM_ALL)
 
-foreach(suite IN ITEMS reader writer)
+foreach(suite IN ITEMS reader writer tree_reader tree_writer)
     set(target fuzz_${suite})
-    add_executable(${target} ${suite}.c)
-    set_target_properties(${target} PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED YES
-                          C_EXTENSIONS NO LINKER_LANGUAGE CXX)
+    if(suite MATCHES "^tree_")
+        # The structural harnesses compare against the integration tests' reference model.
+        add_executable(${target} ${suite}.cpp)
+        set_target_properties(${target} PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES
+                              CXX_EXTENSIONS NO)
+    else()
+        add_executable(${target} ${suite}.c)
+        set_target_properties(${target} PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED YES
+                              C_EXTENSIONS NO LINKER_LANGUAGE CXX)
+    endif()
     target_link_libraries(${target} PRIVATE OpenTLV::io)
     target_link_options(${target} PRIVATE -fsanitize=fuzzer,address,undefined)
 endforeach()

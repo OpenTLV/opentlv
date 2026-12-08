@@ -2,12 +2,16 @@
 // Copyright (c) 2026 Marek Cingel
 
 #include "fixtures.hpp"
+#include "structure.hpp"
 #include "timing.hpp"
 
 #include <cstdlib>
 #include <iostream>
 #include <memory>
 #include <new>
+#include <string>
+#include <type_traits>
+#include <vector>
 
 // The debugger marks an allocator entry only while a measured call is active.
 extern "C" {
@@ -17,6 +21,7 @@ volatile int opentlv_allocation_seen = 0;
 
 namespace {
 using namespace opentlv_bench;
+namespace tree = opentlv_bench::tree;
 
 constexpr auto control_alignment = std::align_val_t{64};
 
@@ -146,6 +151,92 @@ template<class Adapter> bool check(const workload &entry, const fixture &data, c
     }
     return true;
 }
+
+// Initialize and run each structural operation inside the allocation window.
+// The runners prepare their storage beforehand, and validation follows the window.
+template<class Runner> bool check_tree(const tree::fixture &data, const char *language)
+{
+    std::vector<uint8_t> output(data.wire().size() + 1, 0xcc);
+    Runner runner(data, output.data());
+    tlv_result_t initialized = TLV_END;
+    tree::observation seen;
+    const bool heap = allocated([&] {
+        initialized = runner.reset();
+        if (initialized == TLV_OK) {
+            seen = runner.run();
+        }
+    });
+    const auto mismatch = initialized == TLV_OK ? data.validate(seen, {}, output)
+                                                : std::string("cursor initialization");
+    if (heap || !mismatch.empty()) {
+        std::cerr << language << '/' << data.entry().id()
+                  << " failed: " << (heap ? "heap allocation" : mismatch) << '\n';
+        return false;
+    }
+    return true;
+}
+
+struct tree_failure {
+    const char *name;
+    const tree::fixture &data;
+    tree::limits bounds;
+    tlv_result_t expected;
+};
+
+// Failing structural calls report a diagnostic without allocating.
+template<class Runner, class Details>
+bool check_tree_failure(const tree_failure &failure, const char *language)
+{
+    std::vector<uint8_t> output(failure.data.wire().size() + 1, 0xcc);
+    Details details{};
+    Runner runner(failure.data, output.data(), failure.bounds, &details);
+    tlv_result_t initialized = TLV_END;
+    tree::observation seen;
+    const bool heap = allocated([&] {
+        initialized = runner.reset();
+        if (initialized == TLV_OK) {
+            seen = runner.run();
+        }
+    });
+    tlv_diagnostic_t reported;
+    if constexpr (std::is_same_v<Details, tlv_diagnostic_t>) {
+        reported = details;
+    } else {
+        reported = opentlv::core::to_c(details);
+    }
+    if (heap || initialized != TLV_OK || seen.result != failure.expected ||
+        reported.result != failure.expected) {
+        std::cerr << language << " structural failure '" << failure.name
+                  << "' failed (heap allocation=" << heap << ", result=" << seen.result << ")\n";
+        return false;
+    }
+    return true;
+}
+
+// Returns the number of checks, or zero after reporting a failure.
+size_t check_tree_failures()
+{
+    const tree::fixture reader({tree::operation::tree_read, tree::shape::chain, 4});
+    const tree::fixture writer({tree::operation::tree_write, tree::shape::chain, 4});
+    // Declaring one byte less for the outer container puts its child beyond it.
+    std::vector<uint8_t> nested = reader.wire();
+    --nested[3];
+    const size_t size = reader.wire().size();
+    const tree_failure failures[] = {
+        {"truncated root", reader, {reader.wire().data(), size - 1}, TLV_ERR_TRUNCATED},
+        {"child beyond its parent", reader, {nested.data(), nested.size()}, TLV_ERR_NESTING},
+        {"reader depth", reader, {nullptr, 0, 3}, TLV_ERR_DEPTH},
+        {"short output", writer, {nullptr, 0, SIZE_MAX, size - 1}, TLV_ERR_BUFFER_TOO_SHORT},
+        {"writer depth", writer, {nullptr, 0, 3}, TLV_ERR_DEPTH},
+    };
+    for (const auto &failure : failures) {
+        if (!check_tree_failure<tree::c_runner, tlv_diagnostic_t>(failure, "c99") ||
+            !check_tree_failure<tree::cpp_runner, opentlv::core::diagnostic>(failure, "cpp17")) {
+            return 0;
+        }
+    }
+    return 2 * (sizeof failures / sizeof failures[0]);
+}
 } // namespace
 
 int main()
@@ -172,7 +263,21 @@ int main()
             return EXIT_FAILURE;
         }
     }
-    std::cout << "Zero observed heap allocations in Core result/value checks and "
-              << 2 * cases.size() << " C99 and C++17 workloads. All allocation controls passed.\n";
+    const auto structural = tree::workloads();
+    for (const auto &entry : structural) {
+        const tree::fixture data(entry);
+        if (!check_tree<tree::c_runner>(data, "c99") ||
+            !check_tree<tree::cpp_runner>(data, "cpp17")) {
+            return EXIT_FAILURE;
+        }
+    }
+    const size_t failures = check_tree_failures();
+    if (failures == 0) {
+        return EXIT_FAILURE;
+    }
+    std::cout << "Zero observed heap allocations in Core result/value checks, " << 2 * cases.size()
+              << " C99 and C++17 workloads, " << 2 * structural.size()
+              << " structural workloads and " << failures
+              << " structural failures. All allocation controls passed.\n";
     return EXIT_SUCCESS;
 }
