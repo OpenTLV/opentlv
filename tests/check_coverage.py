@@ -18,14 +18,9 @@ WRITER = "src/io/writer/writer.c"
 # Reviewed in docs/coverage.md. Branch indices are zero-based within a line.
 EXCLUDED_LINES = set()
 EXCLUDED_BRANCHES = {(READER, 90, 6), (WRITER, 85, 4)}
-# Declared Document functions that the navigation (#139) and editing (#140)
-# issues implement. Each joins the public API gate with its implementation.
-UNIMPLEMENTED = {
-    "tlv_document_element", "tlv_document_erase", "tlv_document_find_child",
-    "tlv_document_first_child", "tlv_document_insert", "tlv_document_kind",
-    "tlv_document_last_child", "tlv_document_next_sibling", "tlv_document_parent",
-    "tlv_document_prev_sibling", "tlv_document_replace",
-}
+# Declared Document functions that the editing issue (#140) implements. Each
+# joins the public API gate with its implementation.
+UNIMPLEMENTED = {"tlv_document_erase", "tlv_document_insert", "tlv_document_replace"}
 
 
 def read_profiles(build, gcov, version):

@@ -76,6 +76,7 @@ add_executable(opentlv_io_tests
 
 add_executable(opentlv_document_tests
     document/lifecycle_test.cpp
+    document/navigation_test.cpp
     document/storage_test.cpp
 )
 target_link_libraries(opentlv_document_tests PRIVATE opentlv_document_fixture)
