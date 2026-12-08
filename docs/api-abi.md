@@ -247,10 +247,7 @@ by `abi-layout` alongside the v0.1.0 probe. The C++17 wrappers are inline and
 add no exports. The [structural contracts](structural-io.md) describe the
 behavior.
 
-The source build's `opentlv_document` library exports
-`tlv_document_create`, `tlv_document_destroy`, `tlv_document_revision` and
-the navigation, lookup and read functions. The editing functions are
-declared and join the library with their implementation. The header check and `abi-layout` compile every
-signature. The library is not installed yet, so the symbol and package checks
+The source build's `opentlv_document` library exports all 14 Document
+functions. The header check and `abi-layout` compile every signature. The library is not installed yet, so the symbol and package checks
 cover Core and IO only until the package exports Document.
 The [Document contracts](document.md) describe the behavior.

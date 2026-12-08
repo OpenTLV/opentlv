@@ -18,6 +18,7 @@ struct heap {
     size_t requests = 0;       // Calls to allocate, including failed ones.
     size_t releases = 0;       // Calls to release.
     size_t fail_at = SIZE_MAX; // Zero-based request that returns null.
+    size_t failures = 0;       // Requests that returned null.
     std::map<const void *, size_t> live;
 
     tlv_allocator_t allocator() { return {allocate, release, this}; }
@@ -27,6 +28,7 @@ struct heap {
         auto &self = *static_cast<heap *>(context);
         EXPECT_NE(0U, size);
         if (self.requests++ == self.fail_at) {
+            ++self.failures;
             return nullptr;
         }
         void *block = std::malloc(size);

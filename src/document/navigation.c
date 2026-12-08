@@ -10,12 +10,6 @@
  * never allocate, release, classify or write to the document.
  */
 
-/* A null handle names the root sequence or no position, never a node. */
-static int foreign(const tlv_document_t *document, const tlv_node_t *node)
-{
-    return node && node->document != document;
-}
-
 /* The checks of a read that requires a node and an output, in contract order. */
 static tlv_result_t check_node(const tlv_document_t *document, const tlv_node_t *node,
                                const void *output)
@@ -23,7 +17,7 @@ static tlv_result_t check_node(const tlv_document_t *document, const tlv_node_t 
     if (!document || !node || !output) {
         return TLV_ERR_NULL_ARG;
     }
-    return foreign(document, node) ? TLV_ERR_INVALID_ARG : TLV_OK;
+    return node_foreign(document, node) ? TLV_ERR_INVALID_ARG : TLV_OK;
 }
 
 /* The checks of a read whose parent may be null for the roots. */
@@ -33,7 +27,7 @@ static tlv_result_t check_parent(const tlv_document_t *document, const tlv_node_
     if (!document || !output) {
         return TLV_ERR_NULL_ARG;
     }
-    return foreign(document, parent) ? TLV_ERR_INVALID_ARG : TLV_OK;
+    return node_foreign(document, parent) ? TLV_ERR_INVALID_ARG : TLV_OK;
 }
 
 /* A primitive node never links children, so both of its ends are null. */
@@ -130,7 +124,7 @@ tlv_result_t tlv_document_find_child(const tlv_document_t *document, const tlv_n
         return TLV_ERR_NULL_ARG;
     }
     /* after must be a direct child of parent, or a root when parent is null. */
-    if (foreign(document, parent) || foreign(document, after) ||
+    if (node_foreign(document, parent) || node_foreign(document, after) ||
         (after && after->parent != parent)) {
         return TLV_ERR_INVALID_ARG;
     }

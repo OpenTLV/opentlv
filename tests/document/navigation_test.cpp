@@ -37,7 +37,8 @@ bytes copy(const tlv_value_t &value)
     return value.size == 0 ? bytes{} : bytes{value.data, value.data + value.size};
 }
 
-// A document built with the storage fixture until public insertion exists.
+// A document built with the storage fixture, so the reads are tested apart
+// from the editing functions.
 // The allocator checks every block, and the classifier counts calls, when
 // the test ends.
 struct tree {

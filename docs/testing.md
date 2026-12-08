@@ -317,7 +317,7 @@ these files in `fixed-tlv-resource-usage-static` and `fixed-tlv-resource-usage-s
 | --- | --- | --- |
 | `tests/core/` | `core` | Fixed length fields of 1–8 bytes in both byte orders, size limits, borrowed values and result codes. |
 | `tests/io/` | `io` | One-shot and cursor operations, bounds, diagnostic offsets, and preservation of outputs and committed bytes on error. |
-| `tests/document/` | `document` | Document creation, destruction and revision with default and counting allocators, owned node storage, sibling order and encoded-size accounting. Navigation, tag lookup and element views, their argument and handle errors, and reads that never allocate. |
+| `tests/document/` | `document` | Document creation, destruction and revision with default and counting allocators, owned node storage, sibling order and encoded-size accounting. Navigation, tag lookup and element views, their argument and handle errors, and reads that never allocate. Insertion, erasure and replacement, their error order and limits, and failed edits that leave the document unchanged. |
 | `tests/integration/` | `integration` | Literal wire vectors, binary round trips, every prefix of a final record, and writer capacities from zero remaining bytes through exact fit at a stream offset above 255. Nested streams against the reference model, C and C++17 cursors crossed, and interoperation with the flat cursors. |
 
 CTest discovers individual GoogleTest cases after the build. List them with
