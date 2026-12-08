@@ -19,6 +19,7 @@ opentlv/core/result.hpp
 opentlv/core/size.h
 opentlv/core/size.hpp
 opentlv/core/structure.h
+opentlv/core/structure.hpp
 opentlv/core/tag.h
 opentlv/core/tag.hpp
 opentlv/core/value.h
@@ -27,7 +28,9 @@ opentlv/io/export.h
 opentlv/io/reader/reader.h
 opentlv/io/reader/reader.hpp
 opentlv/io/reader/tree_reader.h
+opentlv/io/reader/tree_reader.hpp
 opentlv/io/writer/tree_writer.h
+opentlv/io/writer/tree_writer.hpp
 opentlv/io/writer/writer.h
 opentlv/io/writer/writer.hpp
 opentlv/tlv.h

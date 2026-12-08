@@ -223,6 +223,9 @@ compiles both layout probes. The CTest runner still requires every v0.1.0 case.
 | `tlv_tree_reader_t` | `const uint8_t *data`, `size_t size`, `size_t pos`, `tlv_fixed_format_t format`, `tlv_classifier_t classifier`, `tlv_frame_t *frames`, `size_t capacity`, `size_t depth` |
 | IO Tree Writer functions | `tlv_tree_writer_init(tlv_tree_writer_t *, uint8_t *, size_t, const tlv_fixed_format_t *, const tlv_classifier_t *, tlv_frame_t *, size_t)`, `tlv_tree_writer_write(tlv_tree_writer_t *, const tlv_event_t *)`, `tlv_tree_writer_write_with_diagnostic(tlv_tree_writer_t *, const tlv_event_t *, tlv_diagnostic_t *)` and `tlv_tree_writer_finish(const tlv_tree_writer_t *)`. |
 | `tlv_tree_writer_t` | `uint8_t *data`, `size_t capacity`, `size_t pos`, `tlv_fixed_format_t format`, `tlv_classifier_t classifier`, `tlv_frame_t *frames`, `size_t frame_capacity`, `size_t depth` |
+| C++17 headers | `<opentlv/tlv.hpp>` includes `opentlv/core/structure.hpp`, `opentlv/io/reader/tree_reader.hpp` and `opentlv/io/writer/tree_writer.hpp`. |
+| C++17 Core | `kind`, `event_kind`, `event`, `frame` (an alias of `tlv_frame_t`), `frame_workspace` and `classifier`, with `to_c` and `from_c` for every type except the workspace, and `classify(const classifier &, tag_view, kind &)`. |
+| C++17 IO | `tree_reader` with `init`, `next`, `skip`, `position`, `depth` and `format`, and `tree_writer` with `init`, `write`, `finish`, `position`, `depth` and `format`. Neither can be copied or moved. |
 
 On x86-64, `tlv_classifier_t` and `tlv_frame_t` occupy 16 bytes and
 `tlv_event_t` occupies 56 bytes with the element at offset 24. On Win32 with
@@ -232,4 +235,7 @@ and four bytes of padding place its element at offset 16 with eight-byte alignme
 words, 88 bytes on x86-64 and 44 bytes on Win32. Their first four members
 have the same offsets as in the corresponding flat cursor. IO exports 18
 functions.
-The [structural contracts](structural-io.md) describe the behavior.
+The [C++17 signatures](../tests/baselines/v0.2.0/cpp_api.cpp) are compiled
+by `abi-layout` alongside the v0.1.0 probe. The C++17 wrappers are inline and
+add no exports. The [structural contracts](structural-io.md) describe the
+behavior.

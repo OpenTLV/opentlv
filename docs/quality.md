@@ -92,7 +92,7 @@ python3 -B tests/check_cmake_package.py --shared --check-symbols
 ```
 
 In each relocated installation, the README's CMake project must build with
-only C enabled. Its writer and the three programs in `examples/` must print
+only C enabled. Its writer and the five programs in `examples/` must print
 the output in the README table. The check builds both C++17 API guide
 programs and runs them through the `doc-core` and `doc-io` CTest cases
 to verify the documented element size, bytes consumed and borrowed views.

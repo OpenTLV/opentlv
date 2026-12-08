@@ -43,6 +43,7 @@ endif()
 add_executable(opentlv_core_tests
     core/cpp_core_test.cpp
     core/cpp_fixed_test.cpp
+    core/cpp_structure_test.cpp
     core/fixed_length_test.cpp
     core/fixed_measure_test.cpp
     core/result_test.cpp
@@ -52,6 +53,8 @@ add_executable(opentlv_core_tests
 )
 add_executable(opentlv_io_tests
     io/cpp_reader_test.cpp
+    io/cpp_tree_reader_test.cpp
+    io/cpp_tree_writer_test.cpp
     io/cpp_writer_test.cpp
     io/diagnostic_test.cpp
     io/reader_test.cpp

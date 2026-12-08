@@ -342,6 +342,9 @@ buffer, reinitialize the writer there and replay the events.
 The [API and ABI baseline](api-abi.md#additions-for-v020) records the
 structural headers, cursor layouts, result codes and exported functions.
 C99 and C++17 callers can use these interfaces through `<opentlv/tlv.h>`.
+C++17 callers can also use the typed `opentlv::io::tree_reader` and
+`opentlv::io::tree_writer` through `<opentlv/tlv.hpp>`. See
+[reading and writing nested elements](cpp-api.md#reading-and-writing-nested-elements).
 
 ## Verification
 

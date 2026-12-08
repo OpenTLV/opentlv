@@ -11,13 +11,14 @@ show how to locate an incomplete field or size a write retry.
 The [architecture guide](docs/architecture.md)
 describes the Core and IO modules, buffer ownership, API stability, and how
 to check the headers. The [structural contracts](docs/structural-io.md)
-define the events exchanged by the C99 [Tree Reader](docs/structural-io.md#reading-nested-elements)
+define the events exchanged by the [Tree Reader](docs/structural-io.md#reading-nested-elements)
 and [Tree Writer](docs/structural-io.md#writing-nested-elements).
 
-The C++17 umbrella exposes typed views and Fixed TLV configuration in
-`opentlv::core` and a reader and writer in `opentlv::io`. The
-[C++ API guide](docs/cpp-api.md) covers buffer lifetimes, reading and
-writing streams, and using diagnostics to locate a partial field or size a write.
+The C++17 umbrella exposes typed views, Fixed TLV configuration and
+structural events in `opentlv::core`, and the flat and tree readers and
+writers in `opentlv::io`. The [C++ API guide](docs/cpp-api.md) covers buffer
+lifetimes, reading and writing streams, nested elements, and using
+diagnostics to locate a partial field or size a write.
 
 OpenTLV supports fixed-width tag and length fields with opaque payloads.
 Variable-width field encodings, automatic nested decoding, schemas, queries,
@@ -84,7 +85,9 @@ ctest -C Release -V
 ```
 
 Both writers encode the tag `12 34` and a three-byte payload. The C++ reader
-decodes the same seven wire bytes. CTest runs all three programs and shows
+decodes the same seven wire bytes. Both tree examples encode a constructed
+`20` element that contains `01` with the payload `AA` and an empty `02`, then
+read it back and print its events. CTest runs all five programs and shows
 their output.
 
 | Example | Output |
@@ -92,6 +95,8 @@ their output.
 | [C99 writer](examples/write.c) | `12 34 00 03 AA BB CC` |
 | [C++17 writer](examples/write.cpp) | `12 34 00 03 AA BB CC` |
 | [C++17 reader](examples/read.cpp) | `tag 12 34, value AA BB CC` |
+| [C99 tree writer and reader](examples/tree.c) | `begin 20, element 01 AA, element 02, end 20` |
+| [C++17 tree writer and reader](examples/tree.cpp) | `begin 20, element 01 AA, element 02, end 20` |
 
 ## Use the installed package
 
@@ -124,7 +129,8 @@ cmake --build build --config Release
 Both targets supply the public include directory and request C++17 for C++
 compilation. A C99 project can include `<opentlv/tlv.h>` with only the C
 language enabled. A C++ project can use the same targets with module headers
-such as `<opentlv/io/writer/writer.hpp>` or the umbrella `<opentlv/tlv.hpp>`.
+such as `<opentlv/io/writer/writer.hpp>` and `<opentlv/io/reader/tree_reader.hpp>`
+or the umbrella `<opentlv/tlv.hpp>`.
 
 ## Use the build-tree package
 
