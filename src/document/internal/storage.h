@@ -133,8 +133,11 @@ static inline void node_link(tlv_document_t *document, tlv_node_t *parent, tlv_n
 
 /*
  * Release node and its descendants, each child before its parent, without
- * recursion. The caller has unlinked node and adjusted the counts, or is
- * discarding the whole tree.
+ * recursion. node must be a root of the released nodes: either the caller
+ * has unlinked it from its parent and siblings and adjusted the counts, or
+ * the caller is discarding the whole tree. The function reads and writes
+ * only node and its descendants, so every surviving node keeps its links.
+ * Released nodes' links are left stale because nothing reads them again.
  */
 static inline void release_subtree(tlv_document_t *document, tlv_node_t *node)
 {
@@ -146,7 +149,8 @@ static inline void release_subtree(tlv_document_t *document, tlv_node_t *node)
         tlv_node_t *parent = current->parent;
         const int done = current == node;
         if (!done) {
-            /* Released children are unlinked, so current is the first child. */
+            /* parent is inside the subtree and released later in this call.
+             * Released children are dropped, so current is its first child. */
             parent->first_child = current->next;
         }
         document_release(document, current, node_block_size(document, current));

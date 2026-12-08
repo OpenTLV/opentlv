@@ -394,7 +394,8 @@ size, including trees 1,000 nodes deep and wide. Storage tests use a C99
 fixture that links nodes with the internal helpers. They check owned copies
 of tags and payloads in the single block that this implementation allocates
 for each node, sibling order, and the encoded sizes kept for every ancestor
-and the document. The
+and the document. Releasing an unlinked subtree among siblings leaves every
+surviving node's links unchanged. The
 [Document verification issue](https://github.com/OpenTLV/opentlv/issues/141)
 compares the implementation with an independent model and injects an
 allocation failure at every allocation point.

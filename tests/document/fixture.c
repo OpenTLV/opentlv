@@ -16,6 +16,24 @@ tlv_result_t fixture_insert(tlv_document_t *document, const tlv_node_t *parent,
     return TLV_OK;
 }
 
+void fixture_release(tlv_document_t *document, const tlv_node_t *node)
+{
+    tlv_node_t *target = (tlv_node_t *)node;
+    tlv_node_t **first = target->parent ? &target->parent->first_child : &document->first;
+    tlv_node_t **last = target->parent ? &target->parent->last_child : &document->last;
+    if (target->prev) {
+        target->prev->next = target->next;
+    } else {
+        *first = target->next;
+    }
+    if (target->next) {
+        target->next->prev = target->prev;
+    } else {
+        *last = target->prev;
+    }
+    release_subtree(document, target);
+}
+
 void fixture_inspect_document(const tlv_document_t *document, fixture_document_t *state)
 {
     state->format = document->format;

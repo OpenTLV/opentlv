@@ -48,6 +48,14 @@ tlv_result_t fixture_insert(tlv_document_t *document, const tlv_node_t *parent,
                             const tlv_node_t *before, const tlv_element_t *element, tlv_kind_t kind,
                             const tlv_node_t **node);
 
+/*
+ * Unlink node from its parent, or from the roots, and its siblings, then
+ * release it and its descendants with the internal storage helper. The
+ * counts and ancestor sizes are left as they were, so only the links and
+ * the allocator's outstanding blocks describe the tree afterwards.
+ */
+void fixture_release(tlv_document_t *document, const tlv_node_t *node);
+
 void fixture_inspect_document(const tlv_document_t *document, fixture_document_t *state);
 
 void fixture_inspect_node(const tlv_document_t *document, const tlv_node_t *node,

@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <vector>
 
 namespace {
@@ -346,6 +347,82 @@ TEST(DocumentStorage, RejectsAnUnrepresentableBlockWithoutCallingTheAllocator)
     EXPECT_EQ(nullptr, node);
     EXPECT_EQ(1U, t.storage.requests);
     EXPECT_EQ(0U, inspect(t.document).size);
+}
+
+// Every block of node's subtree with its size, as the allocator recorded it.
+void subtree_blocks(const tree &t, const tlv_node_t *node, std::map<const void *, size_t> &blocks)
+{
+    const auto state = inspect(t.document, node);
+    blocks.emplace(state.block, t.storage.live.at(node));
+    for (auto child = state.first_child; child; child = inspect(t.document, child).next) {
+        subtree_blocks(t, child, blocks);
+    }
+}
+
+// Release node's subtree and check that only its blocks were released, each once.
+void release(tree &t, const tlv_node_t *node)
+{
+    std::map<const void *, size_t> released;
+    subtree_blocks(t, node, released);
+    auto expected = t.storage.live;
+    for (const auto &block : released) {
+        expected.erase(block.first);
+    }
+    const auto releases = t.storage.releases;
+    fixture_release(t.document, node);
+    EXPECT_EQ(expected, t.storage.live);
+    EXPECT_EQ(releases + released.size(), t.storage.releases);
+}
+
+void expect_links(const tree &t, const tlv_node_t *node, const tlv_node_t *parent,
+                  const tlv_node_t *prev, const tlv_node_t *next, const tlv_node_t *first_child,
+                  const tlv_node_t *last_child)
+{
+    const auto state = inspect(t.document, node);
+    EXPECT_EQ(parent, state.parent);
+    EXPECT_EQ(prev, state.prev);
+    EXPECT_EQ(next, state.next);
+    EXPECT_EQ(first_child, state.first_child);
+    EXPECT_EQ(last_child, state.last_child);
+}
+
+TEST(DocumentStorage, ReleasesASubtreeWithoutChangingTheSurvivingNodes)
+{
+    tree t;
+    const auto root = t.open(nullptr, container);
+    const auto a = t.open(root, container);
+    const auto leaf = t.insert(a, nullptr, {'l'}, {1});
+    const auto b = t.open(root, container);
+    const auto c = t.insert(root, nullptr, {'c'}, {2});
+    const auto other = t.insert(nullptr, nullptr, {'r'});
+    // The released subtree has several children, with grandchildren in the middle one.
+    t.insert(b, nullptr, {'x'}, {3});
+    const auto y = t.open(b, container);
+    t.insert(y, nullptr, {'p'});
+    t.insert(y, nullptr, {'q'}, {4, 5});
+    t.insert(b, nullptr, {'z'});
+    const auto root_size = inspect(t.document, root).value_size;
+    const auto a_size = inspect(t.document, a).value_size;
+
+    release(t, b);
+    expect_links(t, root, nullptr, nullptr, other, a, c);
+    expect_links(t, a, root, nullptr, c, leaf, leaf);
+    expect_links(t, leaf, a, nullptr, nullptr, nullptr, nullptr);
+    expect_links(t, c, root, a, nullptr, nullptr, nullptr);
+    expect_links(t, other, nullptr, root, nullptr, nullptr, nullptr);
+    // Releasing never touches the counts; unlinking callers adjust them.
+    EXPECT_EQ(root_size, inspect(t.document, root).value_size);
+    EXPECT_EQ(a_size, inspect(t.document, a).value_size);
+    EXPECT_EQ('r', inspect(t.document, other).element.tag.data[0]);
+
+    // A root with children and a following sibling.
+    release(t, root);
+    EXPECT_EQ(other, inspect(t.document).first);
+    EXPECT_EQ(other, inspect(t.document).last);
+    expect_links(t, other, nullptr, nullptr, nullptr, nullptr, nullptr);
+    // Only the document record and the remaining root are outstanding.
+    EXPECT_EQ(2U, t.storage.live.size());
+    EXPECT_EQ(1U, t.storage.live.count(other));
 }
 
 TEST(DocumentDestroy, ReleasesEveryNodeOfDeepAndWideTreesExactlyOnce)
