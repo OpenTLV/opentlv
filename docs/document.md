@@ -283,8 +283,10 @@ these events invalidates it:
 
 No other operation, successful or failed, moves a node or invalidates a
 handle. Two valid handles are equal exactly when they identify the same
-node. A replacement is a new node with a new identity, even if the
-allocator returns the old address.
+node. This holds only for valid handles. After a replacement, the old
+handle is invalid. Do not compare it with the new handle or use it to
+identify the replaced node. The allocator can return the old address for
+the new node, so the two pointers can be equal.
 
 The document distinguishes three kinds of handle:
 
@@ -345,10 +347,10 @@ lets them follow the [C++ API conventions](cpp-api.md):
   `tlv_document_destroy` in its destructor. A moved-from owner holds null,
   which destruction ignores.
 - **Node handles.** A borrowed, trivially copyable handle wraps
-  `const tlv_node_t *`. It compares by identity and follows the
-  invalidation rules above. Bidirectional iteration uses the first, last,
-  next and previous navigation functions. A debug build can compare the
-  revision to detect a mutation while iterating.
+  `const tlv_node_t *`. Valid handles compare by identity, and every
+  handle follows the invalidation rules above. Bidirectional iteration
+  uses the first, last, next and previous navigation functions. A debug
+  build can compare the revision to detect a mutation while iterating.
 - **Callbacks.** A C++ classifier policy or allocator adapter, such as one
   backed by `std::pmr::memory_resource`, catches every exception inside
   the C callback. It returns an error from the classifier or null from
