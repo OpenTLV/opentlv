@@ -50,12 +50,10 @@ output.
 Each row names one representative CTest case. The gate compares the table
 with the public Core, IO and [Document](document.md) header declarations,
 checks that each function executed, and requires the named case to pass in
-the same coverage run. The Document functions for navigation and editing join
-the gate with their implementation in
-[#139](https://github.com/OpenTLV/opentlv/issues/139) and
-[#140](https://github.com/OpenTLV/opentlv/issues/140). Function execution
-counts cover the entire suite. Reviewers verify that the named test exercises
-the mapped function and asserts its expected behavior.
+the same coverage run. The Document functions for editing join the gate with
+their implementation in [#140](https://github.com/OpenTLV/opentlv/issues/140).
+Function execution counts cover the entire suite. Reviewers verify that the
+named test exercises the mapped function and asserts its expected behavior.
 
 | Public function | Behavioral test |
 | --- | --- |
@@ -91,6 +89,14 @@ the mapped function and asserts its expected behavior.
 | `tlv_document_create` | `DocumentCreate.UsesACopyOfTheCallersAllocatorAndContext` |
 | `tlv_document_destroy` | `DocumentDestroy.ReleasesEveryNodeOfDeepAndWideTreesExactlyOnce` |
 | `tlv_document_revision` | `DocumentRevision.StartsAtZeroAndRejectsNullArguments` |
+| `tlv_document_first_child` | `DocumentNavigation.WalksRootsAndChildrenInInsertionOrderBothWays` |
+| `tlv_document_last_child` | `DocumentNavigation.WalksRootsAndChildrenInInsertionOrderBothWays` |
+| `tlv_document_next_sibling` | `DocumentNavigation.WalksRootsAndChildrenInInsertionOrderBothWays` |
+| `tlv_document_prev_sibling` | `DocumentNavigation.WalksRootsAndChildrenInInsertionOrderBothWays` |
+| `tlv_document_parent` | `DocumentNavigation.ClimbsAndWalksTreesAThousandNodesDeepAndWide` |
+| `tlv_document_kind` | `DocumentNavigation.PrimitiveAndEmptyConstructedNodesHaveNoChildren` |
+| `tlv_document_element` | `DocumentElement.ViewsTheOwnedTagAndPayload` |
+| `tlv_document_find_child` | `DocumentLookup.FindsEachDirectChildWithTheTagInOrder` |
 
 The coverage build runs the inline C++17 interfaces against the same inputs
 as their C counterparts. The CTest runner requires the equivalence cases to

@@ -12,9 +12,10 @@ This page is the contract for the implementation issues of the
 storage and lifecycle ([#138](https://github.com/OpenTLV/opentlv/issues/138)),
 navigation and lookup ([#139](https://github.com/OpenTLV/opentlv/issues/139))
 and editing ([#140](https://github.com/OpenTLV/opentlv/issues/140)). The
-`OpenTLV::document` target of the source build defines
-`tlv_document_create`, `tlv_document_destroy` and `tlv_document_revision`.
-The other functions cannot be linked until #139 and #140 implement them.
+`OpenTLV::document` target of the source build defines creation,
+destruction, the revision and every navigation, lookup and read function.
+Insertion, erasure and replacement cannot be linked until #140 implements
+them.
 The installed package adds Document with its C++17 API in
 [#125](https://github.com/OpenTLV/opentlv/issues/125).
 
@@ -270,10 +271,11 @@ Insertion and replacement check, in this order:
 
 Erasing returns `TLV_ERR_NULL_ARG` for a null argument and
 `TLV_ERR_INVALID_ARG` for a node of another document. Read-only functions
-return `TLV_ERR_NULL_ARG` for a null document, required node or output,
-then `TLV_ERR_INVALID_ARG` for a handle of another document or an `after`
-outside `parent`, then `TLV_ERR_INVALID_TAG_SIZE` for a lookup tag of the
-wrong width.
+return `TLV_ERR_NULL_ARG` for a null document, required node, lookup tag or
+output, then `TLV_ERR_INVALID_ARG` for a handle of another document or an
+`after` outside `parent`. Lookup then checks the tag in the order used by
+`tlv_fixed_element_size`: `TLV_ERR_NULL_ARG` for null bytes with a nonzero
+size, then `TLV_ERR_INVALID_TAG_SIZE` for the wrong width.
 
 ## Handles, identity and revision
 
@@ -395,7 +397,19 @@ fixture that links nodes with the internal helpers. They check owned copies
 of tags and payloads in the single block that this implementation allocates
 for each node, sibling order, and the encoded sizes kept for every ancestor
 and the document. Releasing an unlinked subtree among siblings leaves every
-surviving node's links unchanged. The
+surviving node's links unchanged.
+
+Navigation tests build trees through the same fixture and read them
+through the public functions, using the fixture only to compare views and
+links with the private records. They walk roots and children forward and
+backward, including empty documents, primitive and empty constructed
+nodes, and trees 1,000 nodes deep and wide. They find duplicate tags in
+order without descending into grandchildren, and compare every tag byte.
+Element views point into the node's own block and stay unchanged while
+other nodes are added and released. Each argument and handle error, and
+its precedence, preserves the output. Reading every node, including
+failing reads, makes no allocator call and leaves the links, counts and
+revision unchanged. The
 [Document verification issue](https://github.com/OpenTLV/opentlv/issues/141)
 compares the implementation with an independent model and injects an
 allocation failure at every allocation point.

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Documents can now be navigated and searched: walk roots, children, siblings and parents in insertion order, read each node's kind, tag and payload, and find direct children by tag, including duplicates. These reads never allocate or change the document. (#139)
 - Added the `OpenTLV::document` library to the source build. It creates and destroys documents with the default or a caller's allocator, never falling back to another one, and reads their revision. (#138)
 - Defined the Document contracts for an owned, editable tree of Fixed TLV nodes: the planned C99 functions, allocator and limits, node handles and revisions, and the new `TLV_ERR_ALLOCATION` and `TLV_ERR_LIMIT` results. See the [Document contracts](docs/document.md). (#137)
 - Added verification for nested reading and writing: C and C++17 round trips with the flat cursors, Tree Reader and Tree Writer fuzz targets, allocation checks, and benchmarks of depth and workspace cost. (#131)
