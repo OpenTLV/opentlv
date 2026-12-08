@@ -8,7 +8,8 @@ endif()
 find_program(OPENTLV_GDB gdb REQUIRED)
 
 add_executable(opentlv_allocation_probe allocation_probe.cpp)
-target_link_libraries(opentlv_allocation_probe PRIVATE opentlv_benchmark_workloads)
+target_link_libraries(opentlv_allocation_probe PRIVATE opentlv_benchmark_workloads
+                      opentlv_structure_workloads)
 # The debugger reads the probe's window and observation flags, also in Release.
 target_compile_options(opentlv_allocation_probe PRIVATE -g)
 set_target_properties(opentlv_allocation_probe PROPERTIES

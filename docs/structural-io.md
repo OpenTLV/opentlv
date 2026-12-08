@@ -376,3 +376,24 @@ representable parent length. The
 [integration tests](../tests/integration/tree_writer_test.cpp) replay
 Tree Reader events against independent wire vectors and compare the writer
 with the reference encoder across all 16 length layouts.
+
+The [structural round-trip tests](../tests/integration/structural_round_trip_test.cpp)
+check both cursors together. They read and write literal vectors with wider
+tags and lengths, and 192 generated nested streams in all 16 layouts. Each
+language's reader events are written by both the C and the C++17 writer. One
+frame fewer, a length changed by one byte, or a cut header must fail as the
+reference model fails. The flat reader must see each constructed value as its
+children, and composing the streams with the flat writer must match the Tree
+Writer. The tests also nest 1,000 containers without recursion and compare
+child lengths of 2³² and 2⁶⁴ − 1 against their parent before narrowing them to
+`size_t`. The [Tree Reader and Tree Writer fuzz targets](../tests/fuzz/README.md#structural-targets)
+apply the reference model to mutated input under ASan and UBSan.
+
+The [allocation probe](testing.md#heap-allocation-and-binary-size) shows
+that the structural workloads and their failure paths make no heap
+allocation in C99 or C++17. The [structural benchmark](testing.md#structural-io-workloads)
+measures time per event at depths 1 to 64, beside flat reads and writes of
+the same bytes. A traversal's only memory beyond the cursor is the workspace,
+one `tlv_frame_t` per level of nesting. The flat reader and writer sources
+are unchanged since v0.1.0, and the [performance comparison](performance-baseline.md)
+covers their instruction counts and footprint.

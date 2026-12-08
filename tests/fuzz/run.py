@@ -1,4 +1,4 @@
-"""Replay the checked-in inputs and run both bounded Fixed TLV fuzz targets."""
+"""Replay the checked-in inputs and run the bounded flat and structural Fixed TLV fuzz targets."""
 
 import argparse
 import os
@@ -9,7 +9,7 @@ from pathlib import Path
 
 def run(build, artifacts):
     corpus = Path(__file__).resolve().parent / "corpus"
-    for target in ("reader", "writer"):
+    for target in ("reader", "writer", "tree_reader", "tree_writer"):
         executable = build / (f"fuzz_{target}.exe" if os.name == "nt" else f"fuzz_{target}")
         seeds = sorted((corpus / target).iterdir())
         if not seeds:

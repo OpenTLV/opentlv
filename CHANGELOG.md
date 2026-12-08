@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added verification for nested reading and writing: C and C++17 round trips with the flat cursors, Tree Reader and Tree Writer fuzz targets, allocation checks, and benchmarks of depth and workspace cost. (#131)
 - Added the C++17 `tree_reader` and `tree_writer`, structural events and a `classifier` that calls a caller's policy object, through `<opentlv/tlv.hpp>` and the installed packages. Runnable C99 and C++17 examples write a nested element and read it back. See [reading and writing nested elements](docs/cpp-api.md#reading-and-writing-nested-elements). (#130)
 - Added the C99 Tree Writer to encode nested Fixed TLV into a caller-owned buffer. It uses one workspace frame per open container and rejects an event that would exceed a length or capacity limit before changing the output. See [writing nested elements](docs/structural-io.md#writing-nested-elements). (#129)
 - Added the Tree Reader, which reads nested Fixed TLV as begin, element and end events using a caller-owned workspace, without allocating. It can skip the rest of an element. See [reading nested elements](docs/structural-io.md#reading-nested-elements). (#128)
