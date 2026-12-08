@@ -17,7 +17,8 @@ Core also defines the tag classification, structural events and traversal
 frames that nested readers and writers share. See the
 [structural contracts](structural-io.md). The IO Tree Reader frames nested
 elements with the flat reader and adds only classification and a
-caller-owned workspace.
+caller-owned workspace. The IO Tree Writer appends with the flat writer and
+adds classification, length backpatching and the same kind of workspace.
 
 Core defines the result codes, their categories and messages, and the
 `tlv_diagnostic_t` record. Validators can report a result without IO.

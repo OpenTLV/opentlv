@@ -11,8 +11,8 @@ show how to locate an incomplete field or size a write retry.
 The [architecture guide](docs/architecture.md)
 describes the Core and IO modules, buffer ownership, API stability, and how
 to check the headers. The [structural contracts](docs/structural-io.md)
-define how nested Fixed TLV is classified and traversed as events, and the
-[Tree Reader](docs/structural-io.md#reading-nested-elements) reads it in C99.
+define the events exchanged by the C99 [Tree Reader](docs/structural-io.md#reading-nested-elements)
+and [Tree Writer](docs/structural-io.md#writing-nested-elements).
 
 The C++17 umbrella exposes typed views and Fixed TLV configuration in
 `opentlv::core` and a reader and writer in `opentlv::io`. The

@@ -145,6 +145,8 @@ the writer state and output count in separate storage. The tag, payload,
 and input descriptors must remain readable during the call and must be
 disjoint from the bytes being written. A completed prefix of the same
 buffer can supply tag or payload bytes for an append into a disjoint suffix.
+To encode nested elements from events, use the
+[Tree Writer](structural-io.md#writing-nested-elements).
 
 ## Result categories and diagnostics
 

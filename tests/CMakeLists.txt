@@ -56,6 +56,7 @@ add_executable(opentlv_io_tests
     io/diagnostic_test.cpp
     io/reader_test.cpp
     io/tree_reader_test.cpp
+    io/tree_writer_test.cpp
     io/writer_test.cpp
 )
 
@@ -63,6 +64,7 @@ add_executable(opentlv_integration_tests
     integration/fixed_round_trip_test.cpp
     integration/structure_model_test.cpp
     integration/tree_reader_test.cpp
+    integration/tree_writer_test.cpp
 )
 add_subdirectory(abi)
 
