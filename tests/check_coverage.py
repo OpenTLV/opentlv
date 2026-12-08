@@ -1,4 +1,4 @@
-"""Measure production code exercised by the Core, IO and integration CTest suites."""
+"""Measure production code exercised by the Core, IO, Document and integration CTest suites."""
 
 import argparse
 import json
@@ -18,6 +18,14 @@ WRITER = "src/io/writer/writer.c"
 # Reviewed in docs/coverage.md. Branch indices are zero-based within a line.
 EXCLUDED_LINES = set()
 EXCLUDED_BRANCHES = {(READER, 90, 6), (WRITER, 85, 4)}
+# Declared Document functions that the navigation (#139) and editing (#140)
+# issues implement. Each joins the public API gate with its implementation.
+UNIMPLEMENTED = {
+    "tlv_document_element", "tlv_document_erase", "tlv_document_find_child",
+    "tlv_document_first_child", "tlv_document_insert", "tlv_document_kind",
+    "tlv_document_last_child", "tlv_document_next_sibling", "tlv_document_parent",
+    "tlv_document_prev_sibling", "tlv_document_replace",
+}
 
 
 def read_profiles(build, gcov, version):
@@ -38,7 +46,7 @@ def read_profiles(build, gcov, version):
             by_source[name].append((notes.relative_to(build).as_posix(), entry))
     expected = {path.relative_to(ROOT).as_posix() for path in (ROOT / "src").rglob("*.c")}
     expected.update({"src/core/internal/fixed.h", "src/core/internal/validation.h",
-                     "src/io/internal/diagnostic.h"})
+                     "src/io/internal/diagnostic.h", "src/document/internal/storage.h"})
     missing = sorted(expected - by_source.keys())
     unexpected = sorted(by_source.keys() - expected)
     if missing or unexpected:
@@ -64,8 +72,7 @@ def aggregate_counts(by_source):
 
 def public_api():
     declared = set()
-    # Core and IO are the measured libraries. Document joins once it is implemented.
-    headers = [header for module in ("core", "io")
+    headers = [header for module in ("core", "io", "document")
                for header in (ROOT / "include" / "opentlv" / module).rglob("*.h")]
     for header in headers:
         code = re.sub(r"/\*.*?\*/|//[^\n]*", "", header.read_text(encoding="utf-8"), flags=re.S)
@@ -76,7 +83,9 @@ def public_api():
                               (ROOT / "docs/coverage.md").read_text(encoding="utf-8"), re.M))
     if not declared:
         raise SystemExit("No public function declarations found")
-    return declared, mapping
+    if UNIMPLEMENTED - declared:
+        raise SystemExit(f"Stale unimplemented functions: {sorted(UNIMPLEMENTED - declared)}")
+    return declared - UNIMPLEMENTED, mapping
 
 
 def fraction(hit, total):
@@ -116,6 +125,9 @@ def report(destination, version, lines, branches, calls, passed):
             errors.append(f"Missing API execution or passing behavioral test: {name} -> {case or '(unmapped)'}")
     if mapping.keys() - declared:
         errors.append(f"Stale public API mappings: {sorted(mapping.keys() - declared)}")
+    for name in sorted(UNIMPLEMENTED):
+        if calls[name]:
+            errors.append(f"{name} executed: remove it from UNIMPLEMENTED and map it to a test")
     output.append(f"Public API with passing behavioral tests: {fraction(covered, len(declared))}")
     text = "\n".join(output + errors) + "\n"
     destination.parent.mkdir(parents=True, exist_ok=True)

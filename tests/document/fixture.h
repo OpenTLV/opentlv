@@ -1,0 +1,60 @@
+#ifndef OPENTLV_TEST_DOCUMENT_FIXTURE_H
+#define OPENTLV_TEST_DOCUMENT_FIXTURE_H
+
+#include <opentlv/document/document.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* A copy of a document's private record. */
+typedef struct fixture_document {
+    tlv_fixed_format_t format;
+    tlv_classifier_t classifier;
+    tlv_allocator_t allocator;
+    size_t max_depth;
+    size_t max_nodes;
+    size_t max_size;
+    size_t header_size;
+    const tlv_node_t *first;
+    const tlv_node_t *last;
+    size_t nodes;
+    size_t size;
+    uint64_t revision;
+} fixture_document_t;
+
+/* A copy of a node's private record, with views of its owned bytes. */
+typedef struct fixture_node {
+    const tlv_document_t *document;
+    const tlv_node_t *parent;
+    const tlv_node_t *prev;
+    const tlv_node_t *next;
+    const tlv_node_t *first_child;
+    const tlv_node_t *last_child;
+    size_t value_size;
+    tlv_kind_t kind;
+    tlv_element_t element; /* A constructed node has an empty value with a null pointer. */
+    const void *block;     /* Start of the node's single allocation. */
+    size_t block_size;     /* Size that destruction passes to the allocator. */
+} fixture_node_t;
+
+/*
+ * Copy element into a new node of the given kind and link it into parent
+ * before before, using the internal storage helpers alone. Unlike a public
+ * insertion, it neither validates nor classifies, checks no limits and keeps
+ * the revision. Pass only elements and positions that the contract accepts.
+ */
+tlv_result_t fixture_insert(tlv_document_t *document, const tlv_node_t *parent,
+                            const tlv_node_t *before, const tlv_element_t *element, tlv_kind_t kind,
+                            const tlv_node_t **node);
+
+void fixture_inspect_document(const tlv_document_t *document, fixture_document_t *state);
+
+void fixture_inspect_node(const tlv_document_t *document, const tlv_node_t *node,
+                          fixture_node_t *state);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* OPENTLV_TEST_DOCUMENT_FIXTURE_H */

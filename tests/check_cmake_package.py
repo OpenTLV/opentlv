@@ -16,7 +16,7 @@ from release_baseline import public_headers
 ROOT = Path(__file__).resolve().parents[1]
 TEST_COMPONENT = re.compile(
     r"(?<![a-z0-9])(?:lib|-l)?(?:googletest|googlemock|gtest|gmock)"
-    r"|\bopentlv(?:_|::)(?:core|io|integration)_tests\b",
+    r"|\bopentlv(?:_|::)(?:core|io|document|integration)_tests\b",
     re.IGNORECASE,
 )
 

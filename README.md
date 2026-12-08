@@ -48,7 +48,7 @@ installation's `bin` directory to `PATH` when running a shared-library consumer.
 
 ## Run the tests
 
-Build the Core, IO and integration suites with a C99 compiler, a C++17
+Build the Core, IO, Document and integration suites with a C99 compiler, a C++17
 compiler and CMake 3.18 or newer. The first test configure downloads GoogleTest.
 
 ```sh

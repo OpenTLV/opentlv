@@ -145,16 +145,20 @@ int probe(void);
                     signatures += inventory.read_text(encoding="utf-8")
             expect(f"{baseline.name} C function pointer types", signatures)
         # Copy the implementations so relative includes cannot reach src/io.
-        source_build = core_build.parent / "implementation"
-        sources = source_build / "src" / "core"
-        shutil.copytree(ROOT / "src" / "core", sources)
-        shutil.copytree(core_build / "include", source_build / "include")
-        for path in sorted(sources.rglob("*.c")):
-            relative = path.relative_to(source_build).as_posix()
-            result = compile_file(source_build, relative)
-            if result.returncode:
-                raise SystemExit(f"{mode} failed {relative} in isolation\n{result.stdout}")
-        print("PASS c99: Core sources compile with only Core headers")
+        # Document sources may use Core's private headers, never IO's.
+        for module, headers_build, modules in (("core", core_build, ("core",)),
+                                               ("document", document_build, ("core", "document"))):
+            source_build = headers_build.parent / f"{module}-implementation"
+            for dependency in modules:
+                shutil.copytree(ROOT / "src" / dependency, source_build / "src" / dependency)
+            shutil.copytree(headers_build / "include", source_build / "include")
+            for path in sorted((source_build / "src" / module).rglob("*.c")):
+                relative = path.relative_to(source_build).as_posix()
+                result = compile_file(source_build, relative)
+                if result.returncode:
+                    raise SystemExit(f"{mode} failed {relative} in isolation\n{result.stdout}")
+        print("PASS c99: Core sources compile with only Core headers, "
+              "and Document sources without IO")
 
     for macro, (attribute, warning, use) in ATTRIBUTES.items():
         if mode in ("c99", "c++17"):

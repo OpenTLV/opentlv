@@ -31,9 +31,20 @@ set(INSTALL_GTEST OFF)
 set(gtest_force_shared_crt ON)
 FetchContent_MakeAvailable(googletest)
 
-option(OPENTLV_TEST_COVERAGE "Measure Core and IO across all contract tests with GCC" OFF)
+# The storage tests reach the private Document storage through a C99 fixture
+# library that compiles the same internal helpers as the production target.
+add_library(opentlv_document_fixture STATIC document/fixture.c)
+target_link_libraries(opentlv_document_fixture PUBLIC OpenTLV::document)
+set_target_properties(opentlv_document_fixture PROPERTIES
+    C_STANDARD 99
+    C_STANDARD_REQUIRED YES
+    C_EXTENSIONS NO
+)
+
+option(OPENTLV_TEST_COVERAGE "Measure Core, IO and Document across all contract tests with GCC" OFF)
 if(OPENTLV_TEST_COVERAGE)
-    foreach(target IN ITEMS opentlv_core opentlv_io)
+    # The fixture's copy of the storage helpers is measured like the library's.
+    foreach(target IN ITEMS opentlv_core opentlv_io opentlv_document opentlv_document_fixture)
         target_compile_options(${target} PRIVATE -O0 --coverage)
         target_link_options(${target} PRIVATE --coverage)
     endforeach()
@@ -63,6 +74,12 @@ add_executable(opentlv_io_tests
     io/writer_test.cpp
 )
 
+add_executable(opentlv_document_tests
+    document/lifecycle_test.cpp
+    document/storage_test.cpp
+)
+target_link_libraries(opentlv_document_tests PRIVATE opentlv_document_fixture)
+
 add_executable(opentlv_integration_tests
     integration/fixed_round_trip_test.cpp
     integration/structural_round_trip_test.cpp
@@ -72,7 +89,7 @@ add_executable(opentlv_integration_tests
 )
 add_subdirectory(abi)
 
-foreach(target IN ITEMS opentlv_core opentlv_io)
+foreach(target IN ITEMS opentlv_core opentlv_io opentlv_document opentlv_document_fixture)
     opentlv_strict_compile_options(${target} C)
 endforeach()
 
@@ -96,4 +113,5 @@ endfunction()
 
 register_opentlv_tests(core core)
 register_opentlv_tests(io io)
+register_opentlv_tests(document document)
 register_opentlv_tests(integration io)

@@ -11,9 +11,12 @@ This page is the contract for the implementation issues of the
 [Document Core epic](https://github.com/OpenTLV/opentlv/issues/123):
 storage and lifecycle ([#138](https://github.com/OpenTLV/opentlv/issues/138)),
 navigation and lookup ([#139](https://github.com/OpenTLV/opentlv/issues/139))
-and editing ([#140](https://github.com/OpenTLV/opentlv/issues/140)). Until
-#138 adds the `OpenTLV::document` library, the header compiles but its
-functions cannot be linked.
+and editing ([#140](https://github.com/OpenTLV/opentlv/issues/140)). The
+`OpenTLV::document` target of the source build defines
+`tlv_document_create`, `tlv_document_destroy` and `tlv_document_revision`.
+The other functions cannot be linked until #139 and #140 implement them.
+The installed package adds Document with its C++17 API in
+[#125](https://github.com/OpenTLV/opentlv/issues/125).
 
 Parsing, encoding, queries, schemas and other wire formats are outside this
 contract. [Document Parsing, Builder and Serialization](https://github.com/OpenTLV/opentlv/issues/124)
@@ -139,10 +142,11 @@ and reading never allocate or release. Erasing and destruction only
 release.
 
 A null allocate result fails the operation with `TLV_ERR_ALLOCATION`.
-The document never retries the request and never falls back to `malloc` or
-another allocator. Before returning, a failed operation releases every
-block that it allocated, so the allocator's outstanding blocks match the
-document's live storage after every call.
+A block too large for `size_t` fails the same way, without calling the
+allocator. The document never retries the request and never falls back to
+`malloc` or another allocator. Before returning, a failed operation releases
+every block that it allocated, so the allocator's outstanding blocks match
+the document's live storage after every call.
 
 The callbacks must not call the document that invoked them, and must
 return normally. A `longjmp` or exception that leaves a callback
@@ -378,9 +382,19 @@ checks every declared function signature against the
 [Document inventory](../tests/baselines/v0.2.0/document.h). `abi-layout`
 checks the same signatures, the callback types, the new result values and
 the record layouts on x86 and x64. `CoreResult` checks the categories and
-messages of `TLV_ERR_ALLOCATION` and `TLV_ERR_LIMIT` in C and C++17.
+messages of `TLV_ERR_ALLOCATION` and `TLV_ERR_LIMIT` in C and C++17. In C99
+the check also compiles the Document sources with only the Core and Document
+headers and the Core sources, so Document cannot include IO.
 
-Behavioral tests arrive with the implementation. The
+The `document` CTest suite checks creation, destruction and the revision
+through the public functions, with the default allocator and a counting
+allocator. A failed allocation leaves the output unchanged and allocates
+nothing. Destruction releases every block exactly once with its requested
+size, including trees 1,000 nodes deep and wide. Storage tests use a C99
+fixture that links nodes with the internal helpers. They check owned copies
+of tags and payloads in the single block that this implementation allocates
+for each node, sibling order, and the encoded sizes kept for every ancestor
+and the document. The
 [Document verification issue](https://github.com/OpenTLV/opentlv/issues/141)
 compares the implementation with an independent model and injects an
 allocation failure at every allocation point.
