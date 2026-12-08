@@ -257,6 +257,15 @@ jobs:
           "$build/opentlv_structure_benchmark" --list > "$reports/workloads.txt"
           "$build/opentlv_structure_benchmark" --benchmark_min_time=8192x --benchmark_repetitions=3 \
             --benchmark_out_format=json --benchmark_out="$reports/results.json" > "$reports/timing.log"
+      - name: Measure Document timing and storage in the candidate build
+        run: |
+          build="$RUNNER_TEMP/build-candidate/timing"
+          reports="$RUNNER_TEMP/performance-reports/document"
+          mkdir "$reports"
+          cmake --build "$build" --target opentlv_document_benchmark
+          "$build/opentlv_document_benchmark" --list > "$reports/workloads.txt"
+          "$build/opentlv_document_benchmark" --benchmark_min_time=8192x --benchmark_repetitions=3 \
+            --benchmark_out_format=json --benchmark_out="$reports/results.json" > "$reports/timing.log"
       - name: Collect evidence for the reviewed baseline
         if: ${{ !cancelled() && steps.checks.outcome == 'success' }}
         run: |

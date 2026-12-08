@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added verification for Documents: random edits checked against an independent model with an allocation failure at every point, allocation checks, and benchmarks of time and storage per node. (#141)
 - Documents can now be edited: insert nodes at the end or before a sibling, erase a node with its descendants, and replace a node in place. Each edit copies the bytes it needs, enforces the depth, length, node and size limits, and either succeeds or leaves the document unchanged, including when allocation fails. (#140)
 - Documents can now be navigated and searched: walk roots, children, siblings and parents in insertion order, read each node's kind, tag and payload, and find direct children by tag, including duplicates. These reads never allocate or change the document. (#139)
 - Added the `OpenTLV::document` library to the source build. It creates and destroys documents with the default or a caller's allocator, never falling back to another one, and reads their revision. (#138)

@@ -235,6 +235,56 @@ the catalog in its candidate timing build and publishes the JSON in
 `fixed-tlv-performance` under `structure/`. These timings are observations.
 No threshold applies to them. [Performance baseline](performance-baseline.md#structural-io-measurements)
 
+## Document workloads
+
+The same build adds `opentlv_document_benchmark`, which times the C99
+Document functions on the trees of the `flat64`, `wide64` and `chainN`
+[structural streams](#structural-io-workloads). Each document uses the
+stream's format and classifier, the default allocator and limits that the
+tree fits exactly: its nesting as `max_depth`, its nodes and its encoded
+size. Like the structural catalog, it is separate from the v1 workloads and
+the flat performance comparison.
+
+| Workload ID | Operation |
+| --- | --- |
+| `c99/v1/build/<shape>` | Insert every node of an empty document in document order, climbing back with `tlv_document_parent`. |
+| `c99/v1/walk/<shape>` | Visit every node depth first with navigation, reading its kind and element. |
+| `c99/v1/find/<shape>` | Find every child of the roots and of each container by tag, repeating each lookup after the previous match to visit duplicates. |
+| `c99/v1/erase/<shape>` | Erase every root of a built document, releasing the whole tree. |
+| `c99/v1/replace/<shape>` | Replace every root of a built document with one primitive leaf. |
+
+`--list` checks every workload and prints the sorted IDs. Before timing,
+the runner checks one run against the stream: each node's kind, depth and
+owned bytes, the revision, and the nodes that an erasure or replacement
+leaves. After timing, it checks the result and the document of each of the
+32 prepared documents. Creating and destroying documents, and building the
+documents that reads and edits start from, happen outside the timed
+interval. Read workloads build their documents once and reuse them in every
+iteration. One iteration is one operation, and `items_per_second` counts
+the nodes built, visited, found or removed, so 10⁹ divided by it is the
+time per node. Timings include the default allocator's calls.
+
+The storage counters come from building each tree once more through a
+counting allocator before timing. `document_bytes` and `document_blocks`
+are the bytes and blocks that the built document requests,
+`empty_document_bytes` is the part an empty document requests, and
+`bytes_per_node` divides the rest by the nodes. `wire_bytes` is the
+encoded size of the same tree. Block sizes are not part of the
+[Document contract](document.md#allocation), so they describe this build of
+the implementation.
+
+```sh
+../opentlv-bench/opentlv_document_benchmark --list
+../opentlv-bench/opentlv_document_benchmark --benchmark_min_time=8192x --benchmark_repetitions=3 --benchmark_out_format=json --benchmark_out=../opentlv-bench/document.json
+```
+
+Compare the `chainN` rows of `build` with `flat64` to see the cost of
+depth: insertion checks and updates every ancestor, so its time per node
+grows with depth, as the contract states. Walking, lookup, erasure and
+replacement do a constant amount of work per node. The `callgrind` CI job
+publishes this JSON in `fixed-tlv-performance` under `document/`. No
+threshold applies. [Performance baseline](performance-baseline.md#document-measurements)
+
 ## Heap allocation and binary size
 
 `OPENTLV_BUILD_ALLOCATION_CHECKS` checks all 1,792 v1 inputs through both
@@ -250,6 +300,13 @@ through both APIs, including cursor initialization. It then checks five
 failure paths with a diagnostic: a truncated root, a child that extends past
 its parent, the reader's and writer's depth limits, and output one byte short.
 Each failure must return the expected result without allocating.
+
+Every [Document workload](#document-workloads) runs twice. With the
+default allocator, the walk and find operations must not allocate. Then
+each workload runs through a caller's allocator that hands out blocks from
+a static arena, from creation through the operation to destruction. No
+call may reach the monitored allocators, so the document has used the
+caller's allocator for every block, and every block must be returned.
 
 The probe runs under Python-enabled GDB on native Linux or MinGW with GCC
 or Clang. After the runtime libraries load, GDB sets breakpoints on
@@ -318,7 +375,7 @@ these files in `fixed-tlv-resource-usage-static` and `fixed-tlv-resource-usage-s
 | `tests/core/` | `core` | Fixed length fields of 1–8 bytes in both byte orders, size limits, borrowed values and result codes. |
 | `tests/io/` | `io` | One-shot and cursor operations, bounds, diagnostic offsets, and preservation of outputs and committed bytes on error. |
 | `tests/document/` | `document` | Document creation, destruction and revision with default and counting allocators, owned node storage, sibling order and encoded-size accounting. Navigation, tag lookup and element views, their argument and handle errors, and reads that never allocate. Insertion, erasure and replacement, their error order and limits, and failed edits that leave the document unchanged. |
-| `tests/integration/` | `integration` | Literal wire vectors, binary round trips, every prefix of a final record, and writer capacities from zero remaining bytes through exact fit at a stream offset above 255. Nested streams against the reference model, C and C++17 cursors crossed, and interoperation with the flat cursors. |
+| `tests/integration/` | `integration` | Literal wire vectors, binary round trips, every prefix of a final record, and writer capacities from zero remaining bytes through exact fit at a stream offset above 255. Nested streams against the reference model, C and C++17 cursors crossed, and interoperation with the flat cursors. Document edits against an independent reference model, with an allocation failure at every request. |
 
 CTest discovers individual GoogleTest cases after the build. List them with
 `-N`, select a suite by label with `-L`, or filter case names with `-R`.

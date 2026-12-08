@@ -157,6 +157,28 @@ repeated evidence on the reference runner supports one. Record a structural
 budget with that evidence, as for the flat metrics. The allocation probe
 covers the same workloads without timing them.
 
+## Document measurements
+
+The [Document workloads](testing.md#document-workloads) are outside the
+fingerprinted protocol too, so they leave the flat comparison unchanged.
+After the structural step, the `callgrind` job builds
+`opentlv_document_benchmark` in the same candidate timing tree and runs
+three repetitions of 8,192 iterations. It writes `document/workloads.txt`,
+`document/results.json` and `document/timing.log` to the
+`fixed-tlv-performance` artifact.
+
+| Question | Where to look |
+| --- | --- |
+| Cost of building a tree | Time per node, 10⁹ / `items_per_second`, for `build/flat64` and `build/wide64`, which insert 64 leaves as roots or as the children of one container. |
+| Effect of depth | Time per node for `build/chain1` to `build/chain64`. Insertion visits every ancestor, so it grows with depth. Compare `walk`, `erase` and `replace` across the same chains. |
+| Reading and lookup | `walk/<shape>` and `find/<shape>`, which read every node or find every node by tag, including duplicates. |
+| Storage | `document_bytes`, `document_blocks`, `empty_document_bytes` and `bytes_per_node` for each shape, against `wire_bytes` for the same tree. |
+
+These measurements are observations, recorded without thresholds. The
+storage counters depend on the target's pointer size and the
+implementation's node layout, which the contract leaves open. The
+allocation probe checks the same workloads without timing them.
+
 ## Hand off release evidence
 
 For v0.1.0, retain the `fixed-tlv-performance` artifact from the successful

@@ -423,7 +423,34 @@ and at `SIZE_MAX`, and replacements are checked as if the old subtree had
 been removed. A failed edit, including a failed allocation at each step of
 an editing sequence, preserves the tree, every view, the counts, the
 revision, the outstanding blocks and the handle output. Trees 1,000 nodes
-deep and wide are edited without recursion. The
-[Document verification issue](https://github.com/OpenTLV/opentlv/issues/141)
-compares the implementation with an independent model and injects an
-allocation failure at every allocation point.
+deep and wide are edited without recursion.
+
+The `DocumentModel` integration tests compare the implementation with an
+independent [reference model](../tests/integration/document_model.hpp). The
+model keeps the tree in vectors, recomputes every encoded size from its
+nodes and predicts the result of each edit and lookup in the documented
+order. Seeded edit sequences use four formats and limits from zero to
+unlimited. They insert, erase and replace nodes with duplicate tags, bytes
+borrowed from other nodes and from the replaced node, malformed elements,
+misbehaving classifier tags, and payloads that fill the outermost length
+field or `max_size` exactly or exceed it by one byte. Before each insertion
+or replacement that the model accepts, the test fails the edit's first
+allocation request, then its second, until the edit completes, so every
+allocation point fails once. After each call, the public reads must match
+the model: the order in both directions, parents, kinds, the owned bytes
+at unchanged addresses, every lookup of each duplicate tag, the revision
+and one distinct handle per node. A failed call keeps the outstanding
+blocks and the output, and calls the classifier only when the failure
+follows classification. Calls with a handle of another document change
+neither document. The tests never use a handle after the model has
+invalidated it. A chain of 2,000 constructed nodes and 2,000 siblings are
+built and edited with the same allocation failures and compared with the
+model after each phase. In every test, erasing every root leaves only the
+document's own storage.
+
+The [allocation probe](testing.md#heap-allocation-and-binary-size) checks
+that reads never reach the C allocators and that a caller's allocator
+receives every allocation from creation to destruction. The
+[Document benchmark](testing.md#document-workloads) records the time per
+node of building, reading and editing trees and the bytes each document
+requests.
