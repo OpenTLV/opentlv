@@ -112,30 +112,39 @@ struct tree {
     tlv_document_t *document = nullptr;
 };
 
-// Recompute a node's encoded size from its children, independently of the
-// sizes that the document maintains, and check the stored value on the way.
-size_t encoded(const tree &t, const tlv_node_t *node, size_t &nodes)
-{
-    const auto header = inspect(t.document).header_size;
-    const auto state = inspect(t.document, node);
-    ++nodes;
-    size_t value = state.value_size;
-    if (state.kind == TLV_KIND_CONSTRUCTED) {
-        value = 0;
-        for (auto child = state.first_child; child; child = inspect(t.document, child).next) {
-            value += encoded(t, child, nodes);
-        }
-        EXPECT_EQ(value, state.value_size);
-    }
-    return header + value;
-}
-
+// Recompute every node's encoded size from its children, independently of
+// the sizes that the document maintains, and check each stored value. The
+// walk keeps its own stack, so a deep tree cannot exhaust the thread's stack.
 void expect_accounting(const tree &t)
 {
     const auto state = inspect(t.document);
+    struct open_node {
+        const tlv_node_t *node;
+        size_t value; // Encoded size of the children measured so far.
+    };
+    std::vector<open_node> open; // Constructed ancestors of the next node.
     size_t size = 0, nodes = 0;
-    for (auto root = state.first; root; root = inspect(t.document, root).next) {
-        size += encoded(t, root, nodes);
+    const auto add = [&](size_t encoded) { (open.empty() ? size : open.back().value) += encoded; };
+    for (auto node = state.first; node || !open.empty();) {
+        if (!node) {
+            // Every child of the innermost open node has been measured.
+            const auto finished = open.back();
+            open.pop_back();
+            const auto parent = inspect(t.document, finished.node);
+            EXPECT_EQ(finished.value, parent.value_size);
+            add(state.header_size + finished.value);
+            node = parent.next;
+            continue;
+        }
+        const auto current = inspect(t.document, node);
+        ++nodes;
+        if (current.kind == TLV_KIND_CONSTRUCTED) {
+            open.push_back({node, 0});
+            node = current.first_child;
+            continue;
+        }
+        add(state.header_size + current.value_size);
+        node = current.next;
     }
     EXPECT_EQ(size, state.size);
     EXPECT_EQ(nodes, state.nodes);
