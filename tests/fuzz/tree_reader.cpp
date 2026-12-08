@@ -130,7 +130,7 @@ void check_round_trip(const std::vector<uint8_t> &wire, const tlv_fixed_format_t
         CHECK(tlv_tree_writer_write(&writer, &event) == TLV_OK);
     }
     CHECK(tlv_tree_writer_finish(&writer) == TLV_OK && writer.pos == wire.size());
-    CHECK(std::memcmp(output.data(), wire.data(), wire.size()) == 0);
+    CHECK(wire.empty() || std::memcmp(output.data(), wire.data(), wire.size()) == 0);
     CHECK(output[wire.size()] == 0xA5);
 }
 
