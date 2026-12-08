@@ -83,6 +83,11 @@ the one-shot operation or cursor initialization that receives it.
   writer has its own position and shares the destination, so writes from the
   same position can overwrite one another. The C++17 writer disables copying
   and moving.
+- **Tree cursors.** A Tree Reader or Tree Writer also borrows a caller-owned
+  frame workspace and copies its classifier. The classifier's context, or
+  the policy object behind a C++17 `core::classifier`, must stay valid while
+  the cursor uses it. The C++17 tree cursors disable copying and moving. See
+  the [structural contracts](structural-io.md#depth-and-workspace).
 
 ### Aliasing and bounds
 
@@ -144,7 +149,8 @@ a new major version.
 
 The Core, IO and integration suites link the production library targets and
 exercise their public C interfaces. The Core and IO suites also check the typed
-C++17 views, Fixed TLV operations, reader and writer against the C implementation.
+C++17 views, Fixed TLV operations, structural types, and flat and tree
+readers and writers against the C implementation.
 Test builds use GoogleTest to discover individual cases through CTest. The
 [testing guide](testing.md) explains how to select a contract, reproduce CI
 runs and read their reports.
@@ -183,8 +189,9 @@ removes the temporary library source and build trees, then builds and runs
 fresh consumers at the original prefix. It moves the installation and repeats
 the same checks at the new prefix. The checks verify that the Core and IO
 target types match the selected static or shared build. Each project links
-one executable to `OpenTLV::core` and another to `OpenTLV::io` and runs
-both through CTest.
+one executable to `OpenTLV::core` and two to `OpenTLV::io` and runs them
+through CTest. The second IO executable is the C99 or C++17
+[tree example](../examples/tree.c), built with strict warnings.
 The C++17 IO consumer writes and reads an element using the module headers
 and calls Core through IO's transitive dependency.
 
@@ -192,7 +199,7 @@ The checks disable GTest discovery in the consumer projects and look for test
 artifacts in the install tree. They inspect installed CMake files for test
 dependencies and paths to the source, build or original installation. They
 also build the C99 consumer directly from the README's CMake project and
-compare its output and the three example programs' output with the
+compare its output and the five example programs' output with the
 [README table](../README.md#run-the-examples). The two programs in the
 [C++17 API guide](cpp-api.md) run against the relocated Core and IO targets.
 

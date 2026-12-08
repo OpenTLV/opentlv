@@ -8,7 +8,8 @@
  * @file
  * @brief C++17 umbrella header for the Fixed TLV Foundation.
  *
- * Exposes the typed Core, Reader and Writer interfaces and the public C declarations.
+ * Exposes the typed Core interfaces, the flat and tree readers and writers, and the public C
+ * declarations.
  */
 
 #if !defined(__cplusplus) ||                                                                       \
@@ -19,7 +20,10 @@
 #include "opentlv/tlv.h"
 #include "opentlv/core/bytes.hpp"
 #include "opentlv/core/formats/fixed.hpp"
+#include "opentlv/core/structure.hpp"
 #include "opentlv/io/reader/reader.hpp"
+#include "opentlv/io/reader/tree_reader.hpp"
+#include "opentlv/io/writer/tree_writer.hpp"
 #include "opentlv/io/writer/writer.hpp"
 
 #endif /* OPENTLV_TLV_HPP */

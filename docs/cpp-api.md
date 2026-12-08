@@ -3,12 +3,13 @@
 C++17 is the only officially supported C++ language mode. C++11 and C++14
 are unsupported, and newer modes are outside the required test matrix.
 Include `<opentlv/tlv.hpp>` for the types and functions in `opentlv::core`,
-the Fixed TLV reader and writer in `opentlv::io`, and the public C
+the flat and tree readers and writers in `opentlv::io`, and the public C
 declarations. C++17 callers can also use the C99 implementation directly
 through `<opentlv/tlv.h>` or individual `.h` headers.
 
 The [reader](../examples/read.cpp) and [writer](../examples/write.cpp)
-examples use the same seven-byte record. Follow the
+examples use the same seven-byte record. The [tree example](../examples/tree.cpp)
+writes a nested element and reads its events back. Follow the
 [build instructions](../README.md#run-the-examples) to run them.
 
 ## Using Fixed TLV from C++17
@@ -154,6 +155,70 @@ an append. For both operations, keep the source bytes and descriptors
 disjoint from the range being written. Store the cursor, count and diagnostic
 separately from each other, the input descriptors and the buffers.
 
+## Reading and writing nested elements
+
+Include `<opentlv/io/reader/tree_reader.hpp>` or
+`<opentlv/io/writer/tree_writer.hpp>` and link `OpenTLV::io`. The
+`opentlv::io::tree_reader` and `opentlv::io::tree_writer` wrap the C99
+[Tree Reader](structural-io.md#reading-nested-elements) and
+[Tree Writer](structural-io.md#writing-nested-elements). They exchange the
+same events and keep the same results, diagnostics and state on failure.
+`<opentlv/core/structure.hpp>` declares the shared types in `opentlv::core`.
+
+A `core::classifier` refers to a caller's policy. Construct it from a
+callable object that accepts `(core::tag_view, core::kind &)`, returns a
+`core::result` and is `noexcept`, such as a lambda or a function pointer
+variable. The policy sets the kind and returns `core::result::ok`, or returns
+an error to reject the tag. Its result passes through unchanged, except that
+`core::result::end` becomes `invalid_arg`. A policy that returns `ok` without
+setting `kind::primitive` or `kind::constructed` is also rejected with
+`invalid_arg`. The classifier stores
+only the policy's address. Keep the policy alive and at the same address
+while any cursor initialized with it is in use. A temporary policy does not
+compile. `core::from_c` wraps an existing `tlv_classifier_t`, and
+`core::classify(classifier, tag, kind)` calls `tlv_classify` directly.
+
+```cpp
+const auto policy = [](core::tag_view tag, core::kind &role) noexcept {
+    role = tag.data[0] == 0x20 ? core::kind::constructed : core::kind::primitive;
+    return core::result::ok;
+};
+const core::classifier classifier{policy};
+std::array<core::frame, 4> frames{};
+io::tree_reader reader;
+const auto status = reader.init(format, {wire, size}, classifier,
+                                {frames.data(), frames.size()});
+```
+
+`core::frame` is `tlv_frame_t`. A `core::frame_workspace` borrows the
+caller's frames, and its size is the depth limit. The cursor maintains the
+frames, so do not read or modify them while it uses the workspace. Each
+cursor needs its own workspace.
+
+After a successful `reader.init(format, input, classifier, workspace)`,
+loop while `reader.next(event)` returns `core::result::ok`. A `core::event`
+has a `kind` of `event_kind::begin`, `event_kind::element` or
+`event_kind::end`, a `depth`, an input `offset` and a borrowed `element`.
+End and errors preserve the event, position, depth and workspace.
+`reader.skip()` moves to the end of the innermost open element, so the next
+event is its `END`. `reader.position()`, `reader.depth()` and
+`reader.format()` report the cursor state.
+
+`writer.init(format, output, classifier, workspace)` starts an empty stream.
+`writer.write(event)` uses only the kind and, for `begin` and `element`, the
+element. Events from a `tree_reader` can be written directly. Before using
+the output, check that `writer.finish()` returns `core::result::ok`. It
+returns `invalid_arg` while an element is open and changes nothing, so the
+missing `END` events can still be written. `writer.position()` counts the
+bytes written, including the reserved headers of open elements.
+
+`next` and `write` accept a trailing `core::diagnostic*` with the same
+details as the C functions. Before the first successful `init`, `next`,
+`write` and `finish` return `invalid_arg` without calling C, and a requested
+diagnostic contains that result with `field::none` and zero counts.
+`skip` returns `invalid_arg` because no element is open. The tree cursors
+cannot be copied or moved because each one owns its workspace.
+
 ## Headers, namespaces and linking
 
 | Module | Namespace for C++ declarations | Public header location | Link target |
@@ -162,10 +227,11 @@ separately from each other, the input descriptors and the buffers.
 | IO | `opentlv::io` | `<opentlv/io/reader/...>` and `<opentlv/io/writer/...>` | `OpenTLV::io` |
 
 Core owns byte views, element and format types, checked sizes, fixed-field
-conversion, results and diagnostics. It can be used on its own. IO adds
-bounded one-shot and cursor reads and writes. It uses Core's types and
-links Core transitively. The reader and writer headers can each be included
-independently. The umbrella includes both.
+conversion, structural events and classification, results and diagnostics.
+It can be used on its own. IO adds bounded one-shot and cursor reads and
+writes and the tree cursors. It uses Core's types and links Core
+transitively. Each reader and writer header can be included independently.
+The umbrella includes all of them.
 
 ## Core types and sizes
 
@@ -185,6 +251,7 @@ and a zero count.
 | `endian.hpp` | `byte_order` | Wire order of the length field. Tag and payload bytes retain their order. |
 | `field/fixed.hpp` | `fixed_identifier`, `fixed_length` | Tag width and length-field settings. |
 | `formats/fixed.hpp` | `fixed_format` | Tag and length configurations for a stream. |
+| `structure.hpp` | `kind`, `event_kind`, `event`, `frame`, `frame_workspace`, `classifier` | Tag classification, structural events and the caller-owned workspace of the tree cursors. |
 | `result.hpp` | `result`, `category` | An operation's status and its classification. |
 | `diagnostic.hpp` | `field`, `diagnostic` | The affected part of an element and byte-level IO details. |
 
@@ -253,6 +320,10 @@ and `noexcept`. Each pair of types below has both overloads.
 | `category` | `tlv_result_category_t` |
 | `field` | `tlv_field_t` |
 | `diagnostic` | `tlv_diagnostic_t` |
+| `kind` | `tlv_kind_t` |
+| `event_kind` | `tlv_event_kind_t` |
+| `event` | `tlv_event_t` |
+| `classifier` | `tlv_classifier_t` |
 
 For example, pass the addresses of `auto c_format = core::to_c(format)`
 and `auto c_element = core::to_c(element)` to the C writer. Converted
@@ -277,6 +348,7 @@ The amount of wrapper work is independent of the payload length.
 | One-shot read or write | The wrapper builds a native format from the typed settings. A constant byte order can be folded at compile time. A runtime order must also handle unsupported values. A write supplies a native element descriptor. |
 | Successful read or `make_value_view` | C fills a temporary native descriptor. The wrapper copies its fields to the typed output only on success, so end or failure preserves the caller's view. The temporary needs no initial contents. |
 | Cursor operation | Each cursor stores its native cursor inline. Initialization converts the format once per stream. Subsequent calls use the stored format, and `position()` reads its offset. Each append checks initialization so a write before the first successful `init` returns `invalid_arg`. |
+| Tree cursor operation | Initialization also copies the classifier's callback and context. Each event is converted to or from `tlv_event_t` by copying its scalars and views. A policy object is called through a generated callback that converts the tag and kind. A classifier created with `from_c` calls the C callback directly. |
 | Result and diagnostic | Returning a `core::result` converts the C status code with an enum cast. Category and string lookups call the same C functions. An omitted diagnostic passes a null pointer. A supplied diagnostic requires conversion of its five output fields. |
 
 The [optimized instruction counts](../tests/diagnostics/README.md#c17-wrapper-costs) compare
@@ -288,8 +360,9 @@ remain visible in a particular build.
 The C++17 wrappers use caller-provided storage. Destroying a view or cursor
 leaves its buffer with the caller. For example, if a vector supplies the
 input, a reallocation invalidates every reader and view into its old storage.
-A copied reader retains its own position. The writer disables copying and
-moving. A diagnostic contains only scalar values and can outlive the buffer.
+A copied reader retains its own position. The writer and both tree cursors
+disable copying and moving. A tree cursor borrows its workspace in the same
+way as its buffer, and a classifier refers to its policy without owning it. A diagnostic contains only scalar values and can outlive the buffer.
 See the [shared Core and IO contract](architecture.md#ownership-contract)
 for lifetimes, permitted overlap and the outputs set on each result.
 
@@ -314,14 +387,14 @@ for the lifetime of the program. Both lookups accept codes representable by
 | `success` | `ok` | The operation completed. |
 | `end` | `end` | The reader exhausted its input at an element boundary. |
 | `invalid_argument` | `null_arg`, `invalid_arg` | A required pointer is null, or a format or cursor is invalid. |
-| `malformed_data` | `invalid_tag_size`, `invalid_length` | The supplied tag width or payload length does not fit the format. |
+| `malformed_data` | `invalid_tag_size`, `invalid_length`, `nesting` | The supplied tag width or payload length does not fit the format, or a child extends past its parent. |
 | `truncated` | `truncated` | Input ends inside a tag, length or payload. |
-| `capacity` | `buffer_too_short` | The destination is too small. |
+| `capacity` | `buffer_too_short`, `depth` | The destination is too small, or a constructed element needs a frame beyond the workspace. |
 | `range` | `native_size`, `overflow` | A logical count exceeds `SIZE_MAX`, or a sum exceeds its result type's maximum. |
 | `unknown` | Any unassigned code | `result_string` returns `"unknown result"`. |
 
 Pass an optional `core::diagnostic` pointer to a one-shot read or write,
-`reader.next`, or `writer.write` for byte-level details. Its `result`
+`next` on either reader, or `write` on either writer for byte-level details. Its `result`
 matches the return value on every call. On truncation, `field` is
 `field::tag`, `field::length` or `field::value`. A short write sets
 `field::element`. The `std::size_t offset` gives the start of that field
@@ -346,6 +419,11 @@ and shared libraries. The same checks build the [documented examples](../README.
 against the relocated installation and compare their output with the expected bytes.
 They also compile and run the Core sizing and IO reading programs shown above,
 each linked to its documented target.
+
+The package checks also build and run the C99 and C++17
+[tree examples](../README.md#run-the-examples) with strict warnings, and the
+`abi-layout` test checks the [C++17 signatures](../tests/baselines/v0.2.0/cpp_api.cpp)
+added for v0.2.0.
 
 When adding a wrapper, exercise it alongside its C operation on the same
 input and compare wire bytes, results, diagnostic details and output state

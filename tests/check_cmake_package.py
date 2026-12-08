@@ -105,7 +105,8 @@ def check_documented_output(executable, expected, env):
 def check_readme_examples(work, prefix):
     readme = ROOT / "README.md"
     programs = {"example": "examples/write.c", "opentlv-write": "examples/write.c",
-                "opentlv-write-cpp": "examples/write.cpp", "opentlv-read": "examples/read.cpp"}
+                "opentlv-write-cpp": "examples/write.cpp", "opentlv-read": "examples/read.cpp",
+                "opentlv-tree": "examples/tree.c", "opentlv-tree-cpp": "examples/tree.cpp"}
     outputs = readme_outputs(readme, set(programs.values()))
     env = runtime_environment(prefix)
     binaries = work / "example binaries"
