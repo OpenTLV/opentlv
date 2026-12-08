@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added the `OpenTLV::document` library to the source build. It creates and destroys documents with the default or a caller's allocator, never falling back to another one, and reads their revision. (#138)
 - Defined the Document contracts for an owned, editable tree of Fixed TLV nodes: the planned C99 functions, allocator and limits, node handles and revisions, and the new `TLV_ERR_ALLOCATION` and `TLV_ERR_LIMIT` results. See the [Document contracts](docs/document.md). (#137)
 - Added verification for nested reading and writing: C and C++17 round trips with the flat cursors, Tree Reader and Tree Writer fuzz targets, allocation checks, and benchmarks of depth and workspace cost. (#131)
 - Added the C++17 `tree_reader` and `tree_writer`, structural events and a `classifier` that calls a caller's policy object, through `<opentlv/tlv.hpp>` and the installed packages. Runnable C99 and C++17 examples write a nested element and read it back. See [reading and writing nested elements](docs/cpp-api.md#reading-and-writing-nested-elements). (#130)

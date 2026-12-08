@@ -32,8 +32,14 @@ add_library(opentlv_io
     src/io/writer/writer.c
 )
 target_link_libraries(opentlv_io PUBLIC opentlv_core)
+# Document depends on Core alone. The package exports Core and IO; Document
+# joins the installed package with its C++17 API.
+add_library(opentlv_document
+    src/document/document.c
+)
+target_link_libraries(opentlv_document PUBLIC opentlv_core)
 
-foreach(module IN ITEMS core io)
+foreach(module IN ITEMS core io document)
     set(target opentlv_${module})
     add_library(OpenTLV::${module} ALIAS ${target})
     set_target_properties(${target} PROPERTIES

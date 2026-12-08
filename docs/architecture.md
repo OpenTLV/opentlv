@@ -155,10 +155,11 @@ a new major version.
 
 ## Verification
 
-The Core, IO and integration suites link the production library targets and
-exercise their public C interfaces. The Core and IO suites also check the typed
-C++17 views, Fixed TLV operations, structural types, and flat and tree
-readers and writers against the C implementation.
+The Core, IO, Document and integration suites link the production library
+targets and exercise their public C interfaces. The Document suite also
+reaches private node storage through a C99 test fixture. The Core and IO
+suites also check the typed C++17 views, Fixed TLV operations, structural
+types, and flat and tree readers and writers against the C implementation.
 Test builds use GoogleTest to discover individual cases through CTest. The
 [testing guide](testing.md) explains how to select a contract, reproduce CI
 runs and read their reports.
@@ -172,6 +173,8 @@ to exercise its dependencies and include guard. It checks public `.h` files
 and C API attribute diagnostics in C99 and C++17. It also exercises C11,
 C17 and C23 when the compiler provides those modes. Core headers compile
 with only Core available, and Document headers with only Core and Document.
+In C99, Core sources compile with only Core headers and Document sources
+without IO.
 The documented [Document example](document.md#example) compiles the same way
 in C99 and C++17. All public `.hpp` headers must compile in C++17. Separate probes verify that including the
 C++ umbrella in C++11 or C++14 reports the required standard.

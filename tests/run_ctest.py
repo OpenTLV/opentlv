@@ -48,7 +48,7 @@ def run(build, config, reports, architecture=None):
             for prop in test["properties"]:
                 if prop["name"] == "LABELS":
                     labels.update(prop["value"])
-    missing = {"core", "io", "integration"} - labels
+    missing = {"core", "io", "document", "integration"} - labels
     if missing:
         raise SystemExit("No passing CTest case for required suite(s): " + ", ".join(sorted(missing)))
     required = required_cases(architecture)

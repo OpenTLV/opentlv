@@ -1,14 +1,20 @@
 # Production coverage gates
 
-CI measures Core and IO on Ubuntu 24.04 x86-64 with GCC, G++, and gcov
-13.3.0. It builds the production libraries at `-O0` with coverage counters.
-The Core, IO, and integration GoogleTest suites link those libraries. CTest
-runs the cases sequentially against one set of counters. The gate requires
-every production `.c` file under
+CI measures Core, IO and Document on Ubuntu 24.04 x86-64 with GCC, G++,
+and gcov 13.3.0. It builds the production libraries at `-O0` with coverage
+counters. The Core, IO, Document and integration GoogleTest suites link those
+libraries. CTest runs the cases sequentially against one set of counters. The
+gate requires every production `.c` file under
 `src/`, including newly added files, plus `src/core/internal/fixed.h`,
-`src/core/internal/validation.h` and `src/io/internal/diagnostic.h`.
+`src/core/internal/validation.h`, `src/io/internal/diagnostic.h` and
+`src/document/internal/storage.h`.
 A missing source or an additional instrumented header under `src/` fails the
 scope check. Test code and GoogleTest are outside the measured sources.
+
+The Document storage tests reach private nodes through a C99 fixture in
+`tests/document/`, which compiles the storage helpers with coverage counters.
+Its own lines are test code. Its copy of the storage header is measured like
+the library's.
 
 Each compiled copy of a repeated source contributes its own executable lines
 and branch outcomes to the per-file totals. For example, both the reader and
@@ -42,9 +48,12 @@ output.
 ## Public API behavior
 
 Each row names one representative CTest case. The gate compares the table
-with the public Core and IO header declarations, checks that each function
-executed, and requires the named case to pass in the same coverage run. The
-[Document](document.md) declarations join the gate with their implementation. Function execution
+with the public Core, IO and [Document](document.md) header declarations,
+checks that each function executed, and requires the named case to pass in
+the same coverage run. The Document functions for navigation and editing join
+the gate with their implementation in
+[#139](https://github.com/OpenTLV/opentlv/issues/139) and
+[#140](https://github.com/OpenTLV/opentlv/issues/140). Function execution
 counts cover the entire suite. Reviewers verify that the named test exercises
 the mapped function and asserts its expected behavior.
 
@@ -79,6 +88,9 @@ the mapped function and asserts its expected behavior.
 | `tlv_writer_init` | `IOWriter.RetriesAfterShortAppendAndKeepsItsFormatSnapshot` |
 | `tlv_writer_write` | `IOWriter.RetriesAfterShortAppendAndKeepsItsFormatSnapshot` |
 | `tlv_writer_write_with_diagnostic` | `WriteDiagnostic.ReportsCommittedOffsetAndRemainingSpaceForAShortAppend` |
+| `tlv_document_create` | `DocumentCreate.UsesACopyOfTheCallersAllocatorAndContext` |
+| `tlv_document_destroy` | `DocumentDestroy.ReleasesEveryNodeOfDeepAndWideTreesExactlyOnce` |
+| `tlv_document_revision` | `DocumentRevision.StartsAtZeroAndRejectsNullArguments` |
 
 The coverage build runs the inline C++17 interfaces against the same inputs
 as their C counterparts. The CTest runner requires the equivalence cases to

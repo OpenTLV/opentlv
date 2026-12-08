@@ -69,8 +69,8 @@ diagnostic from each tool.
 ## Compiler and architecture matrix
 
 For v0.1.0, CI supports the following Fixed TLV Core and IO configurations.
-Every row builds the libraries and runs the Core, IO, integration and ABI
-layout tests on pull requests, pushes to `main`, and Full CI runs.
+Every row builds the libraries and runs the Core, IO, Document, integration
+and ABI layout tests on pull requests, pushes to `main`, and Full CI runs.
 
 | Runner and target | C and C++ compilers | Configuration | Contract exercised |
 | --- | --- | --- | --- |
@@ -317,6 +317,7 @@ these files in `fixed-tlv-resource-usage-static` and `fixed-tlv-resource-usage-s
 | --- | --- | --- |
 | `tests/core/` | `core` | Fixed length fields of 1–8 bytes in both byte orders, size limits, borrowed values and result codes. |
 | `tests/io/` | `io` | One-shot and cursor operations, bounds, diagnostic offsets, and preservation of outputs and committed bytes on error. |
+| `tests/document/` | `document` | Document creation, destruction and revision with default and counting allocators, owned node storage, sibling order and encoded-size accounting. |
 | `tests/integration/` | `integration` | Literal wire vectors, binary round trips, every prefix of a final record, and writer capacities from zero remaining bytes through exact fit at a stream offset above 255. Nested streams against the reference model, C and C++17 cursors crossed, and interoperation with the flat cursors. |
 
 CTest discovers individual GoogleTest cases after the build. List them with
@@ -471,9 +472,9 @@ ASAN_OPTIONS=halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
 ## Memcheck
 
 CI runs Valgrind Memcheck 3.22.0 against the GCC 13 Debug build on Ubuntu
-24.04 x86-64. It runs the Core, IO and integration executables once each,
-exercising the C99 implementations and C++17 wrappers with the same inputs
-as the contract suite. The Clang build runs ASan/UBSan separately.
+24.04 x86-64. It runs the Core, IO, Document and integration executables
+once each, exercising the C99 implementations and C++17 wrappers with the
+same inputs as the contract suite. The Clang build runs ASan/UBSan separately.
 
 ```sh
 sudo apt-get update

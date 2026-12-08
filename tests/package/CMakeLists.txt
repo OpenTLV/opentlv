@@ -32,7 +32,8 @@ if(NOT CONSUMPTION_MODE STREQUAL "find_package")
         message(FATAL_ERROR "OpenTLV changed the parent's BUILD_TESTING setting in its directory")
     endif()
 endif()
-if(TARGET opentlv_core_tests OR TARGET opentlv_io_tests OR TARGET opentlv_integration_tests)
+if(TARGET opentlv_core_tests OR TARGET opentlv_io_tests OR TARGET opentlv_document_tests
+        OR TARGET opentlv_integration_tests)
     message(FATAL_ERROR "Consuming OpenTLV enabled its test suites")
 endif()
 

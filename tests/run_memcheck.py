@@ -61,7 +61,7 @@ def run(binaries, reports):
                                  f"got status {status}. See {log}")
             print(f"Control {mode}: status {status}, found {diagnostic!r}", flush=True)
 
-    for suite in ("core", "io", "integration"):
+    for suite in ("core", "io", "document", "integration"):
         log = reports / f"{suite}.log"
         junit = reports / f"{suite}.xml"
         binary = binaries / f"opentlv_{suite}_tests"
@@ -76,7 +76,7 @@ def run(binaries, reports):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("binaries", type=Path, help="directory containing the three unsanitized Debug test binaries")
+    parser.add_argument("binaries", type=Path, help="directory containing the four unsanitized Debug test binaries")
     parser.add_argument("reports", type=Path, help="new directory for Memcheck logs and GoogleTest reports")
     args = parser.parse_args()
     try:
