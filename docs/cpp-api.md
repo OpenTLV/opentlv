@@ -389,7 +389,7 @@ for the lifetime of the program. Both lookups accept codes representable by
 | `invalid_argument` | `null_arg`, `invalid_arg` | A required pointer is null, or a format or cursor is invalid. |
 | `malformed_data` | `invalid_tag_size`, `invalid_length`, `nesting` | The supplied tag width or payload length does not fit the format, or a child extends past its parent. |
 | `truncated` | `truncated` | Input ends inside a tag, length or payload. |
-| `capacity` | `buffer_too_short`, `depth` | The destination is too small, or a constructed element needs a frame beyond the workspace. |
+| `capacity` | `buffer_too_short`, `depth`, `allocation`, `limit` | The destination is too small, a constructed element needs a frame beyond the workspace or depth limit, an allocator failed, or a document limit would be exceeded. |
 | `range` | `native_size`, `overflow` | A logical count exceeds `SIZE_MAX`, or a sum exceeds its result type's maximum. |
 | `unknown` | Any unassigned code | `result_string` returns `"unknown result"`. |
 

@@ -20,6 +20,12 @@ elements with the flat reader and adds only classification and a
 caller-owned workspace. The IO Tree Writer appends with the flat writer and
 adds classification, length backpatching and the same kind of workspace.
 
+Document is a separate module for owned, editable trees of nodes. Its
+headers live under `opentlv/document/` and its functions use
+`OPENTLV_DOCUMENT_API`. Document depends on Core alone. Core and IO never
+depend on Document, and the C umbrella header does not include it. See the
+[Document contracts](document.md).
+
 Core defines the result codes, their categories and messages, and the
 `tlv_diagnostic_t` record. Validators can report a result without IO.
 The reader and writer supply offsets and byte counts when they encounter
@@ -61,7 +67,9 @@ annotation. Private headers and symbols are outside the public API.
 ## Ownership contract
 
 Fixed TLV Core and IO use caller-provided storage in both C99 and C++17.
-They allocate no heap memory. The caller owns the buffers and controls
+They allocate no heap memory. Only Document allocates, through the
+allocator chosen when a document is created. See
+[Document allocation](document.md#allocation). The caller owns the buffers and controls
 when to reuse or release them. A format descriptor only needs to survive
 the one-shot operation or cursor initialization that receives it.
 
@@ -162,8 +170,10 @@ driver, run `python tests/check_public_api.py --clang-cl clang-cl`.
 The check gives each header its own translation unit and includes it twice
 to exercise its dependencies and include guard. It checks public `.h` files
 and C API attribute diagnostics in C99 and C++17. It also exercises C11,
-C17 and C23 when the compiler provides those modes. All public `.hpp`
-headers must compile in C++17. Separate probes verify that including the
+C17 and C23 when the compiler provides those modes. Core headers compile
+with only Core available, and Document headers with only Core and Document.
+The documented [Document example](document.md#example) compiles the same way
+in C99 and C++17. All public `.hpp` headers must compile in C++17. Separate probes verify that including the
 C++ umbrella in C++11 or C++14 reports the required standard.
 
 Run the package checks with CMake, a native build tool, and C99

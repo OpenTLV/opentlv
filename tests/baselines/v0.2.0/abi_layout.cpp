@@ -1,3 +1,4 @@
+#include <opentlv/document/document.h>
 #include <opentlv/tlv.h>
 
 #include <cstddef>
@@ -9,10 +10,13 @@
     static_assert(std::is_same_v<decltype(&Name), Return(*) Args>, #Name);
 #include "core.h"
 #include "io.h"
+#include "document.h"
 #undef OPENTLV_ABI_FUNCTION
 
 static_assert(
     std::is_same_v<tlv_classify_fn_t, tlv_result_t (*)(void *, const tlv_tag_t *, tlv_kind_t *)>);
+static_assert(std::is_same_v<tlv_allocate_fn_t, void *(*)(void *, size_t)>);
+static_assert(std::is_same_v<tlv_release_fn_t, void (*)(void *, void *, size_t)>);
 #define CHECK_MEMBER(Record, Member, Type)                                                         \
     static_assert(std::is_same_v<decltype(Record::Member), Type>)
 CHECK_MEMBER(tlv_classifier_t, classify, tlv_classify_fn_t);
@@ -39,9 +43,19 @@ CHECK_MEMBER(tlv_tree_writer_t, classifier, tlv_classifier_t);
 CHECK_MEMBER(tlv_tree_writer_t, frames, tlv_frame_t *);
 CHECK_MEMBER(tlv_tree_writer_t, frame_capacity, size_t);
 CHECK_MEMBER(tlv_tree_writer_t, depth, size_t);
+CHECK_MEMBER(tlv_allocator_t, allocate, tlv_allocate_fn_t);
+CHECK_MEMBER(tlv_allocator_t, release, tlv_release_fn_t);
+CHECK_MEMBER(tlv_allocator_t, context, void *);
+CHECK_MEMBER(tlv_document_options_t, format, tlv_fixed_format_t);
+CHECK_MEMBER(tlv_document_options_t, classifier, tlv_classifier_t);
+CHECK_MEMBER(tlv_document_options_t, allocator, const tlv_allocator_t *);
+CHECK_MEMBER(tlv_document_options_t, max_depth, size_t);
+CHECK_MEMBER(tlv_document_options_t, max_nodes, size_t);
+CHECK_MEMBER(tlv_document_options_t, max_size, size_t);
 #undef CHECK_MEMBER
 
 static_assert(TLV_ERR_NESTING == 7 && TLV_ERR_DEPTH == 15);
+static_assert(TLV_ERR_ALLOCATION == 12 && TLV_ERR_LIMIT == 13);
 static_assert(TLV_KIND_PRIMITIVE == 0 && TLV_KIND_CONSTRUCTED == 1);
 static_assert(TLV_EVENT_BEGIN == 1 && TLV_EVENT_ELEMENT == 2 && TLV_EVENT_END == 3);
 
@@ -93,5 +107,19 @@ static_assert(offsetof(tlv_tree_writer_t, classifier) == 6 * word &&
               offsetof(tlv_tree_writer_t, frames) == 8 * word);
 static_assert(offsetof(tlv_tree_writer_t, frame_capacity) == 9 * word &&
               offsetof(tlv_tree_writer_t, depth) == 10 * word);
+
+static_assert(layout<tlv_allocator_t>(3 * word, word));
+static_assert(offsetof(tlv_allocator_t, allocate) == 0 &&
+              offsetof(tlv_allocator_t, release) == word &&
+              offsetof(tlv_allocator_t, context) == 2 * word);
+
+// The format and classifier occupy five words. A pointer and three limits follow.
+static_assert(layout<tlv_document_options_t>(9 * word, word));
+static_assert(offsetof(tlv_document_options_t, format) == 0 &&
+              offsetof(tlv_document_options_t, classifier) == 3 * word);
+static_assert(offsetof(tlv_document_options_t, allocator) == 5 * word &&
+              offsetof(tlv_document_options_t, max_depth) == 6 * word);
+static_assert(offsetof(tlv_document_options_t, max_nodes) == 7 * word &&
+              offsetof(tlv_document_options_t, max_size) == 8 * word);
 } // namespace
 #endif

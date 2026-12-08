@@ -51,7 +51,7 @@ def tool_path(check):
 def analysis_inputs(files):
     groups = {"c": set(), "c++": set()}
     for path in files:
-        if path.parent.parent == Path("tests/baselines") and path.name in ("core.h", "io.h"):
+        if path.parent.parent == Path("tests/baselines") and path.name in ("core.h", "io.h", "document.h"):
             # These X-macro lists require the consumer's types and macro definition.
             groups["c++"].add(path.with_name("abi_layout.cpp"))
         elif path.suffix == ".c":

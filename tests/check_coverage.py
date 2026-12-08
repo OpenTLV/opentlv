@@ -64,7 +64,10 @@ def aggregate_counts(by_source):
 
 def public_api():
     declared = set()
-    for header in (ROOT / "include").rglob("*.h"):
+    # Core and IO are the measured libraries. Document joins once it is implemented.
+    headers = [header for module in ("core", "io")
+               for header in (ROOT / "include" / "opentlv" / module).rglob("*.h")]
+    for header in headers:
         code = re.sub(r"/\*.*?\*/|//[^\n]*", "", header.read_text(encoding="utf-8"), flags=re.S)
         # Skip typedef names such as the tlv_classify_fn_t function pointer type.
         declared.update(name for name in re.findall(r"\b(tlv_\w+)\s*\(", code)

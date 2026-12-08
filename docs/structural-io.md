@@ -222,7 +222,9 @@ depth, the outermost length and capacity follow, in that order.
 
 `TLV_ERR_NESTING` belongs to `TLV_CATEGORY_MALFORMED_DATA`, and
 `TLV_ERR_DEPTH` belongs to `TLV_CATEGORY_CAPACITY`. Only structural
-operations, and classifiers that choose them, return these codes.
+operations, and classifiers that choose them, return these codes. A
+[Document](document.md#failure-precedence) also returns `TLV_ERR_DEPTH` for
+its depth limit.
 
 Optional diagnostics use the existing `tlv_diagnostic_t`. Truncation and
 nesting errors report `TLV_FIELD_TAG`, `TLV_FIELD_LENGTH` or

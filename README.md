@@ -13,6 +13,8 @@ describes the Core and IO modules, buffer ownership, API stability, and how
 to check the headers. The [structural contracts](docs/structural-io.md)
 define the events exchanged by the [Tree Reader](docs/structural-io.md#reading-nested-elements)
 and [Tree Writer](docs/structural-io.md#writing-nested-elements).
+The [Document contracts](docs/document.md) define the planned owned,
+editable tree of nodes, its allocator, limits and node handles.
 
 The C++17 umbrella exposes typed views, Fixed TLV configuration and
 structural events in `opentlv::core`, and the flat and tree readers and

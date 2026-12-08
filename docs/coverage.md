@@ -42,8 +42,9 @@ output.
 ## Public API behavior
 
 Each row names one representative CTest case. The gate compares the table
-with the public header declarations, checks that each function executed, and
-requires the named case to pass in the same coverage run. Function execution
+with the public Core and IO header declarations, checks that each function
+executed, and requires the named case to pass in the same coverage run. The
+[Document](document.md) declarations join the gate with their implementation. Function execution
 counts cover the entire suite. Reviewers verify that the named test exercises
 the mapped function and asserts its expected behavior.
 
