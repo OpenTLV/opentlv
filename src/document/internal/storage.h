@@ -47,6 +47,18 @@ static inline void document_release(tlv_document_t *document, void *block, size_
     document->allocator.release(document->allocator.context, block, size);
 }
 
+/* A null handle names the root sequence or no position, never a node. */
+static inline int node_foreign(const tlv_document_t *document, const tlv_node_t *node)
+{
+    return node && node->document != document;
+}
+
+/* The bytes the node and its descendants occupy in the document's encoding. */
+static inline size_t node_encoded_size(const tlv_document_t *document, const tlv_node_t *node)
+{
+    return document->header_size + node->value_size;
+}
+
 /* The owned tag. A primitive's payload follows it. */
 static inline const uint8_t *node_bytes(const tlv_node_t *node)
 {
@@ -110,7 +122,7 @@ static inline void node_link(tlv_document_t *document, tlv_node_t *parent, tlv_n
 {
     tlv_node_t **first = parent ? &parent->first_child : &document->first;
     tlv_node_t **last = parent ? &parent->last_child : &document->last;
-    const size_t size = document->header_size + node->value_size;
+    const size_t size = node_encoded_size(document, node);
     node->parent = parent;
     node->prev = before ? before->prev : *last;
     node->next = before;
@@ -132,16 +144,46 @@ static inline void node_link(tlv_document_t *document, tlv_node_t *parent, tlv_n
 }
 
 /*
- * Release node and its descendants, each child before its parent, without
- * recursion. node must be a root of the released nodes: either the caller
- * has unlinked it from its parent and siblings and adjusted the counts, or
- * the caller is discarding the whole tree. The function reads and writes
- * only node and its descendants, so every surviving node keeps its links.
- * Released nodes' links are left stale because nothing reads them again.
+ * Unlink node from its parent, or from the roots, and from its siblings.
+ * Subtract the subtree's encoded size from every ancestor and from the
+ * document. The node count is left to the caller, which learns it from
+ * release_subtree. node keeps its parent link and its descendants.
  */
-static inline void release_subtree(tlv_document_t *document, tlv_node_t *node)
+static inline void node_unlink(tlv_document_t *document, tlv_node_t *node)
+{
+    tlv_node_t *parent = node->parent;
+    tlv_node_t **first = parent ? &parent->first_child : &document->first;
+    tlv_node_t **last = parent ? &parent->last_child : &document->last;
+    const size_t size = node_encoded_size(document, node);
+    if (node->prev) {
+        node->prev->next = node->next;
+    } else {
+        *first = node->next;
+    }
+    if (node->next) {
+        node->next->prev = node->prev;
+    } else {
+        *last = node->prev;
+    }
+    for (tlv_node_t *ancestor = parent; ancestor; ancestor = ancestor->parent) {
+        ancestor->value_size -= size;
+    }
+    document->size -= size;
+}
+
+/*
+ * Release node and its descendants, each child before its parent, without
+ * recursion, and return the number of released nodes. node must be a root
+ * of the released nodes: either the caller has unlinked it from its parent
+ * and siblings and adjusted the sizes, or the caller is discarding the
+ * whole tree. The function reads and writes only node and its descendants,
+ * so every surviving node keeps its links. Released nodes' links are left
+ * stale because nothing reads them again.
+ */
+static inline size_t release_subtree(tlv_document_t *document, tlv_node_t *node)
 {
     tlv_node_t *current = node;
+    size_t released = 0;
     for (;;) {
         while (current->first_child) {
             current = current->first_child;
@@ -154,8 +196,9 @@ static inline void release_subtree(tlv_document_t *document, tlv_node_t *node)
             parent->first_child = current->next;
         }
         document_release(document, current, node_block_size(document, current));
+        ++released;
         if (done) {
-            return;
+            return released;
         }
         current = parent;
     }

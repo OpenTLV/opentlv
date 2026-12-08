@@ -36,6 +36,7 @@ target_link_libraries(opentlv_io PUBLIC opentlv_core)
 # joins the installed package with its C++17 API.
 add_library(opentlv_document
     src/document/document.c
+    src/document/editing.c
     src/document/navigation.c
 )
 target_link_libraries(opentlv_document PUBLIC opentlv_core)

@@ -18,9 +18,6 @@ WRITER = "src/io/writer/writer.c"
 # Reviewed in docs/coverage.md. Branch indices are zero-based within a line.
 EXCLUDED_LINES = set()
 EXCLUDED_BRANCHES = {(READER, 90, 6), (WRITER, 85, 4)}
-# Declared Document functions that the editing issue (#140) implements. Each
-# joins the public API gate with its implementation.
-UNIMPLEMENTED = {"tlv_document_erase", "tlv_document_insert", "tlv_document_replace"}
 
 
 def read_profiles(build, gcov, version):
@@ -78,9 +75,7 @@ def public_api():
                               (ROOT / "docs/coverage.md").read_text(encoding="utf-8"), re.M))
     if not declared:
         raise SystemExit("No public function declarations found")
-    if UNIMPLEMENTED - declared:
-        raise SystemExit(f"Stale unimplemented functions: {sorted(UNIMPLEMENTED - declared)}")
-    return declared - UNIMPLEMENTED, mapping
+    return declared, mapping
 
 
 def fraction(hit, total):
@@ -120,9 +115,6 @@ def report(destination, version, lines, branches, calls, passed):
             errors.append(f"Missing API execution or passing behavioral test: {name} -> {case or '(unmapped)'}")
     if mapping.keys() - declared:
         errors.append(f"Stale public API mappings: {sorted(mapping.keys() - declared)}")
-    for name in sorted(UNIMPLEMENTED):
-        if calls[name]:
-            errors.append(f"{name} executed: remove it from UNIMPLEMENTED and map it to a test")
     output.append(f"Public API with passing behavioral tests: {fraction(covered, len(declared))}")
     text = "\n".join(output + errors) + "\n"
     destination.parent.mkdir(parents=True, exist_ok=True)

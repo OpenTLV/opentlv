@@ -56,6 +56,16 @@ tlv_result_t fixture_insert(tlv_document_t *document, const tlv_node_t *parent,
  */
 void fixture_release(tlv_document_t *document, const tlv_node_t *node);
 
+/*
+ * Add extra bytes to the value of the constructed node, to each of its
+ * ancestors and to the document's size, as if the node held a child of
+ * that encoded size that has no storage. The blocks and the node count are
+ * unchanged, so erasing, replacing and destroying still release exactly the
+ * allocated blocks. Edits near SIZE_MAX can then be tested without
+ * allocating the bytes.
+ */
+void fixture_grow(tlv_document_t *document, const tlv_node_t *node, size_t extra);
+
 void fixture_inspect_document(const tlv_document_t *document, fixture_document_t *state);
 
 void fixture_inspect_node(const tlv_document_t *document, const tlv_node_t *node,

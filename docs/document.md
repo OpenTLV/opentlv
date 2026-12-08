@@ -12,10 +12,8 @@ This page is the contract for the implementation issues of the
 storage and lifecycle ([#138](https://github.com/OpenTLV/opentlv/issues/138)),
 navigation and lookup ([#139](https://github.com/OpenTLV/opentlv/issues/139))
 and editing ([#140](https://github.com/OpenTLV/opentlv/issues/140)). The
-`OpenTLV::document` target of the source build defines creation,
-destruction, the revision and every navigation, lookup and read function.
-Insertion, erasure and replacement cannot be linked until #140 implements
-them.
+`OpenTLV::document` target of the source build defines every declared
+function.
 The installed package adds Document with its C++17 API in
 [#125](https://github.com/OpenTLV/opentlv/issues/125).
 
@@ -409,7 +407,23 @@ Element views point into the node's own block and stay unchanged while
 other nodes are added and released. Each argument and handle error, and
 its precedence, preserves the output. Reading every node, including
 failing reads, makes no allocator call and leaves the links, counts and
-revision unchanged. The
+revision unchanged.
+
+Editing tests insert, erase and replace roots and nested nodes through the
+public functions and check the order, parents, kinds and owned bytes with
+navigation. They recompute every encoded size and the node count after
+each edit. Insertion copies bytes borrowed from the caller, from another
+node and, in a replacement, from the replaced node. Erasing and replacing
+release exactly the blocks of the removed subtree, erasing without
+allocating or classifying, and keep the handles and views of every other
+node. Each
+argument, element, classifier, depth, length, node and size error is
+checked in the documented order, including boundaries at the length field
+and at `SIZE_MAX`, and replacements are checked as if the old subtree had
+been removed. A failed edit, including a failed allocation at each step of
+an editing sequence, preserves the tree, every view, the counts, the
+revision, the outstanding blocks and the handle output. Trees 1,000 nodes
+deep and wide are edited without recursion. The
 [Document verification issue](https://github.com/OpenTLV/opentlv/issues/141)
 compares the implementation with an independent model and injects an
 allocation failure at every allocation point.

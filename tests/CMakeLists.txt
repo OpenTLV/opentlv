@@ -75,6 +75,7 @@ add_executable(opentlv_io_tests
 )
 
 add_executable(opentlv_document_tests
+    document/editing_test.cpp
     document/lifecycle_test.cpp
     document/navigation_test.cpp
     document/storage_test.cpp

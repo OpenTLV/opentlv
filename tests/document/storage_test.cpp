@@ -1,3 +1,4 @@
+#include "accounting.hpp"
 #include "fixture.h"
 #include "heap.hpp"
 
@@ -14,6 +15,7 @@
 namespace {
 
 using bytes = std::vector<uint8_t>;
+using document_test::expect_accounting;
 using document_test::heap;
 using document_test::make_options;
 
@@ -111,44 +113,6 @@ struct tree {
     size_t classified = 0;
     tlv_document_t *document = nullptr;
 };
-
-// Recompute every node's encoded size from its children, independently of
-// the sizes that the document maintains, and check each stored value. The
-// walk keeps its own stack, so a deep tree cannot exhaust the thread's stack.
-void expect_accounting(const tree &t)
-{
-    const auto state = inspect(t.document);
-    struct open_node {
-        const tlv_node_t *node;
-        size_t value; // Encoded size of the children measured so far.
-    };
-    std::vector<open_node> open; // Constructed ancestors of the next node.
-    size_t size = 0, nodes = 0;
-    const auto add = [&](size_t encoded) { (open.empty() ? size : open.back().value) += encoded; };
-    for (auto node = state.first; node || !open.empty();) {
-        if (!node) {
-            // Every child of the innermost open node has been measured.
-            const auto finished = open.back();
-            open.pop_back();
-            const auto parent = inspect(t.document, finished.node);
-            EXPECT_EQ(finished.value, parent.value_size);
-            add(state.header_size + finished.value);
-            node = parent.next;
-            continue;
-        }
-        const auto current = inspect(t.document, node);
-        ++nodes;
-        if (current.kind == TLV_KIND_CONSTRUCTED) {
-            open.push_back({node, 0});
-            node = current.first_child;
-            continue;
-        }
-        add(state.header_size + current.value_size);
-        node = current.next;
-    }
-    EXPECT_EQ(size, state.size);
-    EXPECT_EQ(nodes, state.nodes);
-}
 
 TEST(DocumentStorage, CopiesTheOptionsAndStartsEmpty)
 {
@@ -274,7 +238,7 @@ TEST(DocumentStorage, LinksRootsAndChildrenInTheRequestedOrder)
     t.insert(parent, y, {'y'});
     EXPECT_EQ((bytes{'x', 'y', 'y', 'z'}), t.order(parent));
     EXPECT_EQ((bytes{'A', container, 'B', 'C', 'D'}), t.order(nullptr));
-    expect_accounting(t);
+    expect_accounting(t.document);
 }
 
 TEST(DocumentAccounting, AddsEachNodesEncodedSizeToEveryAncestor)
@@ -297,7 +261,7 @@ TEST(DocumentAccounting, AddsEachNodesEncodedSizeToEveryAncestor)
     EXPECT_EQ(7U, inspect(t.document, middle).value_size);
     EXPECT_EQ(21U, inspect(t.document).size);
     EXPECT_EQ(5U, inspect(t.document).nodes);
-    expect_accounting(t);
+    expect_accounting(t.document);
 }
 
 TEST(DocumentStorage, AFailedNodeAllocationChangesNothing)
@@ -328,7 +292,7 @@ TEST(DocumentStorage, AFailedNodeAllocationChangesNothing)
     EXPECT_EQ(parent.first_child, inspect(t.document, root).first_child);
     EXPECT_EQ(parent.last_child, inspect(t.document, root).last_child);
     EXPECT_EQ(parent.value_size, inspect(t.document, root).value_size);
-    expect_accounting(t);
+    expect_accounting(t.document);
 }
 
 TEST(DocumentStorage, RejectsAnUnrepresentableBlockWithoutCallingTheAllocator)
@@ -449,7 +413,7 @@ TEST(DocumentDestroy, ReleasesEveryNodeOfDeepAndWideTreesExactlyOnce)
     }
     t.insert(nullptr, nullptr, {0x03});
     EXPECT_EQ(2 * count + 3, inspect(t.document).nodes);
-    expect_accounting(t);
+    expect_accounting(t.document);
 
     const auto requests = t.storage.requests;
     tlv_document_destroy(t.document);

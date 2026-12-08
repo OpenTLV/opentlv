@@ -34,6 +34,14 @@ void fixture_release(tlv_document_t *document, const tlv_node_t *node)
     release_subtree(document, target);
 }
 
+void fixture_grow(tlv_document_t *document, const tlv_node_t *node, size_t extra)
+{
+    for (tlv_node_t *ancestor = (tlv_node_t *)node; ancestor; ancestor = ancestor->parent) {
+        ancestor->value_size += extra;
+    }
+    document->size += extra;
+}
+
 void fixture_inspect_document(const tlv_document_t *document, fixture_document_t *state)
 {
     state->format = document->format;
