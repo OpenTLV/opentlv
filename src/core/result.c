@@ -27,10 +27,14 @@ static struct result_info describe(tlv_result_t result)
         return (struct result_info){TLV_CATEGORY_INVALID_ARGUMENT, "null argument"};
     case TLV_ERR_INVALID_ARG:
         return (struct result_info){TLV_CATEGORY_INVALID_ARGUMENT, "invalid argument"};
+    case TLV_ERR_ALLOCATION:
+        return (struct result_info){TLV_CATEGORY_CAPACITY, "allocation failed"};
+    case TLV_ERR_LIMIT:
+        return (struct result_info){TLV_CATEGORY_CAPACITY, "limit exceeded"};
     case TLV_ERR_BUFFER_TOO_SHORT:
         return (struct result_info){TLV_CATEGORY_CAPACITY, "output buffer too short"};
     case TLV_ERR_DEPTH:
-        return (struct result_info){TLV_CATEGORY_CAPACITY, "nesting depth exceeds workspace"};
+        return (struct result_info){TLV_CATEGORY_CAPACITY, "nesting depth exceeds limit"};
     case TLV_ERR_OVERFLOW:
         return (struct result_info){TLV_CATEGORY_RANGE, "size overflow"};
     case TLV_ERR_NATIVE_SIZE:

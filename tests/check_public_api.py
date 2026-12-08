@@ -1,4 +1,4 @@
-"""Compile the public headers, Core in isolation, and diagnostic probes with GCC or Clang."""
+"""Compile the public headers, Core and Document alone, and diagnostic probes with GCC or Clang."""
 
 import argparse
 import os
@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from check_doc_examples import code_block
 from release_baseline import BASELINE, INVENTORY, public_headers
 
 
@@ -29,6 +30,9 @@ int probe(int n) {
 """),
 }
 UMBRELLA = "#include <opentlv/tlv.h>\n"
+DOCUMENT = "#include <opentlv/document/document.h>\n"
+# Compiled with only the Core and Document headers, in C99 and C++17.
+DOCUMENT_EXAMPLE = (ROOT / "docs" / "document.md", "Example")
 LANGUAGE_CONTRACT = r"""
 #if TLV_C99 != 199901L || TLV_C11 != 201112L || \
     TLV_C17 != 201710L || TLV_C23 != 202311L
@@ -56,7 +60,7 @@ typedef char check_empty[sizeof(SPELL(TLV_NODISCARD) SPELL(TLV_MAYBE_UNUSED)
 """
 
 
-def check_mode(build, core_build, headers, compiler, mode, version, clang_cl):
+def check_mode(build, core_build, document_build, headers, compiler, mode, version, clang_cl):
     cpp = mode.startswith("c++")
     filename = "check.cpp" if cpp else "check.c"
 
@@ -115,8 +119,15 @@ int probe(void);
         return
 
     for header in headers:
-        directory = core_build if header.startswith("opentlv/core/") else build
+        if header.startswith("opentlv/core/"):
+            directory = core_build
+        elif header.startswith("opentlv/document/"):
+            directory = document_build
+        else:
+            directory = build
         expect(header, f"#include <{header}>\n" * 2 + "int probe(void);\n", directory=directory)
+    if mode in ("c99", "c++17"):
+        expect("Document example", code_block(*DOCUMENT_EXAMPLE, "c"), directory=document_build)
     c_version = 199901 if cpp else version
     contract = UMBRELLA + f"#define EXPECTED_C_VERSION {c_version}L\n" + LANGUAGE_CONTRACT
     if clang_cl:
@@ -126,9 +137,12 @@ int probe(void);
         expect("empty attribute fallback", EMPTY_FALLBACK)
         # Released signatures must still compile beside the current inventory.
         for baseline in (BASELINE, INVENTORY):
-            signatures = UMBRELLA + "#define OPENTLV_ABI_FUNCTION(R, N, A) R (*probe_##N) A = &N;\n"
-            for module in ("core", "io"):
-                signatures += (baseline / f"{module}.h").read_text(encoding="utf-8")
+            signatures = (UMBRELLA + DOCUMENT +
+                          "#define OPENTLV_ABI_FUNCTION(R, N, A) R (*probe_##N) A = &N;\n")
+            for module in ("core", "io", "document"):
+                inventory = baseline / f"{module}.h"
+                if inventory.exists():
+                    signatures += inventory.read_text(encoding="utf-8")
             expect(f"{baseline.name} C function pointer types", signatures)
         # Copy the implementations so relative includes cannot reach src/io.
         source_build = core_build.parent / "implementation"
@@ -186,15 +200,21 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         build = Path(directory) / "public"
         core_build = Path(directory) / "core"
+        document_build = Path(directory) / "document"
         include = build / "include"
         shutil.copytree(ROOT / "include" / "opentlv", include / "opentlv")
         shutil.copytree(include / "opentlv" / "core", core_build / "include" / "opentlv" / "core")
+        # Document headers must compile without IO.
+        for module in ("core", "document"):
+            shutil.copytree(include / "opentlv" / module,
+                            document_build / "include" / "opentlv" / module)
         headers = public_headers(include)
         c_headers = [header for header in headers if header.endswith(".h")]
         for mode, version in MODES.items():
             variable, default = ("CXX", "c++") if mode.startswith("c++") else ("CC", "cc")
             compiler = os.environ.get(variable, default)
-            check_mode(build, core_build, headers if mode == "c++17" else c_headers,
+            check_mode(build, core_build, document_build,
+                       headers if mode == "c++17" else c_headers,
                        args.clang_cl or compiler, mode, version, bool(args.clang_cl))
 
 

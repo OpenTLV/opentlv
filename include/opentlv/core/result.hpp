@@ -17,6 +17,8 @@ enum class result {
     nesting = TLV_ERR_NESTING,
     null_arg = TLV_ERR_NULL_ARG,
     invalid_arg = TLV_ERR_INVALID_ARG,
+    allocation = TLV_ERR_ALLOCATION,
+    limit = TLV_ERR_LIMIT,
     buffer_too_short = TLV_ERR_BUFFER_TOO_SHORT,
     depth = TLV_ERR_DEPTH,
     overflow = TLV_ERR_OVERFLOW,

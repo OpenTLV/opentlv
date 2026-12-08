@@ -34,6 +34,8 @@ TEST(CoreResult, ClassifiesAndDescribesEveryNamedResult)
          category::invalid_argument},
         {TLV_ERR_INVALID_ARG, result::invalid_arg, TLV_CATEGORY_INVALID_ARGUMENT,
          category::invalid_argument},
+        {TLV_ERR_ALLOCATION, result::allocation, TLV_CATEGORY_CAPACITY, category::capacity},
+        {TLV_ERR_LIMIT, result::limit, TLV_CATEGORY_CAPACITY, category::capacity},
         {TLV_ERR_BUFFER_TOO_SHORT, result::buffer_too_short, TLV_CATEGORY_CAPACITY,
          category::capacity},
         {TLV_ERR_DEPTH, result::depth, TLV_CATEGORY_CAPACITY, category::capacity},

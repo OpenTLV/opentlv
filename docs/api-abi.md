@@ -115,7 +115,7 @@ The source and install checks require exactly the paths in the current
 and 14 C++ headers released in [v0.1.0](../tests/baselines/v0.1.0/headers.txt)
 and the [v0.2.0 additions](#additions-for-v020). Each header compiles in its
 own translation unit. Core headers and C sources also compile with only Core
-available. The package checks
+available, and Document headers with only Core and Document. The package checks
 compile the installed headers through their imported targets and check the
 public link from IO to Core in the build tree and both install locations.
 
@@ -213,7 +213,7 @@ compiles both layout probes. The CTest runner still requires every v0.1.0 case.
 | --- | --- |
 | Headers | `<opentlv/tlv.h>` includes `opentlv/core/structure.h`, `opentlv/io/reader/tree_reader.h` and `opentlv/io/writer/tree_writer.h`. |
 | Core function | `tlv_classify(const tlv_classifier_t *, const tlv_tag_t *, tlv_kind_t *)`. Core now exports 11 functions. |
-| Result codes | `TLV_ERR_NESTING` = 7 in `TLV_CATEGORY_MALFORMED_DATA` and `TLV_ERR_DEPTH` = 15 in `TLV_CATEGORY_CAPACITY`, filling gaps in `tlv_result_t`. The C++ `opentlv::core::result` adds `nesting` and `depth`. |
+| Result codes | `TLV_ERR_NESTING` = 7 in `TLV_CATEGORY_MALFORMED_DATA`, and `TLV_ERR_ALLOCATION` = 12, `TLV_ERR_LIMIT` = 13 and `TLV_ERR_DEPTH` = 15 in `TLV_CATEGORY_CAPACITY`, filling gaps in `tlv_result_t`. The C++ `opentlv::core::result` adds `nesting`, `allocation`, `limit` and `depth`. |
 | C enums | `tlv_kind_t`: `TLV_KIND_PRIMITIVE` = 0, `TLV_KIND_CONSTRUCTED` = 1. `tlv_event_kind_t`: `TLV_EVENT_BEGIN` = 1, `TLV_EVENT_ELEMENT` = 2, `TLV_EVENT_END` = 3. |
 | Callback type | `tlv_classify_fn_t`, a pointer to `tlv_result_t (void *, const tlv_tag_t *, tlv_kind_t *)`. |
 | `tlv_classifier_t` | `tlv_classify_fn_t classify`, `void *context` |
@@ -226,6 +226,11 @@ compiles both layout probes. The CTest runner still requires every v0.1.0 case.
 | C++17 headers | `<opentlv/tlv.hpp>` includes `opentlv/core/structure.hpp`, `opentlv/io/reader/tree_reader.hpp` and `opentlv/io/writer/tree_writer.hpp`. |
 | C++17 Core | `kind`, `event_kind`, `event`, `frame` (an alias of `tlv_frame_t`), `frame_workspace` and `classifier`, with `to_c` and `from_c` for every type except the workspace, and `classify(const classifier &, tag_view, kind &)`. |
 | C++17 IO | `tree_reader` with `init`, `next`, `skip`, `position`, `depth` and `format`, and `tree_writer` with `init`, `write`, `finish`, `position`, `depth` and `format`. Neither can be copied or moved. |
+| Document headers | `opentlv/document/document.h` and `opentlv/document/export.h`. The C umbrella does not include them. |
+| Document types | Opaque `tlv_document_t` and `tlv_node_t`. Callback types `tlv_allocate_fn_t`, a pointer to `void *(void *, size_t)`, and `tlv_release_fn_t`, a pointer to `void (void *, void *, size_t)`. |
+| `tlv_allocator_t` | `tlv_allocate_fn_t allocate`, `tlv_release_fn_t release`, `void *context` |
+| `tlv_document_options_t` | `tlv_fixed_format_t format`, `tlv_classifier_t classifier`, `const tlv_allocator_t *allocator`, `size_t max_depth`, `size_t max_nodes`, `size_t max_size` |
+| Document functions | The 14 declarations in the [Document inventory](../tests/baselines/v0.2.0/document.h): creation, destruction and revision, six navigation and read functions, lookup, insertion, erasure and replacement. |
 
 On x86-64, `tlv_classifier_t` and `tlv_frame_t` occupy 16 bytes and
 `tlv_event_t` occupies 56 bytes with the element at offset 24. On Win32 with
@@ -234,8 +239,15 @@ and four bytes of padding place its element at offset 16 with eight-byte alignme
 `tlv_tree_reader_t` and `tlv_tree_writer_t` each occupy 11 pointer-sized
 words, 88 bytes on x86-64 and 44 bytes on Win32. Their first four members
 have the same offsets as in the corresponding flat cursor. IO exports 18
-functions.
+functions. `tlv_allocator_t` occupies three pointer-sized words and
+`tlv_document_options_t` nine, with the classifier at word 3 and the
+allocator at word 5.
 The [C++17 signatures](../tests/baselines/v0.2.0/cpp_api.cpp) are compiled
 by `abi-layout` alongside the v0.1.0 probe. The C++17 wrappers are inline and
 add no exports. The [structural contracts](structural-io.md) describe the
 behavior.
+
+The Document functions are declared but not yet built into a library.
+The header check and `abi-layout` compile their signatures. The symbol and
+package checks cover Core and IO only until the Document library exists.
+The [Document contracts](document.md) describe the behavior.

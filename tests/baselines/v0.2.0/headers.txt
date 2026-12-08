@@ -24,6 +24,8 @@ opentlv/core/tag.h
 opentlv/core/tag.hpp
 opentlv/core/value.h
 opentlv/core/value.hpp
+opentlv/document/document.h
+opentlv/document/export.h
 opentlv/io/export.h
 opentlv/io/reader/reader.h
 opentlv/io/reader/reader.hpp
