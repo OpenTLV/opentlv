@@ -28,6 +28,7 @@ target_compile_features(opentlv_core INTERFACE "$<$<BOOL:$<CXX_COMPILER_ID>>:cxx
 add_library(opentlv_io
     src/io/reader/reader.c
     src/io/reader/tree_reader.c
+    src/io/writer/tree_writer.c
     src/io/writer/writer.c
 )
 target_link_libraries(opentlv_io PUBLIC opentlv_core)

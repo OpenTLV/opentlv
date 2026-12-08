@@ -69,6 +69,10 @@ the mapped function and asserts its expected behavior.
 | `tlv_tree_reader_next` | `TreeReaderFailures.ReportsAChildBeyondItsParentAsNesting` |
 | `tlv_tree_reader_next_with_diagnostic` | `TreeReaderTraversal.PublishesTheDocumentedEvents` |
 | `tlv_tree_reader_skip` | `TreeReaderSkip.ClosesTheInnermostElementWithoutReadingItsChildren` |
+| `tlv_tree_writer_init` | `TreeWriterArguments.InitializationPreservesStateOnFailure` |
+| `tlv_tree_writer_write` | `TreeWriterEncoding.EncodesNestedAndEmptyElementsAtExactCapacity` |
+| `tlv_tree_writer_write_with_diagnostic` | `TreeWriterCapacity.ReportsTheFirstEventThatDoesNotFit` |
+| `tlv_tree_writer_finish` | `TreeWriterEncoding.FinalizationChecksBalanceAndAllowsAnotherRoot` |
 | `tlv_write` | `IOWrite.EncodesTheTagLengthAndPayloadForEveryLayout` |
 | `tlv_write_with_diagnostic` | `WriteDiagnostic.ReportsTheWholeElementAndTheCapacityOfTheSuppliedSlice` |
 | `tlv_writer_init` | `IOWriter.RetriesAfterShortAppendAndKeepsItsFormatSnapshot` |

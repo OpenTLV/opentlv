@@ -31,6 +31,14 @@ CHECK_MEMBER(tlv_tree_reader_t, classifier, tlv_classifier_t);
 CHECK_MEMBER(tlv_tree_reader_t, frames, tlv_frame_t *);
 CHECK_MEMBER(tlv_tree_reader_t, capacity, size_t);
 CHECK_MEMBER(tlv_tree_reader_t, depth, size_t);
+CHECK_MEMBER(tlv_tree_writer_t, data, uint8_t *);
+CHECK_MEMBER(tlv_tree_writer_t, capacity, size_t);
+CHECK_MEMBER(tlv_tree_writer_t, pos, size_t);
+CHECK_MEMBER(tlv_tree_writer_t, format, tlv_fixed_format_t);
+CHECK_MEMBER(tlv_tree_writer_t, classifier, tlv_classifier_t);
+CHECK_MEMBER(tlv_tree_writer_t, frames, tlv_frame_t *);
+CHECK_MEMBER(tlv_tree_writer_t, frame_capacity, size_t);
+CHECK_MEMBER(tlv_tree_writer_t, depth, size_t);
 #undef CHECK_MEMBER
 
 static_assert(TLV_ERR_NESTING == 7 && TLV_ERR_DEPTH == 15);
@@ -75,5 +83,15 @@ static_assert(offsetof(tlv_tree_reader_t, classifier) == 6 * word &&
               offsetof(tlv_tree_reader_t, frames) == 8 * word);
 static_assert(offsetof(tlv_tree_reader_t, capacity) == 9 * word &&
               offsetof(tlv_tree_reader_t, depth) == 10 * word);
+
+static_assert(layout<tlv_tree_writer_t>(11 * word, word));
+static_assert(offsetof(tlv_tree_writer_t, data) == 0 &&
+              offsetof(tlv_tree_writer_t, capacity) == word);
+static_assert(offsetof(tlv_tree_writer_t, pos) == 2 * word &&
+              offsetof(tlv_tree_writer_t, format) == 3 * word);
+static_assert(offsetof(tlv_tree_writer_t, classifier) == 6 * word &&
+              offsetof(tlv_tree_writer_t, frames) == 8 * word);
+static_assert(offsetof(tlv_tree_writer_t, frame_capacity) == 9 * word &&
+              offsetof(tlv_tree_writer_t, depth) == 10 * word);
 } // namespace
 #endif

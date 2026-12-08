@@ -7,17 +7,12 @@ same format. Children have the same tag width, length width and byte order
 as their parent. The length of a constructed element counts every byte of
 its children, including their headers.
 
-This guide defines the shared model for the
-[Tree Reader](https://github.com/OpenTLV/opentlv/issues/128) and the
-[Tree Writer](https://github.com/OpenTLV/opentlv/issues/129). It covers
-tag classification, structural events, depth, the caller-owned workspace,
-borrowed lifetimes, limits, the input policy, and failure behavior.
-Both cursors follow these rules. `<opentlv/core/structure.h>` declares
-the shared types and `tlv_classify` in Core.
-`<opentlv/io/reader/tree_reader.h>` declares the Tree Reader in IO. See
-[reading nested elements](#reading-nested-elements). The umbrella header
-`<opentlv/tlv.h>` includes both. The Tree Writer is added to IO later in
-the v0.2.0 milestone.
+`<opentlv/core/structure.h>` declares the shared event types and
+`tlv_classify`. The [Tree Reader](#reading-nested-elements) uses them to
+traverse nested elements, and the [Tree Writer](#writing-nested-elements)
+encodes them into a caller-owned buffer. Their IO headers are
+`<opentlv/io/reader/tree_reader.h>` and `<opentlv/io/writer/tree_writer.h>`.
+The C umbrella header `<opentlv/tlv.h>` includes all three.
 
 ## Classifying tags
 
@@ -175,8 +170,8 @@ field.
   `TLV_ERR_INVALID_LENGTH` and changes nothing. Each open element can still
   close, and an `END` never fails because of its length.
 
-There is no separate limit on element count or event count. The input size
-bounds both.
+Each header occupies at least two bytes, so the reader's input size and the
+writer's output capacity bound the number of elements in a stream.
 
 ## Input and output policy
 
@@ -294,16 +289,59 @@ In the [example](#example), calling `tlv_tree_reader_skip` after event 1
 moves the cursor to offset 7. The next events are event 5, the `END` of
 `20`, and event 6.
 
+## Writing nested elements
+
+Construct a `tlv_event_t` for each tag and payload, or pass events directly
+from a Tree Reader that uses a separate workspace and input buffer. For
+example, with the [classifier above](#classifying-tags), these three events
+encode `20 03 01 01 AA` into an exactly sized buffer.
+
+```c
+const tlv_fixed_format_t format = {{1}, {1, TLV_BYTE_ORDER_BIG_ENDIAN}};
+const uint8_t parent = 0x20, child = 0x01, payload = 0xAA;
+const tlv_event_t events[] = {
+    {.kind = TLV_EVENT_BEGIN, .element.tag = {&parent, 1}},
+    {.kind = TLV_EVENT_ELEMENT, .element = {{&child, 1}, {&payload, 1}}},
+    {.kind = TLV_EVENT_END}
+};
+uint8_t output[5];
+tlv_frame_t frames[1];
+tlv_tree_writer_t writer;
+tlv_result_t result = tlv_tree_writer_init(&writer, output, sizeof output, &format,
+                                           &classifier, frames, 1);
+for (size_t i = 0; result == TLV_OK && i < sizeof events / sizeof events[0]; ++i) {
+    result = tlv_tree_writer_write(&writer, &events[i]);
+}
+if (result == TLV_OK) {
+    result = tlv_tree_writer_finish(&writer);
+}
+```
+
+Initialization copies the format and classifier. Keep the output, workspace
+and classifier context valid while writing. Treat the cursor fields as
+read-only. `capacity` counts output bytes and `frame_capacity` counts frames.
+A `BEGIN` reserves the header, an `ELEMENT` appends a complete primitive,
+and an `END` fills the innermost reserved length in the format's byte order.
+The children stay in place when the parent closes.
+
+Check `tlv_tree_writer_finish` before consuming `output[0..writer.pos)` as
+a complete stream. It succeeds for an empty stream or after every container
+has closed. If it returns `TLV_ERR_INVALID_ARG` because a container is open,
+write the missing `END` events and try again. A successful finish is
+repeatable, and another root can be appended afterwards.
+
+`tlv_tree_writer_write_with_diagnostic` reports the output offset, bytes
+required for the event, and bytes available on short output. In the example,
+a four-byte buffer accepts `BEGIN` but rejects `ELEMENT` at offset 2 with
+3 bytes required and 2 available. That call preserves the header, remaining
+output bytes, cursor and workspace. To encode the same stream into a larger
+buffer, reinitialize the writer there and replay the events.
+
 ## Compatibility
 
-The flat descriptors, reader, writer and their results are unchanged. The
-structural types are separate records, so `tlv_reader_t`, `tlv_writer_t`
-and every other v0.1.0 layout keep their size and members. The v0.1.0 CTest
-inventory must still pass. The additions are a new header, the
-`tlv_classify` export in Core, and two result codes in existing gaps of
-`tlv_result_t`. The [API and ABI baseline](api-abi.md#additions-for-v020) records
-them. C++17 code can include the C header. The
-[C++17 wrappers](https://github.com/OpenTLV/opentlv/issues/130) come later.
+The [API and ABI baseline](api-abi.md#additions-for-v020) records the
+structural headers, cursor layouts, result codes and exported functions.
+C99 and C++17 callers can use these interfaces through `<opentlv/tlv.h>`.
 
 ## Verification
 
@@ -328,3 +366,10 @@ the vectors above at capacities 0 through 4, every prefix and single-byte
 change of valid nested streams, and nested streams in all 16 layouts. It also
 checks that every borrowed byte lies within the parent's value and that
 the reader never writes beyond the workspace capacity.
+
+The [Tree Writer tests](../tests/io/tree_writer_test.cpp) check exact and
+short output buffers, invalid sequences, workspace depth and the largest
+representable parent length. The
+[integration tests](../tests/integration/tree_writer_test.cpp) replay
+Tree Reader events against independent wire vectors and compare the writer
+with the reference encoder across all 16 length layouts.
