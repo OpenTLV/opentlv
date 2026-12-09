@@ -426,13 +426,17 @@ The `ImportModel` integration tests check an executable statement of this
 contract, the [import model](../tests/integration/import_model.hpp). Its
 builder predicts each event's result in the order above with the
 independent [Document model](../tests/integration/document_model.hpp), and
-its parser passes the builder the events of the
-[reference reader](../tests/integration/structure_model.hpp). The tests
-parse the example, empty input, duplicate tags and wider formats, and
-encode each parsed tree back to its input. They check truncated and nested
-input, both depth limits, node and size limits at their boundaries,
-classifier errors, and allocation failures behind every other check. They
-also check builder event sequences and finishing, and the chunked recipe
+its parser passes the builder each event of the
+[reference reader](../tests/integration/structure_model.hpp) as it is
+read. The tests parse the example, empty input, duplicate tags and wider
+formats, encode each parsed tree back to its input, and check that a
+published document has revision 0. They check truncated and nested input,
+both depth limits, node and size limits at their boundaries, classifier
+errors, and allocation failures behind every other check. For each kind of
+failure, they record the tags that the classifier sees, so a parse that
+classifies an element twice or reads past the failure does not pass. They
+also check which builder events classify, builder event sequences and
+finishing, and the chunked recipe
 with the real Tree Reader at every split of a stream into two and three
 chunks, including streams that end inside a root or hold a nesting error.
 The implementation in #148 must reproduce the model's results and trees.

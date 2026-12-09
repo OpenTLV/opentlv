@@ -67,69 +67,98 @@ struct trace {
     tlv_diagnostic_t diagnostic{TLV_END, TLV_FIELD_NONE, 0, 0, 0};
 };
 
-// Tree Reader contract over one complete input with a workspace of `capacity` frames.
+// Tree Reader contract over one complete input with a workspace of `capacity`
+// frames. Each call of next reads one event and classifies only that event's
+// element. It returns TLV_OK with the event, or the terminal result, which is
+// TLV_END on success, with its diagnostic. The caller stops at the terminal
+// result.
+class reader {
+public:
+    reader(const std::vector<uint8_t> &input, const tlv_fixed_format_t &format,
+           const tlv_classifier_t &classifier, size_t capacity)
+        : input_(input), format_(format), classifier_(classifier), capacity_(capacity)
+    {
+    }
+
+    tlv_result_t next(tlv_event_t &event, tlv_diagnostic_t &diagnostic)
+    {
+        const uint8_t *data = input_.data();
+        const size_t tag_size = format_.identifier.size;
+        const size_t header = header_size(format_);
+        const auto stop = [&diagnostic](tlv_result_t result, tlv_field_t field, size_t offset,
+                                        uintmax_t required, uintmax_t available) {
+            diagnostic = {result, field, offset, required, available};
+            return result;
+        };
+        if (!frames_.empty() && pos_ == frames_.back().end) {
+            // A frame's two offsets are enough to repeat the BEGIN at its END.
+            const tlv_frame_t frame = frames_.back();
+            frames_.pop_back();
+            const tlv_element_t element{
+                {data + frame.start, tag_size},
+                {data + frame.start + header, frame.end - frame.start - header}};
+            event = {TLV_EVENT_END, frames_.size(), frame.start, element};
+            return TLV_OK;
+        }
+        const size_t limit = frames_.empty() ? input_.size() : frames_.back().end;
+        if (pos_ == limit) {
+            return stop(TLV_END, TLV_FIELD_NONE, 0, 0, 0);
+        }
+        // More input can complete a root, but never a child of a complete parent.
+        const tlv_result_t incomplete = frames_.empty() ? TLV_ERR_TRUNCATED : TLV_ERR_NESTING;
+        const size_t remaining = limit - pos_;
+        if (remaining < tag_size) {
+            return stop(incomplete, TLV_FIELD_TAG, pos_, tag_size, remaining);
+        }
+        if (remaining < header) {
+            return stop(incomplete, TLV_FIELD_LENGTH, pos_ + tag_size, format_.length.size,
+                        remaining - tag_size);
+        }
+        const uint64_t length = decode_length(data + pos_ + tag_size, format_.length);
+        if (length > remaining - header) {
+            return stop(incomplete, TLV_FIELD_VALUE, pos_ + header, length, remaining - header);
+        }
+        const tlv_element_t element{{data + pos_, tag_size}, {data + pos_ + header, length}};
+        tlv_kind_t kind = TLV_KIND_PRIMITIVE;
+        const tlv_result_t classified = tlv_classify(&classifier_, &element.tag, &kind);
+        if (classified != TLV_OK) {
+            return stop(classified, TLV_FIELD_NONE, 0, 0, 0);
+        }
+        const size_t end = pos_ + header + static_cast<size_t>(length);
+        if (kind == TLV_KIND_PRIMITIVE) {
+            event = {TLV_EVENT_ELEMENT, frames_.size(), pos_, element};
+            pos_ = end;
+            return TLV_OK;
+        }
+        if (frames_.size() == capacity_) {
+            return stop(TLV_ERR_DEPTH, TLV_FIELD_NONE, 0, 0, 0);
+        }
+        event = {TLV_EVENT_BEGIN, frames_.size(), pos_, element};
+        frames_.push_back({pos_, end});
+        pos_ += header;
+        return TLV_OK;
+    }
+
+private:
+    const std::vector<uint8_t> &input_;
+    tlv_fixed_format_t format_;
+    tlv_classifier_t classifier_;
+    size_t capacity_;
+    std::vector<tlv_frame_t> frames_;
+    size_t pos_ = 0;
+};
+
+// Every event of one complete input, up to the terminal result.
 inline trace read(const std::vector<uint8_t> &input, const tlv_fixed_format_t &format,
                   const tlv_classifier_t &classifier, size_t capacity)
 {
     trace out;
-    const uint8_t *data = input.data();
-    const size_t tag_size = format.identifier.size;
-    const size_t header = header_size(format);
-    std::vector<tlv_frame_t> frames;
-    size_t pos = 0;
-    const auto stop = [&out](tlv_result_t result, tlv_field_t field, size_t offset,
-                             uintmax_t required, uintmax_t available) {
-        out.result = result;
-        out.diagnostic = {result, field, offset, required, available};
-        return out;
-    };
-    for (;;) {
-        if (!frames.empty() && pos == frames.back().end) {
-            // A frame's two offsets are enough to repeat the BEGIN at its END.
-            const tlv_frame_t frame = frames.back();
-            frames.pop_back();
-            const tlv_element_t element{
-                {data + frame.start, tag_size},
-                {data + frame.start + header, frame.end - frame.start - header}};
-            out.events.push_back({TLV_EVENT_END, frames.size(), frame.start, element});
-            continue;
-        }
-        const size_t limit = frames.empty() ? input.size() : frames.back().end;
-        if (pos == limit) {
-            return out;
-        }
-        // More input can complete a root, but never a child of a complete parent.
-        const tlv_result_t incomplete = frames.empty() ? TLV_ERR_TRUNCATED : TLV_ERR_NESTING;
-        const size_t remaining = limit - pos;
-        if (remaining < tag_size) {
-            return stop(incomplete, TLV_FIELD_TAG, pos, tag_size, remaining);
-        }
-        if (remaining < header) {
-            return stop(incomplete, TLV_FIELD_LENGTH, pos + tag_size, format.length.size,
-                        remaining - tag_size);
-        }
-        const uint64_t length = decode_length(data + pos + tag_size, format.length);
-        if (length > remaining - header) {
-            return stop(incomplete, TLV_FIELD_VALUE, pos + header, length, remaining - header);
-        }
-        const tlv_element_t element{{data + pos, tag_size}, {data + pos + header, length}};
-        tlv_kind_t kind = TLV_KIND_PRIMITIVE;
-        const tlv_result_t classified = tlv_classify(&classifier, &element.tag, &kind);
-        if (classified != TLV_OK) {
-            return stop(classified, TLV_FIELD_NONE, 0, 0, 0);
-        }
-        const size_t end = pos + header + static_cast<size_t>(length);
-        if (kind == TLV_KIND_PRIMITIVE) {
-            out.events.push_back({TLV_EVENT_ELEMENT, frames.size(), pos, element});
-            pos = end;
-        } else if (frames.size() == capacity) {
-            return stop(TLV_ERR_DEPTH, TLV_FIELD_NONE, 0, 0, 0);
-        } else {
-            out.events.push_back({TLV_EVENT_BEGIN, frames.size(), pos, element});
-            frames.push_back({pos, end});
-            pos += header;
-        }
+    reader events(input, format, classifier, capacity);
+    tlv_event_t event{};
+    while ((out.result = events.next(event, out.diagnostic)) == TLV_OK) {
+        out.events.push_back(event);
     }
+    return out;
 }
 
 // Bytes committed before the failing event, which is events.size() on success.

@@ -4,8 +4,9 @@
 // Executable statement of the import contract in docs/document-import.md.
 // The builder predicts the result of each event with the Document model, in
 // the documented order, and adds the nodes of the events it accepts. Parsing
-// passes it the events of the reference reader. Neither uses the Document or
-// IO sources, so the implementation cannot share a mistake with them.
+// passes it each event of the reference reader as it is read. Neither uses
+// the Document or IO sources, so the implementation cannot share a mistake
+// with them.
 
 #include "document_model.hpp"
 #include "structure_model.hpp"
@@ -46,9 +47,14 @@ public:
     {
     }
 
+    // The document that finish publishes. Its revision is 0, because the
+    // builder loads nodes and never edits them.
     const document_model::model &tree() const { return tree_; }
     size_t open() const { return open_; } // The innermost open node, or none.
     bool finished() const { return finished_; }
+    // Classifier calls that the added events made. Parsing reuses the
+    // reader's kind, so a parse makes only the reader's calls.
+    size_t classifications() const { return classifications_; }
 
     // Predict the event's result and apply the event when it succeeds. With
     // refuse, the allocator returns null for the event's node.
@@ -75,6 +81,7 @@ public:
         }
         // Appending to the innermost open node is an insertion at its end.
         const auto predicted = tree_.insert_result(open_, none, element);
+        classifications_ += predicted.classified ? 1 : 0;
         // A tag of the other kind fails after classification, before depth.
         if (predicted.classified && !misclassified(element.tag) &&
             constructed(element.tag) != begin) {
@@ -89,8 +96,8 @@ public:
         const uint8_t *tag = element.tag.data;
         const uint8_t *payload = element.value.data;
         const size_t id =
-            tree_.insert(open_, none, bytes(tag, tag + element.tag.size),
-                         bytes(payload, payload + static_cast<size_t>(element.value.size)));
+            tree_.load(open_, bytes(tag, tag + element.tag.size),
+                       bytes(payload, payload + static_cast<size_t>(element.value.size)));
         if (begin) {
             open_ = id;
         }
@@ -110,6 +117,7 @@ private:
     document_model::model tree_;
     size_t open_ = none;
     bool finished_ = false;
+    size_t classifications_ = 0;
 };
 
 // Passed as refused, it makes the allocator refuse the document's record.
@@ -122,9 +130,9 @@ struct parse_result {
 };
 
 // Parse input with a workspace of capacity frames. The allocator refuses the
-// node of event refused, the record, or nothing when refused is none. The
-// reference reader reads the whole input first, so it may classify elements
-// after a failure. That changes only the classifier's call count.
+// node of event refused, the record, or nothing when refused is none. Each
+// event is added as soon as it is read, so the classifier sees the elements
+// up to the first failure, each once, and nothing after it.
 inline parse_result parse(const bytes &input, const tlv_fixed_format_t &format,
                           const tlv_classifier_t &classifier, size_t capacity, size_t max_depth,
                           size_t max_nodes, size_t max_size, size_t refused = none)
@@ -133,19 +141,24 @@ inline parse_result parse(const bytes &input, const tlv_fixed_format_t &format,
     if (refused == record) {
         return {TLV_ERR_ALLOCATION, 0, built};
     }
-    const auto trace = structure_model::read(input, format, classifier, capacity);
-    for (size_t i = 0; i < trace.events.size(); ++i) {
-        const tlv_result_t result = built.add(trace.events[i], i == refused);
-        if (result != TLV_OK) {
-            return {result, i, built};
+    structure_model::reader reader(input, format, classifier, capacity);
+    tlv_event_t event{};
+    tlv_diagnostic_t diagnostic{};
+    size_t accepted = 0;
+    for (;;) {
+        const tlv_result_t read = reader.next(event, diagnostic);
+        if (read == TLV_END) {
+            break;
         }
-    }
-    if (trace.result != TLV_END) {
-        return {trace.result, trace.events.size(), built};
+        const tlv_result_t result = read == TLV_OK ? built.add(event, accepted == refused) : read;
+        if (result != TLV_OK) {
+            return {result, accepted, built};
+        }
+        ++accepted;
     }
     // The reader ends with no element open, so finishing always succeeds.
     const tlv_result_t finished = built.finish();
-    return {finished, trace.events.size(), built};
+    return {finished, accepted, built};
 }
 
 // The tree's events in depth-first order, the events of the document's encoding.

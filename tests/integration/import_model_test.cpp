@@ -65,6 +65,15 @@ std::string describe(const document_model::model &tree)
     return out;
 }
 
+// The policy's answers, recording each tag in the order it is classified.
+tlv_result_t record(void *context, const tlv_tag_t *tag, tlv_kind_t *kind)
+{
+    auto &tags = *static_cast<std::string *>(context);
+    tags += (tags.empty() ? "" : " ") + hex(bytes(tag->data, tag->data + tag->size));
+    size_t calls = 0;
+    return document_model::classify(&calls, tag, kind);
+}
+
 import_model::parse_result parse(const bytes &input, size_t capacity, size_t max_depth,
                                  size_t max_nodes, size_t max_size, size_t refused = none)
 {
@@ -143,6 +152,13 @@ TEST(ImportModel, ParsesTheDocumentedExampleInWireOrder)
     EXPECT_EQ("20[01=AA 21[]] 02=", describe(parsed.built.tree()));
     EXPECT_EQ(4U, parsed.built.tree().live_nodes());
     expect_encodes(parsed.built.tree(), one_byte, documented);
+
+    // Building is not editing: the document starts at revision 0, and its
+    // first edit makes it 1.
+    auto edited = parsed.built.tree();
+    EXPECT_EQ(0U, edited.revision());
+    edited.insert(none, none, {0x03}, {});
+    EXPECT_EQ(1U, edited.revision());
 }
 
 TEST(ImportModel, ParsesEmptyInputIntoAnEmptyDocument)
@@ -153,6 +169,7 @@ TEST(ImportModel, ParsesEmptyInputIntoAnEmptyDocument)
     EXPECT_EQ(0U, parsed.accepted);
     EXPECT_EQ("", describe(parsed.built.tree()));
     EXPECT_EQ(0U, parsed.built.tree().live_nodes());
+    EXPECT_EQ(0U, parsed.built.tree().revision());
 }
 
 TEST(ImportModel, KeepsRootsChildrenAndDuplicateTagsInWireOrder)
@@ -285,6 +302,52 @@ TEST(ImportModel, ChecksEachElementInTheDocumentedOrder)
     EXPECT_EQ(TLV_ERR_DEPTH, parse({0x20, 0x02, 0x21, 0x00}, 2, 1, 1, unlimited).result);
 }
 
+TEST(ImportModel, ClassifiesEachElementOnceAndNothingAfterTheFailure)
+{
+    const bytes rejected{0x01, 0x00, 0xF0, 0x00, 0x01, 0x00};
+    const bytes ends{0x01, 0x00, 0xF1, 0x00, 0x01, 0x00};
+    // Child 01 declares two bytes, but its parent holds one more.
+    const bytes beyond{0x20, 0x03, 0x01, 0x02, 0xAA, 0xBB};
+    const bytes truncated{0x02, 0x00, 0x20, 0x05, 0x01};
+    // A third constructed level, and a root after it.
+    const bytes deep{0x20, 0x04, 0x21, 0x02, 0x22, 0x00, 0x01, 0x00};
+    struct expectation {
+        const char *name;
+        bytes input;
+        size_t max_nodes;
+        size_t max_size;
+        size_t refused;
+        tlv_result_t result;
+        const char *tags; // In the order the classifier sees them.
+    };
+    const expectation expectations[] = {
+        {"success", documented, unlimited, unlimited, none, TLV_OK, "20 01 21 02"},
+        {"node limit", documented, 0, unlimited, none, TLV_ERR_LIMIT, "20"},
+        // 20 and 01 = AA need five bytes.
+        {"size limit", documented, unlimited, 4, none, TLV_ERR_LIMIT, "20 01"},
+        {"refused node", documented, unlimited, unlimited, 1, TLV_ERR_ALLOCATION, "20 01"},
+        {"refused record", documented, unlimited, unlimited, import_model::record,
+         TLV_ERR_ALLOCATION, ""},
+        {"classifier failure", rejected, unlimited, unlimited, none, TLV_ERR_NESTING, "01 F0"},
+        {"classifier end", ends, unlimited, unlimited, none, TLV_ERR_INVALID_ARG, "01 F1"},
+        // Framing fails before the child is classified.
+        {"child beyond its parent", beyond, unlimited, unlimited, none, TLV_ERR_NESTING, "20"},
+        {"truncated root", truncated, unlimited, unlimited, none, TLV_ERR_TRUNCATED, "02"},
+        // 22 is classified, then needs a third frame.
+        {"depth", deep, unlimited, unlimited, none, TLV_ERR_DEPTH, "20 21 22"},
+    };
+    for (const auto &expected : expectations) {
+        SCOPED_TRACE(expected.name);
+        std::string tags;
+        const tlv_classifier_t recorded{record, &tags};
+        const auto parsed =
+            import_model::parse(expected.input, one_byte, recorded, 2, 2, expected.max_nodes,
+                                expected.max_size, expected.refused);
+        EXPECT_EQ(expected.result, parsed.result);
+        EXPECT_EQ(expected.tags, tags);
+    }
+}
+
 TEST(ImportModel, ReturnsClassifierResultsUnchanged)
 {
     struct failure {
@@ -349,6 +412,9 @@ TEST(ImportModelBuilder, IgnoresTheReaderOutputsOfEachEvent)
     }
     ASSERT_EQ(TLV_OK, built.finish());
     EXPECT_EQ("20[01=AA 21[]] 02=", describe(built.tree()));
+    // Each BEGIN and ELEMENT is classified once, and no END is.
+    EXPECT_EQ(4U, built.classifications());
+    EXPECT_EQ(0U, built.tree().revision());
 }
 
 TEST(ImportModelBuilder, RejectsInvalidEventsInTheDocumentedOrderWithoutChanges)
@@ -361,23 +427,31 @@ TEST(ImportModelBuilder, RejectsInvalidEventsInTheDocumentedOrderWithoutChanges)
         const char *name;
         tlv_event_t added;
         tlv_result_t result;
+        bool classified; // Whether the event reaches the classifier.
     };
     const failure failures[] = {
-        {"unknown kind", event(static_cast<tlv_event_kind_t>(0), child), TLV_ERR_INVALID_ARG},
-        {"null tag", {TLV_EVENT_ELEMENT, 0, 0, {{nullptr, 1}, {nullptr, 0}}}, TLV_ERR_NULL_ARG},
-        {"wide tag", event(TLV_EVENT_ELEMENT, wide), TLV_ERR_INVALID_TAG_SIZE},
-        {"wide BEGIN tag", event(TLV_EVENT_BEGIN, wide), TLV_ERR_INVALID_TAG_SIZE},
-        {"null payload", {TLV_EVENT_ELEMENT, 0, 0, {{&loose, 1}, {nullptr, 1}}}, TLV_ERR_NULL_ARG},
+        {"unknown kind", event(static_cast<tlv_event_kind_t>(0), child), TLV_ERR_INVALID_ARG,
+         false},
+        {"null tag",
+         {TLV_EVENT_ELEMENT, 0, 0, {{nullptr, 1}, {nullptr, 0}}},
+         TLV_ERR_NULL_ARG,
+         false},
+        {"wide tag", event(TLV_EVENT_ELEMENT, wide), TLV_ERR_INVALID_TAG_SIZE, false},
+        {"wide BEGIN tag", event(TLV_EVENT_BEGIN, wide), TLV_ERR_INVALID_TAG_SIZE, false},
+        {"null payload",
+         {TLV_EVENT_ELEMENT, 0, 0, {{&loose, 1}, {nullptr, 1}}},
+         TLV_ERR_NULL_ARG,
+         false},
         {"payload beyond the length field", event(TLV_EVENT_ELEMENT, child, too_long),
-         TLV_ERR_INVALID_LENGTH},
-        {"rejected tag", event(TLV_EVENT_ELEMENT, rejected), TLV_ERR_NESTING},
-        {"classifier end", event(TLV_EVENT_ELEMENT, ends), TLV_ERR_INVALID_ARG},
-        {"no kind", event(TLV_EVENT_BEGIN, unclassified), TLV_ERR_INVALID_ARG},
-        {"primitive BEGIN", event(TLV_EVENT_BEGIN, child), TLV_ERR_INVALID_ARG},
-        {"constructed ELEMENT", event(TLV_EVENT_ELEMENT, nested), TLV_ERR_INVALID_ARG},
-        {"BEGIN at max_depth", event(TLV_EVENT_BEGIN, nested), TLV_ERR_DEPTH},
+         TLV_ERR_INVALID_LENGTH, false},
+        {"rejected tag", event(TLV_EVENT_ELEMENT, rejected), TLV_ERR_NESTING, true},
+        {"classifier end", event(TLV_EVENT_ELEMENT, ends), TLV_ERR_INVALID_ARG, true},
+        {"no kind", event(TLV_EVENT_BEGIN, unclassified), TLV_ERR_INVALID_ARG, true},
+        {"primitive BEGIN", event(TLV_EVENT_BEGIN, child), TLV_ERR_INVALID_ARG, true},
+        {"constructed ELEMENT", event(TLV_EVENT_ELEMENT, nested), TLV_ERR_INVALID_ARG, true},
+        {"BEGIN at max_depth", event(TLV_EVENT_BEGIN, nested), TLV_ERR_DEPTH, true},
         {"open root beyond the length field", event(TLV_EVENT_ELEMENT, child, large),
-         TLV_ERR_INVALID_LENGTH},
+         TLV_ERR_INVALID_LENGTH, true},
     };
     for (const auto &expected : failures) {
         SCOPED_TRACE(expected.name);
@@ -387,6 +461,7 @@ TEST(ImportModelBuilder, RejectsInvalidEventsInTheDocumentedOrderWithoutChanges)
         ASSERT_EQ(TLV_OK, built.add(event(TLV_EVENT_ELEMENT, child, {0xAA})));
         const size_t open = built.open();
         EXPECT_EQ(expected.result, built.add(expected.added));
+        EXPECT_EQ(expected.classified ? 3U : 2U, built.classifications());
         EXPECT_EQ(open, built.open());
         EXPECT_EQ("20[01=AA]", describe(built.tree()));
         EXPECT_EQ(2U, built.tree().live_nodes());
@@ -397,12 +472,18 @@ TEST(ImportModelBuilder, RejectsInvalidEventsInTheDocumentedOrderWithoutChanges)
     }
 
     // An END with nothing open, the node limit and a refused allocation.
+    // Classification precedes the limit and the allocation, and an END never
+    // reaches the classifier.
     import_model::builder built(one_byte, 1, 1, unlimited);
     EXPECT_EQ(TLV_ERR_INVALID_ARG, built.add(event(TLV_EVENT_END, {})));
+    EXPECT_EQ(0U, built.classifications());
     EXPECT_EQ(TLV_ERR_ALLOCATION, built.add(event(TLV_EVENT_BEGIN, parent), true));
+    EXPECT_EQ(1U, built.classifications());
     EXPECT_EQ(TLV_OK, built.add(event(TLV_EVENT_BEGIN, parent)));
     EXPECT_EQ(TLV_ERR_LIMIT, built.add(event(TLV_EVENT_ELEMENT, child), true));
+    EXPECT_EQ(3U, built.classifications());
     EXPECT_EQ("20[]", describe(built.tree()));
+    EXPECT_EQ(0U, built.tree().revision());
 }
 
 TEST(ImportModelBuilder, FinishesOnlyWhenNoNodeIsOpenAndOnlyOnce)
@@ -445,6 +526,7 @@ TEST(ImportModelBuilder, ResumesRootsAcrossBuffersWithTheTreeReader)
             ASSERT_EQ(TLV_OK, run.result);
             EXPECT_EQ(expected, describe(run.built.tree()));
             EXPECT_EQ(8U, run.calls);
+            EXPECT_EQ(0U, run.built.tree().revision());
             const size_t chunk = std::max({first, second - first, stream.size() - second});
             EXPECT_LE(run.buffered, 7 + chunk);
             expect_encodes(run.built.tree(), one_byte, stream);

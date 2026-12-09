@@ -219,6 +219,15 @@ public:
         return id;
     }
 
+    // Append a node that an import builds. Building is not an edit, so the
+    // revision stays where it is and a published document starts at 0.
+    size_t load(size_t parent, const bytes &tag, const bytes &payload)
+    {
+        const size_t id = add(parent, tag, payload);
+        (parent == none ? roots_ : nodes_[parent].children).push_back(id);
+        return id;
+    }
+
     size_t replace(size_t id, const bytes &tag, const bytes &payload)
     {
         const size_t parent = nodes_[id].parent;
