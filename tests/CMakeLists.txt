@@ -86,6 +86,7 @@ target_link_libraries(opentlv_document_tests PRIVATE opentlv_document_fixture)
 
 add_executable(opentlv_integration_tests
     integration/document_model_test.cpp
+    integration/document_wire_test.cpp
     integration/encode_test.cpp
     integration/fixed_round_trip_test.cpp
     integration/import_model_test.cpp
@@ -96,8 +97,8 @@ add_executable(opentlv_integration_tests
     integration/tree_writer_test.cpp
 )
 # The Document tests run beside the wire round trips. They compare Document
-# editing and wire import with their models, and encoding with the reference
-# writer.
+# editing and wire import with their models, encoding with the reference
+# writer, and the wire functions together with literal vectors and a tree model.
 target_link_libraries(opentlv_integration_tests PRIVATE OpenTLV::document)
 add_subdirectory(abi)
 

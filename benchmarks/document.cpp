@@ -24,8 +24,24 @@ const char *operation_name(operation op)
         return "erase";
     case operation::replace:
         return "replace";
+    case operation::parse:
+        return "parse";
+    case operation::parse_located:
+        return "parse-located";
+    case operation::builder:
+        return "builder";
+    case operation::subtree:
+        return "subtree";
     }
     return "unknown";
+}
+
+// Operations that create the document's nodes from the stream's wire bytes or
+// events, rather than by insertion.
+bool imports(operation op)
+{
+    return op == operation::parse || op == operation::parse_located || op == operation::builder ||
+           op == operation::subtree;
 }
 
 const char *shape_name(tree::shape form)
@@ -70,11 +86,15 @@ const tlv_element_t &leaf(const tree::fixture &stream)
 }
 
 // The stream's tree fits the limits exactly: its nesting, its nodes and its
-// encoded size.
-tlv_document_options_t options_for(const tree::fixture &stream, const tlv_allocator_t *allocator)
+// encoded size. Only parse_located records source locations.
+tlv_document_options_t options_for(const workload &entry, const tree::fixture &stream,
+                                   const tlv_allocator_t *allocator)
 {
+    const uint32_t flags = entry.op == operation::parse_located
+                               ? static_cast<uint32_t>(TLV_DOCUMENT_SOURCE_LOCATIONS)
+                               : 0;
     return {stream.format(),     {tree::classify, nullptr}, allocator, stream.frames(),
-            count_nodes(stream), stream.wire().size(),      0};
+            count_nodes(stream), stream.wire().size(),      flags};
 }
 
 // Insert the stream's elements in document order. A container takes the
@@ -104,8 +124,8 @@ tlv_result_t build_tree(tlv_document_t *document, const tree::fixture &stream, s
     return TLV_OK;
 }
 
-// Visit every node in document order with its kind, element and depth,
-// using only navigation, without recursion or storage.
+// Visit every node in document order with its handle, kind, element and
+// depth, using only navigation, without recursion or storage.
 template<class Visit> tlv_result_t preorder(const tlv_document_t *document, Visit visit)
 {
     const tlv_node_t *node = nullptr;
@@ -118,7 +138,7 @@ template<class Visit> tlv_result_t preorder(const tlv_document_t *document, Visi
             (result = tlv_document_element(document, node, &element)) != TLV_OK) {
             break;
         }
-        visit(kind, element, depth);
+        visit(node, kind, element, depth);
         const tlv_node_t *next = nullptr;
         if (kind == TLV_KIND_CONSTRUCTED &&
             (result = tlv_document_first_child(document, node, &next)) != TLV_OK) {
@@ -153,35 +173,76 @@ std::string check_tree(const tlv_document_t *document, const tree::fixture &stre
     }
     size_t index = 0;
     std::string failure;
-    const auto result =
-        preorder(document, [&](tlv_kind_t kind, const tlv_element_t &element, size_t depth) {
-            if (!failure.empty()) {
-                return;
-            }
-            if (index == expected.size()) {
-                failure = "extra node";
-                return;
-            }
-            const auto &event = expected[index++];
-            const bool constructed = event.kind == TLV_EVENT_BEGIN;
-            const size_t payload = constructed ? 0 : static_cast<size_t>(event.element.value.size);
-            if (kind != (constructed ? TLV_KIND_CONSTRUCTED : TLV_KIND_PRIMITIVE) ||
-                depth != event.depth) {
-                failure = "node kind or depth";
-            } else if (element.tag.size != event.element.tag.size ||
-                       !same_bytes(element.tag.data, event.element.tag.data, element.tag.size) ||
-                       element.value.size != payload ||
-                       !same_bytes(element.value.data, event.element.value.data, payload)) {
-                failure = "node bytes";
-            } else if (element.tag.data == event.element.tag.data) {
-                failure = "borrowed tag";
-            }
-        });
+    const auto result = preorder(document, [&](const tlv_node_t *, tlv_kind_t kind,
+                                               const tlv_element_t &element, size_t depth) {
+        if (!failure.empty()) {
+            return;
+        }
+        if (index == expected.size()) {
+            failure = "extra node";
+            return;
+        }
+        const auto &event = expected[index++];
+        const bool constructed = event.kind == TLV_EVENT_BEGIN;
+        const size_t payload = constructed ? 0 : static_cast<size_t>(event.element.value.size);
+        if (kind != (constructed ? TLV_KIND_CONSTRUCTED : TLV_KIND_PRIMITIVE) ||
+            depth != event.depth) {
+            failure = "node kind or depth";
+        } else if (element.tag.size != event.element.tag.size ||
+                   !same_bytes(element.tag.data, event.element.tag.data, element.tag.size) ||
+                   element.value.size != payload ||
+                   !same_bytes(element.value.data, event.element.value.data, payload)) {
+            failure = "node bytes";
+        } else if (element.tag.data == event.element.tag.data) {
+            failure = "borrowed tag";
+        }
+    });
     if (result != TLV_OK) {
         return "navigation";
     }
     if (failure.empty() && index != expected.size()) {
         return "missing node";
+    }
+    return failure;
+}
+
+// Compare each node's source location with the extent of the stream's BEGIN
+// or ELEMENT event: its offset, and its header and declared value size. A
+// document without locations must report none.
+std::string check_locations(const tlv_document_t *document, const tree::fixture &stream,
+                            bool located)
+{
+    std::vector<tlv_source_location_t> expected;
+    const size_t header = stream.format().identifier.size + stream.format().length.size;
+    for (const auto &event : stream.events()) {
+        if (event.kind != TLV_EVENT_END) {
+            expected.push_back(
+                located
+                    ? tlv_source_location_t{event.offset,
+                                            header + static_cast<size_t>(event.element.value.size)}
+                    : tlv_source_location_t{0, 0});
+        }
+    }
+    size_t index = 0;
+    std::string failure;
+    const auto result =
+        preorder(document, [&](const tlv_node_t *node, tlv_kind_t, const tlv_element_t &, size_t) {
+            tlv_source_location_t location{SIZE_MAX, SIZE_MAX};
+            if (!failure.empty()) {
+                return;
+            }
+            if (index == expected.size() ||
+                tlv_document_source_location(document, node, &location) != TLV_OK) {
+                failure = "source location";
+                return;
+            }
+            const auto &want = expected[index++];
+            if (location.offset != want.offset || location.size != want.size) {
+                failure = "source location";
+            }
+        });
+    if (result != TLV_OK) {
+        return "navigation";
     }
     return failure;
 }
@@ -203,7 +264,8 @@ std::vector<workload> workloads()
 {
     std::vector<workload> cases;
     for (const auto op : {operation::build, operation::walk, operation::find, operation::encode,
-                          operation::erase, operation::replace}) {
+                          operation::erase, operation::replace, operation::parse,
+                          operation::parse_located, operation::builder, operation::subtree}) {
         cases.push_back({op, tree::shape::flat, 64});
         cases.push_back({op, tree::shape::wide, 64});
         for (size_t depth : {1u, 4u, 16u, 64u}) {
@@ -237,10 +299,11 @@ fixture::fixture(const workload &entry)
     : entry_(entry), stream_({tree::operation::tree_read, entry.form, entry.count}),
       nodes_(count_nodes(stream_))
 {
-    // Measure the storage of the empty and the built document.
+    // Measure the storage of the empty and the built document. An import
+    // builds the document its own way, with its own options.
     counter storage;
     const auto allocator = storage.allocator();
-    const auto options = options_for(stream_, &allocator);
+    const auto options = options_for(entry, stream_, &allocator);
     tlv_document_t *document = nullptr;
     size_t inserted = 0;
     if (tlv_document_create(&options, &document) != TLV_OK) {
@@ -248,14 +311,28 @@ fixture::fixture(const workload &entry)
         return;
     }
     empty_bytes_ = storage.bytes;
-    if (build_tree(document, stream_, &inserted) != TLV_OK || inserted != nodes_) {
-        failure_ = "build";
+    if (imports(entry.op)) {
+        tlv_document_destroy(document);
+        runner importer(*this, &allocator);
+        const auto seen = importer.reset() == TLV_OK ? importer.run() : observation{};
+        if (seen.result != TLV_OK || seen.nodes != nodes_) {
+            failure_ = "import";
+        } else {
+            failure_ = check_tree(importer.document(), stream_);
+        }
+        document_bytes_ = storage.bytes;
+        document_blocks_ = storage.blocks;
+        importer.destroy();
     } else {
-        failure_ = check_tree(document, stream_);
+        if (build_tree(document, stream_, &inserted) != TLV_OK || inserted != nodes_) {
+            failure_ = "build";
+        } else {
+            failure_ = check_tree(document, stream_);
+        }
+        document_bytes_ = storage.bytes;
+        document_blocks_ = storage.blocks;
+        tlv_document_destroy(document);
     }
-    document_bytes_ = storage.bytes;
-    document_blocks_ = storage.blocks;
-    tlv_document_destroy(document);
     if (failure_.empty() && (storage.blocks != 0 || storage.bytes != 0)) {
         failure_ = "outstanding storage after destruction";
     }
@@ -286,6 +363,20 @@ std::string fixture::validate(const tlv_document_t *document, const observation 
         if (revision_of(document) != nodes_)
             return "revision";
         return check_tree(document, stream_);
+    case operation::parse:
+    case operation::parse_located:
+    case operation::builder:
+    case operation::subtree: {
+        if (seen.nodes != nodes_)
+            return "node count";
+        // A subtree insertion is one edit per root. The other imports
+        // publish a document at revision 0.
+        if (revision_of(document) != (entry_.op == operation::subtree ? roots : 0))
+            return "revision";
+        const auto failure =
+            check_locations(document, stream_, entry_.op == operation::parse_located);
+        return failure.empty() ? check_tree(document, stream_) : failure;
+    }
     case operation::erase:
     case operation::replace: {
         if (seen.nodes != roots)
@@ -296,16 +387,16 @@ std::string fixture::validate(const tlv_document_t *document, const observation 
         const auto &expected = leaf(stream_);
         size_t visited = 0;
         std::string failure;
-        const auto result =
-            preorder(document, [&](tlv_kind_t kind, const tlv_element_t &element, size_t depth) {
-                ++visited;
-                if (kind != TLV_KIND_PRIMITIVE || depth != 0 ||
-                    element.value.size != expected.value.size ||
-                    !same_bytes(element.value.data, expected.value.data,
-                                static_cast<size_t>(element.value.size))) {
-                    failure = "replacement";
-                }
-            });
+        const auto result = preorder(document, [&](const tlv_node_t *, tlv_kind_t kind,
+                                                   const tlv_element_t &element, size_t depth) {
+            ++visited;
+            if (kind != TLV_KIND_PRIMITIVE || depth != 0 ||
+                element.value.size != expected.value.size ||
+                !same_bytes(element.value.data, expected.value.data,
+                            static_cast<size_t>(element.value.size))) {
+                failure = "replacement";
+            }
+        });
         if (result != TLV_OK)
             return "navigation";
         if (visited != (entry_.op == operation::erase ? 0 : roots))
@@ -317,12 +408,22 @@ std::string fixture::validate(const tlv_document_t *document, const observation 
 }
 
 runner::runner(const fixture &data, const tlv_allocator_t *allocator)
-    : data_(data), options_(options_for(data.stream(), allocator)), leaf_(leaf(data.stream())),
-      output_(data.stream().wire().size()), frames_(data.stream().frames())
+    : data_(data), options_(options_for(data.entry(), data.stream(), allocator)),
+      leaf_(leaf(data.stream())), output_(data.stream().wire().size()),
+      frames_(data.stream().frames())
 {
-    // Prepare the lookup lists here, so that reset() and run() never allocate.
+    // Prepare the lookup lists and root spans here, so that reset() and
+    // run() never allocate.
     parents_.reserve(data.nodes() + 1);
     const auto &events = data.stream().events();
+    const size_t header =
+        data.stream().format().identifier.size + data.stream().format().length.size;
+    for (const auto &event : events) {
+        if (event.kind != TLV_EVENT_END && event.depth == 0) {
+            roots_.emplace_back(event.offset,
+                                header + static_cast<size_t>(event.element.value.size));
+        }
+    }
     const auto container = std::find_if(events.begin(), events.end(), [](const tlv_event_t &event) {
         return event.kind == TLV_EVENT_BEGIN;
     });
@@ -357,14 +458,18 @@ tlv_result_t runner::build(observation *seen)
 tlv_result_t runner::reset()
 {
     const auto op = data_.entry().op;
-    // Reads keep their built document. Build starts from a new empty
-    // document, and erase and replace from a newly built one.
+    // Reads keep their built document. Build and subtree start from a new
+    // empty document, erase and replace from a newly built one, and the other
+    // imports from none.
     if (document_ && (op == operation::walk || op == operation::find || op == operation::encode)) {
         return TLV_OK;
     }
     destroy();
+    if (op == operation::parse || op == operation::parse_located || op == operation::builder) {
+        return TLV_OK;
+    }
     tlv_result_t result = tlv_document_create(&options_, &document_);
-    if (result != TLV_OK || op == operation::build) {
+    if (result != TLV_OK || op == operation::build || op == operation::subtree) {
         return result;
     }
     if ((result = build(nullptr)) != TLV_OK || op != operation::find) {
@@ -402,10 +507,11 @@ observation runner::run()
         build(&seen);
         break;
     case operation::walk:
-        seen.result = preorder(document_, [&](tlv_kind_t, const tlv_element_t &element, size_t) {
-            ++seen.nodes;
-            seen.bytes += header + static_cast<size_t>(element.value.size);
-        });
+        seen.result = preorder(
+            document_, [&](const tlv_node_t *, tlv_kind_t, const tlv_element_t &element, size_t) {
+                ++seen.nodes;
+                seen.bytes += header + static_cast<size_t>(element.value.size);
+            });
         break;
     case operation::find:
         seen.result = TLV_OK;
@@ -431,6 +537,46 @@ observation runner::run()
         seen.nodes = data_.nodes();
         seen.output = output_.data();
         break;
+    case operation::parse:
+    case operation::parse_located: {
+        const auto &wire = data_.stream().wire();
+        seen.result = tlv_document_parse(&options_, wire.data(), wire.size(), frames_.data(),
+                                         frames_.size(), &document_);
+        seen.nodes = seen.result == TLV_OK ? data_.nodes() : 0;
+        break;
+    }
+    case operation::builder: {
+        // Create a builder, add every event, publish and destroy the builder.
+        tlv_document_builder_t *builder = nullptr;
+        seen.result = tlv_document_builder_create(&options_, &builder);
+        for (const auto &event : data_.stream().events()) {
+            if (seen.result != TLV_OK) {
+                break;
+            }
+            seen.result = tlv_document_builder_add(builder, &event);
+            seen.nodes += event.kind != TLV_EVENT_END && seen.result == TLV_OK ? 1 : 0;
+        }
+        if (seen.result == TLV_OK) {
+            seen.result = tlv_document_builder_finish(builder, &document_);
+        }
+        tlv_document_builder_destroy(builder);
+        break;
+    }
+    case operation::subtree: {
+        // Insert each root's exact span, as selected from the stream.
+        const auto *wire = data_.stream().wire().data();
+        seen.result = TLV_OK;
+        for (const auto &[offset, size] : roots_) {
+            seen.result =
+                tlv_document_insert_subtree(document_, nullptr, nullptr, wire + offset, size,
+                                            frames_.data(), frames_.size(), nullptr);
+            if (seen.result != TLV_OK) {
+                break;
+            }
+        }
+        seen.nodes = seen.result == TLV_OK ? data_.nodes() : 0;
+        break;
+    }
     case operation::erase:
     case operation::replace: {
         const tlv_node_t *node = nullptr;

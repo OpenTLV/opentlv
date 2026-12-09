@@ -173,6 +173,8 @@ three repetitions of 8,192 iterations. It writes `document/workloads.txt`,
 | Effect of depth | Time per node for `build/chain1` to `build/chain64`. Insertion visits every ancestor, so it grows with depth. Compare `walk`, `erase` and `replace` across the same chains. |
 | Reading and lookup | `walk/<shape>` and `find/<shape>`, which read every node or find every node by tag, including duplicates. |
 | Encoding | `encode/<shape>`, which writes the whole document with the Tree Writer, against `walk/<shape>` for the same nodes. |
+| Importing | `parse/<shape>`, `builder/<shape>` and `subtree/<shape>`, which create the same tree from the stream's bytes or events, against `build/<shape>`. A parse and a builder also create the document, which `build` does outside the timed interval. |
+| Source locations | `parse-located/<shape>` against `parse/<shape>`, for time per node and `bytes_per_node`. Without the flag, the imports request the same storage as `build`. |
 | Storage | `document_bytes`, `document_blocks`, `empty_document_bytes` and `bytes_per_node` for each shape, against `wire_bytes` for the same tree. |
 
 These measurements are observations, recorded without thresholds. The

@@ -8,16 +8,30 @@
 
 #include <opentlv/document/document.h>
 #include <opentlv/document/encode.h>
+#include <opentlv/document/import.h>
 
 #include <string>
+#include <utility>
 #include <vector>
 
-// Document workloads: build, read and edit owned trees with the shapes of the
-// structural streams. They are separate from the v1 flat catalog, so the flat
-// performance protocol stays unchanged.
+// Document workloads: build, import, read and edit owned trees with the shapes
+// of the structural streams. They are separate from the v1 flat catalog, so the
+// flat performance protocol stays unchanged.
 namespace opentlv_bench::document {
 
-enum class operation { build, walk, find, encode, erase, replace };
+// parse_located parses with source locations, and the other imports without.
+enum class operation {
+    build,
+    walk,
+    find,
+    encode,
+    erase,
+    replace,
+    parse,
+    parse_located,
+    builder,
+    subtree
+};
 
 struct workload {
     operation op;
@@ -81,8 +95,9 @@ private:
 };
 
 // The C99 calls for one prepared document. reset() creates or rebuilds the
-// document outside the timed interval and run() performs the operation. A
-// null allocator selects the document's default.
+// document outside the timed interval and run() performs the operation. An
+// import creates its document in run(), and a builder is created, fed and
+// destroyed there too. A null allocator selects the document's default.
 class runner {
 public:
     explicit runner(const fixture &data, const tlv_allocator_t *allocator = nullptr);
@@ -107,6 +122,8 @@ private:
     std::vector<const tlv_node_t *> parents_; // Searched by find: null, then each container.
     std::vector<uint8_t> output_;             // Exactly the encoding, written by encode.
     std::vector<tlv_frame_t> frames_;         // One frame per level of nesting.
+    // The offset and encoded size of each root, whose span subtree inserts.
+    std::vector<std::pair<size_t, size_t>> roots_;
 };
 
 } // namespace opentlv_bench::document
