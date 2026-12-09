@@ -46,3 +46,5 @@ OPENTLV_ABI_FUNCTION(tlv_result_t, tlv_document_replace_constructed,
                      (tlv_document_t *, const tlv_node_t *, const tlv_element_t *, tlv_frame_t *,
                       size_t, const tlv_node_t **))
 OPENTLV_ABI_FUNCTION(tlv_result_t, tlv_document_revision, (const tlv_document_t *, uint64_t *))
+OPENTLV_ABI_FUNCTION(tlv_result_t, tlv_document_source_location,
+                     (const tlv_document_t *, const tlv_node_t *, tlv_source_location_t *))

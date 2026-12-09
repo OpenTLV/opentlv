@@ -53,12 +53,16 @@ CHECK_MEMBER(tlv_document_options_t, allocator, const tlv_allocator_t *);
 CHECK_MEMBER(tlv_document_options_t, max_depth, size_t);
 CHECK_MEMBER(tlv_document_options_t, max_nodes, size_t);
 CHECK_MEMBER(tlv_document_options_t, max_size, size_t);
+CHECK_MEMBER(tlv_document_options_t, flags, uint32_t);
+CHECK_MEMBER(tlv_source_location_t, offset, size_t);
+CHECK_MEMBER(tlv_source_location_t, size, size_t);
 #undef CHECK_MEMBER
 
 static_assert(TLV_ERR_NESTING == 7 && TLV_ERR_DEPTH == 15);
 static_assert(TLV_ERR_ALLOCATION == 12 && TLV_ERR_LIMIT == 13);
 static_assert(TLV_KIND_PRIMITIVE == 0 && TLV_KIND_CONSTRUCTED == 1);
 static_assert(TLV_EVENT_BEGIN == 1 && TLV_EVENT_ELEMENT == 2 && TLV_EVENT_END == 3);
+static_assert(TLV_DOCUMENT_SOURCE_LOCATIONS == 1);
 
 // CI ABI profiles: x86-64 with eight-byte pointers, and Win32 with MSVC packing.
 #if defined(_M_X64) || (defined(__x86_64__) && !defined(__ILP32__)) || defined(_M_IX86)
@@ -75,6 +79,7 @@ template<typename T> constexpr bool layout(std::size_t size, std::size_t alignme
 }
 
 static_assert(layout<tlv_kind_t>(4, 4) && layout<tlv_event_kind_t>(4, 4));
+static_assert(layout<tlv_document_flag_t>(4, 4));
 static_assert(layout<tlv_classify_fn_t>(word, word));
 static_assert(layout<tlv_classifier_t>(2 * word, word));
 static_assert(offsetof(tlv_classifier_t, classify) == 0 &&
@@ -114,13 +119,19 @@ static_assert(offsetof(tlv_allocator_t, allocate) == 0 &&
               offsetof(tlv_allocator_t, release) == word &&
               offsetof(tlv_allocator_t, context) == 2 * word);
 
-// The format and classifier occupy five words. A pointer and three limits follow.
-static_assert(layout<tlv_document_options_t>(9 * word, word));
+// The format and classifier occupy five words. A pointer, three limits and
+// the flags follow. x86-64 pads the flags to a whole word.
+static_assert(layout<tlv_document_options_t>(10 * word, word));
 static_assert(offsetof(tlv_document_options_t, format) == 0 &&
               offsetof(tlv_document_options_t, classifier) == 3 * word);
 static_assert(offsetof(tlv_document_options_t, allocator) == 5 * word &&
               offsetof(tlv_document_options_t, max_depth) == 6 * word);
 static_assert(offsetof(tlv_document_options_t, max_nodes) == 7 * word &&
               offsetof(tlv_document_options_t, max_size) == 8 * word);
+static_assert(offsetof(tlv_document_options_t, flags) == 9 * word);
+
+static_assert(layout<tlv_source_location_t>(2 * word, word));
+static_assert(offsetof(tlv_source_location_t, offset) == 0 &&
+              offsetof(tlv_source_location_t, size) == word);
 } // namespace
 #endif

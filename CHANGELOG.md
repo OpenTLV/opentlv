@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Documents can record where each imported node lay in its Fixed TLV input: set `TLV_DOCUMENT_SOURCE_LOCATIONS` in the new `flags` option and read a node's offset and size with `tlv_document_source_location`. Without the flag, nodes use no extra storage. Set `flags` to zero in existing option initializers. (#150)
 - Documents can atomically insert or replace a constructed node from its encoded Fixed TLV value and insert a selected element from its exact wire span. Each edit copies the full subtree before committing and increments the revision once. (#149)
 - Documents can now be imported from Fixed TLV: `tlv_document_parse` reads a complete buffer, and a builder takes structural events so roots can arrive in chunks. A failed import publishes nothing and releases every block it allocated. (#148)
 - Defined the Document import contracts: the planned `tlv_document_parse` for a complete Fixed TLV buffer and a builder that takes structural events, so roots can arrive in chunks. A failed import never publishes a document. See the [Document import contracts](docs/document-import.md). (#147)

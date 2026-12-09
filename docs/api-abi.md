@@ -229,8 +229,10 @@ compiles both layout probes. The CTest runner still requires every v0.1.0 case.
 | Document headers | `opentlv/document/document.h`, `opentlv/document/export.h` and `opentlv/document/import.h`. The C umbrella does not include them. |
 | Document types | Opaque `tlv_document_t`, `tlv_node_t` and `tlv_document_builder_t`. Callback types `tlv_allocate_fn_t`, a pointer to `void *(void *, size_t)`, and `tlv_release_fn_t`, a pointer to `void (void *, void *, size_t)`. |
 | `tlv_allocator_t` | `tlv_allocate_fn_t allocate`, `tlv_release_fn_t release`, `void *context` |
-| `tlv_document_options_t` | `tlv_fixed_format_t format`, `tlv_classifier_t classifier`, `const tlv_allocator_t *allocator`, `size_t max_depth`, `size_t max_nodes`, `size_t max_size` |
-| Document functions | The 22 declarations in the [Document inventory](../tests/baselines/v0.2.0/document.h) cover lifecycle, navigation, editing, parsing, the builder and wire-backed edits. |
+| `tlv_document_options_t` | `tlv_fixed_format_t format`, `tlv_classifier_t classifier`, `const tlv_allocator_t *allocator`, `size_t max_depth`, `size_t max_nodes`, `size_t max_size`, `uint32_t flags` |
+| Document enum | `tlv_document_flag_t`: `TLV_DOCUMENT_SOURCE_LOCATIONS` = 1, a bit of `flags`. |
+| `tlv_source_location_t` | `size_t offset`, `size_t size` |
+| Document functions | The 23 declarations in the [Document inventory](../tests/baselines/v0.2.0/document.h) cover lifecycle, navigation, editing, parsing, the builder, wire-backed edits and source locations. |
 
 On x86-64, `tlv_classifier_t` and `tlv_frame_t` occupy 16 bytes and
 `tlv_event_t` occupies 56 bytes with the element at offset 24. On Win32 with
@@ -240,15 +242,16 @@ and four bytes of padding place its element at offset 16 with eight-byte alignme
 words, 88 bytes on x86-64 and 44 bytes on Win32. Their first four members
 have the same offsets as in the corresponding flat cursor. IO exports 18
 functions. `tlv_allocator_t` occupies three pointer-sized words and
-`tlv_document_options_t` nine, with the classifier at word 3 and the
-allocator at word 5.
+`tlv_document_options_t` ten, with the classifier at word 3, the
+allocator at word 5 and the flags at word 9. On x86-64 four bytes of
+padding follow the flags. `tlv_source_location_t` occupies two words.
 The [C++17 signatures](../tests/baselines/v0.2.0/cpp_api.cpp) are compiled
 by `abi-layout` alongside the v0.1.0 probe. The C++17 wrappers are inline and
 add no exports. The [structural contracts](structural-io.md) describe the
 behavior.
 
 The source build's `opentlv_document` library exports the 14 functions of
-the Document model and the eight import functions, and links `opentlv_io` for
+the Document model and the nine import functions, and links `opentlv_io` for
 the Tree Reader. The header check and `abi-layout` compile every signature. The library is not installed yet, so the symbol and package checks
 cover Core and IO only until the package exports Document.
 The [Document contracts](document.md) and the

@@ -5,11 +5,14 @@
 #define OPENTLV_DOCUMENT_INTERNAL_STORAGE_H
 
 #include "opentlv/document/document.h"
+#include "opentlv/document/import.h"
 #include <string.h>
 
 /*
  * A node occupies one block: this record, then its tag, then a primitive's
- * payload. The bytes never move while the node is linked.
+ * payload. In a document that records source locations, a
+ * tlv_source_location_t follows the payload. It may be unaligned, so it is
+ * copied in and out. The bytes never move while the node is linked.
  */
 struct tlv_node {
     const tlv_document_t *document; /* Owner, compared to reject foreign handles. */
@@ -29,11 +32,12 @@ struct tlv_document {
     size_t max_depth;
     size_t max_nodes;
     size_t max_size;
-    size_t header_size; /* Tag width plus length width. */
-    tlv_node_t *first;  /* First root. */
-    tlv_node_t *last;   /* Last root. */
-    size_t nodes;       /* Live nodes. */
-    size_t size;        /* Bytes in the document's encoding. */
+    size_t header_size;   /* Tag width plus length width. */
+    size_t location_size; /* Bytes of a node's location, or zero without locations. */
+    tlv_node_t *first;    /* First root. */
+    tlv_node_t *last;     /* Last root. */
+    size_t nodes;         /* Live nodes. */
+    size_t size;          /* Bytes in the document's encoding. */
     uint64_t revision;
 };
 
@@ -79,11 +83,28 @@ static inline const uint8_t *node_bytes(const tlv_node_t *node)
     return (const uint8_t *)(node + 1);
 }
 
+/* The bytes of the node's block after the record: the tag and a primitive's payload. */
+static inline size_t node_bytes_size(const tlv_document_t *document, const tlv_node_t *node)
+{
+    const size_t payload = node->kind == TLV_KIND_PRIMITIVE ? node->value_size : 0;
+    return document->format.identifier.size + payload;
+}
+
 /* The size requested for the node's block. node_create checked that it fits. */
 static inline size_t node_block_size(const tlv_document_t *document, const tlv_node_t *node)
 {
-    const size_t payload = node->kind == TLV_KIND_PRIMITIVE ? node->value_size : 0;
-    return sizeof(tlv_node_t) + document->format.identifier.size + payload;
+    return sizeof(tlv_node_t) + node_bytes_size(document, node) + document->location_size;
+}
+
+/* The node's recorded location. A document without locations has none. */
+static inline tlv_source_location_t node_location(const tlv_document_t *document,
+                                                  const tlv_node_t *node)
+{
+    tlv_source_location_t location = {0, 0};
+    if (document->location_size != 0) {
+        memcpy(&location, node_bytes(node) + node_bytes_size(document, node), sizeof location);
+    }
+    return location;
 }
 
 /*
@@ -91,20 +112,22 @@ static inline size_t node_block_size(const tlv_document_t *document, const tlv_n
  * primitive, its payload. The caller has validated the element: the tag has
  * the format's width and a primitive's payload count fits size_t. A
  * constructed node copies no value. element may borrow another node's bytes.
- * On failure nothing is allocated and *node is unchanged.
+ * A document that records locations stores location, or no location when
+ * it is null. On failure nothing is allocated and *node is unchanged.
  */
 static inline tlv_result_t node_create(tlv_document_t *document, const tlv_element_t *element,
-                                       tlv_kind_t kind, tlv_node_t **node)
+                                       tlv_kind_t kind, const tlv_source_location_t *location,
+                                       tlv_node_t **node)
 {
     const size_t tag_size = document->format.identifier.size;
     const size_t payload = kind == TLV_KIND_PRIMITIVE ? (size_t)element->value.size : 0;
+    /* The record and a location are a few words, so their sum cannot wrap. */
+    const size_t fixed = sizeof(tlv_node_t) + document->location_size;
     /* size_t cannot describe the block, so no allocator can supply it. */
-    if (tag_size > SIZE_MAX - sizeof(tlv_node_t) ||
-        payload > SIZE_MAX - sizeof(tlv_node_t) - tag_size) {
+    if (tag_size > SIZE_MAX - fixed || payload > SIZE_MAX - fixed - tag_size) {
         return TLV_ERR_ALLOCATION;
     }
-    tlv_node_t *created =
-        (tlv_node_t *)document_allocate(document, sizeof(tlv_node_t) + tag_size + payload);
+    tlv_node_t *created = (tlv_node_t *)document_allocate(document, fixed + tag_size + payload);
     if (!created) {
         return TLV_ERR_ALLOCATION;
     }
@@ -112,6 +135,10 @@ static inline tlv_result_t node_create(tlv_document_t *document, const tlv_eleme
     memcpy(bytes, element->tag.data, tag_size);
     if (payload != 0) {
         memcpy(bytes + tag_size, element->value.data, payload);
+    }
+    if (document->location_size != 0) {
+        const tlv_source_location_t none = {0, 0};
+        memcpy(bytes + tag_size + payload, location ? location : &none, sizeof none);
     }
     created->document = document;
     created->parent = NULL;

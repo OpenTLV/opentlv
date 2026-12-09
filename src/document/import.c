@@ -11,6 +11,11 @@
  * Tree Reader frames and classifies parsed elements, so parsing reuses its
  * kind. The builder validates and classifies each event itself. Neither
  * keeps a frame stack: an END climbs to the parent of the open node.
+ *
+ * Every import computes each node's source location from the event's offset
+ * and declared value size. Only a document that records locations stores
+ * it. Reader events lie within their input, so only the builder, whose
+ * events come from the caller, checks the location's arithmetic.
  */
 
 /*
@@ -44,14 +49,15 @@ static tlv_result_t close_node(tlv_node_t **open)
  * becomes the innermost open node. added is the node's initial encoded size.
  */
 static tlv_result_t append(tlv_document_t *document, tlv_document_t *tree, tlv_node_t **open,
-                           const tlv_element_t *element, tlv_kind_t kind, size_t added)
+                           const tlv_element_t *element, tlv_kind_t kind, size_t added,
+                           const tlv_source_location_t *location)
 {
     tlv_result_t result = check_limits(tree, *open, kind, added, 0, tree->nodes);
     if (result != TLV_OK) {
         return result;
     }
     tlv_node_t *node;
-    result = node_create(document, element, kind, &node);
+    result = node_create(document, element, kind, location, &node);
     if (result != TLV_OK) {
         return result;
     }
@@ -62,8 +68,14 @@ static tlv_result_t append(tlv_document_t *document, tlv_document_t *tree, tlv_n
     return TLV_OK;
 }
 
+/*
+ * Append the reader's remaining events. Their locations are offset by base,
+ * the position of the reader's input within the input of the import. The
+ * reader's input ends within that input, so no location sum wraps.
+ */
 static tlv_result_t read_events(tlv_document_t *document, tlv_document_t *tree,
-                                tlv_tree_reader_t *reader, tlv_node_t **open, tlv_result_t result)
+                                tlv_tree_reader_t *reader, tlv_node_t **open, size_t base,
+                                tlv_result_t result)
 {
     tlv_event_t event;
     while (result == TLV_OK && (result = tlv_tree_reader_next(reader, &event)) == TLV_OK) {
@@ -72,9 +84,12 @@ static tlv_result_t read_events(tlv_document_t *document, tlv_document_t *tree,
         } else {
             tlv_element_t element;
             const tlv_kind_t kind = event_element(&event, &element);
-            /* The element lies within the input, so its encoding fits size_t. */
+            /* The element lies within the input, so its encoding fits size_t.
+             * A BEGIN adds only its header until its children arrive. */
+            const tlv_source_location_t location = {
+                base + event.offset, tree->header_size + (size_t)event.element.value.size};
             const size_t added = tree->header_size + (size_t)element.value.size;
-            result = append(document, tree, open, &element, kind, added);
+            result = append(document, tree, open, &element, kind, added, &location);
         }
     }
     return result == TLV_END ? TLV_OK : result;
@@ -97,7 +112,7 @@ tlv_result_t tlv_document_parse(const tlv_document_options_t *options, const uin
     result = tlv_tree_reader_init(&reader, data, size, &created->format, &created->classifier,
                                   frames, capacity);
     tlv_node_t *open = NULL;
-    result = read_events(created, created, &reader, &open, result);
+    result = read_events(created, created, &reader, &open, 0, result);
     if (result != TLV_OK) {
         tlv_document_destroy(created);
         return result;
@@ -130,9 +145,11 @@ static size_t subtree_nodes(const tlv_node_t *root)
 /*
  * The root's full extent is known. reader will supply only its remaining
  * events, from a constructed value or from the rest of a selected element.
+ * The root lies at offset 0 of the import's input, and the reader's input
+ * starts at base within it.
  */
 static tlv_result_t import_subtree(tlv_document_t *document, tlv_node_t *parent, tlv_node_t *before,
-                                   tlv_node_t *target, tlv_tree_reader_t *reader,
+                                   tlv_node_t *target, tlv_tree_reader_t *reader, size_t base,
                                    const tlv_element_t *root, tlv_kind_t kind,
                                    const tlv_node_t **output)
 {
@@ -163,11 +180,12 @@ static tlv_result_t import_subtree(tlv_document_t *document, tlv_node_t *parent,
 
     tlv_node_t *open = NULL;
     const size_t initial = kind == TLV_KIND_CONSTRUCTED ? staged.header_size : added;
-    result = append(document, &staged, &open, root, kind, initial);
+    const tlv_source_location_t location = {0, added};
+    result = append(document, &staged, &open, root, kind, initial, &location);
     if (result != TLV_OK) {
         return result;
     }
-    result = read_events(document, &staged, reader, &open, TLV_OK);
+    result = read_events(document, &staged, reader, &open, base, TLV_OK);
     if (result != TLV_OK) {
         release_subtree(document, staged.first);
         return result;
@@ -209,7 +227,9 @@ static tlv_result_t import_constructed(tlv_document_t *document, tlv_node_t *par
     if (kind != TLV_KIND_CONSTRUCTED) {
         return TLV_ERR_INVALID_ARG;
     }
-    return import_subtree(document, parent, before, target, &reader, element, kind, output);
+    /* The reader's input is the value, which follows the root's header. */
+    return import_subtree(document, parent, before, target, &reader, document->header_size, element,
+                          kind, output);
 }
 
 tlv_result_t tlv_document_insert_constructed(tlv_document_t *document, const tlv_node_t *parent,
@@ -268,8 +288,30 @@ tlv_result_t tlv_document_insert_subtree(tlv_document_t *document, const tlv_nod
     }
     const tlv_kind_t kind =
         root.kind == TLV_EVENT_BEGIN ? TLV_KIND_CONSTRUCTED : TLV_KIND_PRIMITIVE;
-    return import_subtree(document, (tlv_node_t *)parent, (tlv_node_t *)before, NULL, &reader,
+    return import_subtree(document, (tlv_node_t *)parent, (tlv_node_t *)before, NULL, &reader, 0,
                           &root.element, kind, node);
+}
+
+/*
+ * The location of a caller's BEGIN or ELEMENT: its offset, over the header
+ * and the declared value size. The element has passed
+ * tlv_fixed_element_size, so an ELEMENT's encoding fits size_t, but a
+ * BEGIN's declared value size has not been checked.
+ */
+static tlv_result_t event_location(const tlv_document_t *document, const tlv_event_t *event,
+                                   tlv_source_location_t *location)
+{
+    const tlv_size_t declared = event->element.value.size;
+    if (declared > SIZE_MAX - document->header_size) {
+        return TLV_ERR_OVERFLOW;
+    }
+    const size_t size = document->header_size + (size_t)declared;
+    if (event->offset > SIZE_MAX - size) {
+        return TLV_ERR_OVERFLOW;
+    }
+    location->offset = event->offset;
+    location->size = size;
+    return TLV_OK;
 }
 
 tlv_result_t tlv_document_builder_create(const tlv_document_options_t *options,
@@ -329,6 +371,13 @@ tlv_result_t tlv_document_builder_add(tlv_document_builder_t *builder, const tlv
     if (result != TLV_OK) {
         return result;
     }
+    tlv_source_location_t location = {0, 0};
+    if (document->location_size != 0) {
+        result = event_location(document, event, &location);
+        if (result != TLV_OK) {
+            return result;
+        }
+    }
     tlv_kind_t kind;
     result = tlv_classify(&document->classifier, &element.tag, &kind);
     if (result != TLV_OK) {
@@ -338,7 +387,7 @@ tlv_result_t tlv_document_builder_add(tlv_document_builder_t *builder, const tlv
     if (kind != expected) {
         return TLV_ERR_INVALID_ARG;
     }
-    return append(document, document, &builder->open, &element, kind, added);
+    return append(document, document, &builder->open, &element, kind, added, &location);
 }
 
 tlv_result_t tlv_document_builder_finish(tlv_document_builder_t *builder, tlv_document_t **document)
@@ -351,5 +400,18 @@ tlv_result_t tlv_document_builder_finish(tlv_document_builder_t *builder, tlv_do
     }
     *document = builder->document;
     builder->document = NULL;
+    return TLV_OK;
+}
+
+tlv_result_t tlv_document_source_location(const tlv_document_t *document, const tlv_node_t *node,
+                                          tlv_source_location_t *location)
+{
+    if (!document || !node || !location) {
+        return TLV_ERR_NULL_ARG;
+    }
+    if (node_foreign(document, node)) {
+        return TLV_ERR_INVALID_ARG;
+    }
+    *location = node_location(document, node);
     return TLV_OK;
 }

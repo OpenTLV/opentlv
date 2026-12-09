@@ -95,7 +95,7 @@ struct doc {
     explicit doc(const tlv_fixed_format_t &format = one_byte, limits limit = {})
     {
         const tlv_document_options_t options{
-            format, {classify, &classified}, &allocator, limit.depth, limit.nodes, limit.size};
+            format, {classify, &classified}, &allocator, limit.depth, limit.nodes, limit.size, 0};
         EXPECT_EQ(TLV_OK, tlv_document_create(&options, &document));
     }
 

@@ -18,7 +18,7 @@ covers the remaining work, described under [later work](#later-work).
 
 | Header | Contents |
 | --- | --- |
-| `opentlv/document/import.h` | The opaque builder type, `tlv_document_parse`, the wire-backed edits and the four builder functions. |
+| `opentlv/document/import.h` | The opaque builder type, `tlv_document_parse`, the wire-backed edits, the four builder functions and source locations. |
 
 The import header includes `opentlv/document/document.h` and Core headers
 only. Events, frames and classifiers are Core types, so a consumer compiles
@@ -49,9 +49,9 @@ static tlv_result_t classify(void *context, const tlv_tag_t *tag, tlv_kind_t *ki
 
 int main(void)
 {
-    /* Format, classifier, default allocator, then depth, node and size limits. */
+    /* Format, classifier, default allocator, depth, node and size limits, flags. */
     const tlv_document_options_t options = {
-        {{1}, {1, TLV_BYTE_ORDER_BIG_ENDIAN}}, {classify, NULL}, NULL, 2, 64, 255};
+        {{1}, {1, TLV_BYTE_ORDER_BIG_ENDIAN}}, {classify, NULL}, NULL, 2, 64, 255, 0};
     const uint8_t input[] = {0x20, 0x05, 0x01, 0x01, 0xAA, 0x21, 0x00, 0x02, 0x00};
     tlv_frame_t frames[2]; /* One frame per level of nesting. */
     tlv_element_t element = {{NULL, 0}, {NULL, 0}};
@@ -109,8 +109,9 @@ be null. Any number of roots is valid.
 
 The document copies every tag and primitive payload during the call. The
 input need only stay valid and unchanged until the call returns, and no node
-points into it. The parse records no source offsets. Optional source
-locations belong to [#150](https://github.com/OpenTLV/opentlv/issues/150).
+points into it. A document created with `TLV_DOCUMENT_SOURCE_LOCATIONS`
+records where each node lay in the input, as described under
+[source locations](#source-locations).
 
 ### Workspace and limits
 
@@ -204,8 +205,10 @@ The builder accepts the event sequences that a
 the same members. A `BEGIN` appends a constructed node with no children
 to the innermost open node, or as a root, and opens it. An `ELEMENT` appends
 a primitive node with copies of its tag and payload. An `END` closes the
-innermost open node. The builder ignores the depth, the offset, the value
-of a `BEGIN` and the element of an `END`. These are reader outputs, and the
+innermost open node. The builder ignores the depth, the value bytes of a
+`BEGIN` and the element of an `END`. It also ignores the offset and the
+value size of a `BEGIN`, unless the document records
+[source locations](#source-locations). These are reader outputs, and the
 builder derives the position and depth from the events it has accepted.
 The events can come from one Tree Reader, from several readers in turn, or
 from the caller.
@@ -223,17 +226,20 @@ this order:
    `TLV_ERR_NULL_ARG` for null bytes with a nonzero size,
    `TLV_ERR_INVALID_TAG_SIZE`, `TLV_ERR_NATIVE_SIZE`,
    `TLV_ERR_INVALID_LENGTH` and `TLV_ERR_OVERFLOW`.
-4. Classification. A classifier error is returned unchanged. `TLV_END` or
+4. Only when the document records source locations: `TLV_ERR_OVERFLOW` when
+   the header and the declared value size exceed `SIZE_MAX`, or when the
+   location would end past `SIZE_MAX`.
+5. Classification. A classifier error is returned unchanged. `TLV_END` or
    no valid kind becomes `TLV_ERR_INVALID_ARG`. A `BEGIN` whose tag is
    primitive, or an `ELEMENT` whose tag is constructed, returns
    `TLV_ERR_INVALID_ARG`, even when its payload is empty.
-5. `TLV_ERR_DEPTH` for a `BEGIN` at a depth of `max_depth` or more.
-6. `TLV_ERR_INVALID_LENGTH` when the open root's value would no longer fit
+6. `TLV_ERR_DEPTH` for a `BEGIN` at a depth of `max_depth` or more.
+7. `TLV_ERR_INVALID_LENGTH` when the open root's value would no longer fit
    the length field, or `TLV_ERR_OVERFLOW` when the open root's encoded size
    would exceed `SIZE_MAX`.
-7. `TLV_ERR_LIMIT` for `max_nodes`, then for `max_size`. An encoding longer
+8. `TLV_ERR_LIMIT` for `max_nodes`, then for `max_size`. An encoding longer
    than `SIZE_MAX` exceeds every `max_size`.
-8. `TLV_ERR_ALLOCATION` when the allocator returns null.
+9. `TLV_ERR_ALLOCATION` when the allocator returns null.
 
 A `BEGIN` or `ELEMENT` calls the classifier once, before allocating. An
 `END` never classifies, allocates or fails after step 2. Each event takes
@@ -354,7 +360,7 @@ static tlv_result_t add_roots(tlv_document_builder_t *builder, const tlv_documen
 int main(void)
 {
     const tlv_document_options_t options = {
-        {{1}, {1, TLV_BYTE_ORDER_BIG_ENDIAN}}, {classify, NULL}, NULL, 2, 64, 255};
+        {{1}, {1, TLV_BYTE_ORDER_BIG_ENDIAN}}, {classify, NULL}, NULL, 2, 64, 255, 0};
     const uint8_t input[] = {0x20, 0x05, 0x01, 0x01, 0xAA, 0x21, 0x00, 0x02, 0x00};
     const size_t chunks[] = {4, 5}; /* The first chunk ends inside root 20. */
     uint8_t buffer[sizeof input];   /* Room for the kept bytes and the next chunk. */
@@ -448,11 +454,83 @@ preserves every existing handle and view. Replacement invalidates the
 removed subtree's handles and views and preserves all others. Build,
 commit and cleanup use no recursion.
 
+## Source locations
+
+A document created with `TLV_DOCUMENT_SOURCE_LOCATIONS` in the
+[options](document.md#creating-a-document)' `flags` records where each node
+that it imports from wire input lay in that input. Each recorded location
+uses the structural IO coordinates of the node's `BEGIN` or `ELEMENT`
+[event](structural-io.md#structural-events).
+
+| Member of `tlv_source_location_t` | Meaning |
+| --- | --- |
+| `offset` | The first tag byte, counted from the start of the input that the importing call read. |
+| `size` | The header plus the declared value size: the element's encoded size in that input, including its descendants. |
+
+`tlv_document_source_location` stores the location of a node. It returns
+`TLV_ERR_NULL_ARG` for a null `document`, `node` or `location`, and
+`TLV_ERR_INVALID_ARG` for a node of another document. On failure
+`*location` is unchanged. A node without a location gives a zero offset and
+size. Every recorded location has a nonzero size, because a header takes at
+least two bytes. Reading a location never allocates, calls the classifier or
+changes the revision.
+
+### Coordinate origin
+
+The origin is the first byte of the input of the call that imported the
+node.
+
+| Import | Origin of `offset` |
+| --- | --- |
+| `tlv_document_parse` | `data[0]`. Each node's location is its event's extent in the input. |
+| `tlv_document_builder_add` | The event's own `offset`, which the caller chooses. A `BEGIN` spans its header and its declared value size. |
+| `tlv_document_insert_constructed` and `tlv_document_replace_constructed` | The supplied element's encoding, its header followed by its value. The new node lies at offset 0, and its children follow the header. |
+| `tlv_document_insert_subtree` | `data[0]`. The selected element lies at offset 0. |
+
+A location never names its origin. A caller that mixes several imports in
+one document, or wants another origin, adds the position of each input in
+its own coordinate space:
+
+- A builder records each event's `offset` unchanged. In the
+  [chunked recipe](#resuming-across-buffers), the reader's offsets restart
+  at each buffer. Add the number of stream bytes discarded before the
+  buffer to each event's `offset` before adding it, and the locations match
+  those of a whole-input parse.
+- For a [selected element](#selecting-an-element), the event's `offset`
+  locates the span in the source buffer. Add it to the locations of the
+  materialized subtree to obtain source buffer coordinates.
+
+The parse and the wire-backed edits read every element within their input,
+so their locations always fit `size_t`. The builder checks each event's
+location with checked arithmetic, as step 4 of its
+[event checks](#events) describes. It does not check that a `BEGIN`'s
+declared size covers its children, or that event offsets match a real input.
+
+### Availability and edits
+
+Without the flag, the document stores no location bytes, and every node
+gives a zero location. With it, each node block holds a
+`tlv_source_location_t` after the node's bytes, also for a node without a
+location. Locations live inside the node blocks, so recording them
+allocates no additional blocks and keeps no pointer to the input. A block
+too large for `size_t` with its location fails with `TLV_ERR_ALLOCATION`
+without calling the allocator, as described under
+[allocation](document.md#allocation).
+
+| Operation | Location of the new nodes |
+| --- | --- |
+| Parse, builder `BEGIN` or `ELEMENT`, and wire-backed edits | Recorded as above. |
+| `tlv_document_insert` and `tlv_document_replace` | None. The node is copied from an element, not from wire input. |
+
+A recorded location describes the input at import time and never changes.
+Later insertions, erasures and replacements leave every surviving node's
+location as it was, even when the node's encoded size or position in the
+document's encoding changes. An erased or replaced node's location ends
+with its handle. Handles, views and the revision follow the same rules as
+without the flag.
+
 ## Later work
 
-- **Source locations.** [#150](https://github.com/OpenTLV/opentlv/issues/150)
-  records where each parsed node came from when the caller enables it. Until
-  then, event offsets are ignored.
 - **Encoding.** [#151](https://github.com/OpenTLV/opentlv/issues/151) measures
   and encodes documents with the Tree Writer.
 
@@ -468,9 +546,14 @@ Wrapper operations are `noexcept` and return `[[nodiscard]] core::result`.
 ## Compatibility
 
 The [v0.2.0 inventories](api-abi.md#additions-for-v020) record the import
-header, the opaque `tlv_document_builder_t` and the eight declared functions.
-Wire import adds no record layout, option or result code. Later changes
-follow the [compatibility policy](architecture.md#compatibility).
+header, the opaque `tlv_document_builder_t`, `tlv_source_location_t` and
+the nine declared functions. Source locations add the `uint32_t flags`
+member at the end of `tlv_document_options_t` and its
+`TLV_DOCUMENT_SOURCE_LOCATIONS` bit. Wire import adds no result code.
+Code that sets the options member by member must set `flags`, to zero for
+the earlier behavior. A positional initializer that omits it leaves it zero,
+but compilers can warn about the missing member. Later changes follow the
+[compatibility policy](architecture.md#compatibility).
 
 ## Verification
 
@@ -478,7 +561,7 @@ The [header check](architecture.md#verification) compiles the import header
 with only the Core and Document headers available, in C99, C11, C17, C23 and
 C++17. It compiles the [example](#example) the same way in C99 and C++17, and
 the [chunked example](#resuming-across-buffers) with the IO headers. It
-checks the five signatures against the
+checks the nine signatures against the
 [Document inventory](../tests/baselines/v0.2.0/document.h), as `abi-layout`
 does on x86 and x64. The [coverage gate](coverage.md#public-api-behavior)
 maps each import function to a behavioral test.
@@ -529,3 +612,19 @@ nested element after skipping another element with the Tree Reader, then
 materialize that subtree and a primitive with a multi-byte little-endian
 format. They verify the imported order and bytes after discarding the
 source.
+
+The `DocumentSourceLocation` unit tests compare the node blocks of the same
+parse with and without the flag: without it, each block ends with the
+node's tag or payload, and with it each block grows by exactly one
+`tlv_source_location_t`. They check nested parse locations, builder
+offsets and declared sizes, unknown flags, argument checks, the builder's
+`SIZE_MAX` boundary before classification, and locations relative to
+constructed values and selected spans. After plain and wire-backed edits,
+surviving nodes keep their locations and nodes copied from elements have
+none. Failed parses and edits at every allocation request leave no block,
+and the location counts in the largest representable node block. The
+`DocumentImport` integration tests parse seeded random inputs in four
+formats and compare each node's location with the extent of the
+[reference reader](../tests/integration/structure_model.hpp)'s event. A
+builder fed through the chunked recipe at a random split, with offsets
+moved to stream coordinates, must record the same locations.

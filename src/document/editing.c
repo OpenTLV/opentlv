@@ -40,7 +40,7 @@ static tlv_result_t create_checked(tlv_document_t *document, const tlv_node_t *p
     if (result != TLV_OK) {
         return result;
     }
-    return node_create(document, element, kind, node);
+    return node_create(document, element, kind, NULL, node);
 }
 
 tlv_result_t tlv_document_insert(tlv_document_t *document, const tlv_node_t *parent,
