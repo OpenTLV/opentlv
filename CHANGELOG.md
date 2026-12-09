@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Documents can now be measured and encoded as Fixed TLV: `tlv_document_measure` reports the size of a whole document or one node's subtree, and `tlv_document_encode` writes it, also with another length field width or byte order. A failed encoding writes nothing, and a short buffer reports the required size. (#151)
 - Documents can record where each imported node lay in its Fixed TLV input: set `TLV_DOCUMENT_SOURCE_LOCATIONS` in the new `flags` option and read a node's offset and size with `tlv_document_source_location`. Without the flag, nodes use no extra storage. Set `flags` to zero in existing option initializers. (#150)
 - Documents can atomically insert or replace a constructed node from its encoded Fixed TLV value and insert a selected element from its exact wire span. Each edit copies the full subtree before committing and increments the revision once. (#149)
 - Documents can now be imported from Fixed TLV: `tlv_document_parse` reads a complete buffer, and a builder takes structural events so roots can arrive in chunks. A failed import publishes nothing and releases every block it allocated. (#148)

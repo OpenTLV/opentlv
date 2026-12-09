@@ -7,6 +7,7 @@
 #include "structure.hpp"
 
 #include <opentlv/document/document.h>
+#include <opentlv/document/encode.h>
 
 #include <string>
 #include <vector>
@@ -16,7 +17,7 @@
 // performance protocol stays unchanged.
 namespace opentlv_bench::document {
 
-enum class operation { build, walk, find, erase, replace };
+enum class operation { build, walk, find, encode, erase, replace };
 
 struct workload {
     operation op;
@@ -40,11 +41,13 @@ struct counter {
 };
 
 // What one operation observed. nodes counts the nodes it inserted, visited,
-// found or removed. bytes sums the header and payload bytes it read.
+// found, encoded or removed. bytes sums the header and payload bytes it read
+// or wrote, and output points to the bytes that an encoding wrote.
 struct observation {
     tlv_result_t result = TLV_ERR_INVALID_ARG;
     size_t nodes = SIZE_MAX;
     size_t bytes = SIZE_MAX;
+    const uint8_t *output = nullptr;
 };
 
 // One workload: the structural stream whose tree the document holds, and
@@ -102,6 +105,8 @@ private:
     tlv_document_t *document_ = nullptr;
     std::vector<tlv_tag_t> probes_;           // The container and leaf tags that find seeks.
     std::vector<const tlv_node_t *> parents_; // Searched by find: null, then each container.
+    std::vector<uint8_t> output_;             // Exactly the encoding, written by encode.
+    std::vector<tlv_frame_t> frames_;         // One frame per level of nesting.
 };
 
 } // namespace opentlv_bench::document

@@ -250,18 +250,19 @@ the flat performance comparison.
 | `c99/v1/build/<shape>` | Insert every node in document order, climbing back with `tlv_document_parent`. | A new empty document for each operation, so creating it is not timed. |
 | `c99/v1/walk/<shape>` | Visit every node depth first with navigation, reading its kind and element. | One built document, reused by every operation. |
 | `c99/v1/find/<shape>` | Find every child of the roots and of each container by tag, repeating each lookup after the previous match to visit duplicates. | One built document and the list of its containers, reused by every operation. |
+| `c99/v1/encode/<shape>` | Encode the whole document in its format with `max_depth` frames. | One built document, an output buffer of the encoded size and the workspace, reused by every operation. |
 | `c99/v1/erase/<shape>` | Erase every root, releasing the whole tree. | A newly built document for each operation. |
 | `c99/v1/replace/<shape>` | Replace every root with one primitive leaf. | A newly built document for each operation. |
 
 `--list` checks every workload and prints the sorted IDs. Before timing,
 the runner checks one run against the stream: the number of nodes built,
-visited or found, each node's kind, depth and owned bytes, the revision,
-and the nodes that an erasure or replacement leaves. After timing, it
-checks the result and the document of each of the 32 prepared documents.
-Destroying documents is not timed either. One iteration is one operation,
-and `items_per_second` counts the nodes built, visited, found or removed,
-so 10⁹ divided by it is the time per node. Timings include the default
-allocator's calls.
+visited, found or encoded, each node's kind, depth and owned bytes, the
+encoded bytes, the revision, and the nodes that an erasure or replacement
+leaves. After timing, it checks the result and the document of each of the
+32 prepared documents. Destroying documents is not timed either. One
+iteration is one operation, and `items_per_second` counts the nodes built,
+visited, found, encoded or removed, so 10⁹ divided by it is the time per
+node. Timings include the default allocator's calls.
 
 The storage counters come from building each tree once more through a
 counting allocator before timing. `document_bytes` and `document_blocks`
@@ -280,9 +281,9 @@ the implementation.
 Compare the `chainN` rows of `build` with `flat64` to see the cost of
 depth: insertion checks and updates every ancestor, so its time per node
 grows with depth, as the contract states. Walking, lookup, erasure and
-replacement do a constant amount of work per node. The `callgrind` CI job
-publishes this JSON in `fixed-tlv-performance` under `document/`. No
-threshold applies. [Performance baseline](performance-baseline.md#document-measurements)
+replacement do a constant amount of work per node. Encoding adds the bytes
+it copies. The `callgrind` CI job publishes this JSON in
+`fixed-tlv-performance` under `document/`. No threshold applies. [Performance baseline](performance-baseline.md#document-measurements)
 
 ## Heap allocation and binary size
 
@@ -301,11 +302,12 @@ its parent, the reader's and writer's depth limits, and output one byte short.
 Each failure must return the expected result without allocating.
 
 Every [Document workload](#document-workloads) runs twice. With the
-default allocator, the walk and find operations must not allocate. Then
-each workload runs through a caller's allocator that hands out blocks from
-a static arena, from creation through the operation to destruction. No
-call may reach the monitored allocators, so the document has used the
-caller's allocator for every block, and every block must be returned.
+default allocator, the walk, find and encode operations must not
+allocate. Then each workload runs through a caller's allocator that hands
+out blocks from a static arena, from creation through the operation to
+destruction. No call may reach the monitored allocators, so the document
+has used the caller's allocator for every block, and every block must be
+returned.
 
 The probe runs under Python-enabled GDB on native Linux or MinGW with GCC
 or Clang. After the runtime libraries load, GDB sets breakpoints on
@@ -373,8 +375,8 @@ these files in `fixed-tlv-resource-usage-static` and `fixed-tlv-resource-usage-s
 | --- | --- | --- |
 | `tests/core/` | `core` | Fixed length fields of 1–8 bytes in both byte orders, size limits, borrowed values and result codes. |
 | `tests/io/` | `io` | One-shot and cursor operations, bounds, diagnostic offsets, and preservation of outputs and committed bytes on error. |
-| `tests/document/` | `document` | Document creation, destruction and revision with default and counting allocators, owned node storage, sibling order and encoded-size accounting. Navigation, tag lookup and element views, their argument and handle errors, and reads that never allocate. Insertion, erasure and replacement, their error order and limits, and failed edits that leave the document unchanged. Wire import and the builder, their error order and limits, failed imports that publish nothing, and builds cancelled with open nodes. |
-| `tests/integration/` | `integration` | Literal wire vectors, binary round trips, every prefix of a final record, and writer capacities from zero remaining bytes through exact fit at a stream offset above 255. Nested streams against the reference model, C and C++17 cursors crossed, and interoperation with the flat cursors. Document edits against an independent reference model, with an allocation failure at every request. The Document import contracts against a model, and wire import and the builder against that model with an allocation failure at every request, including roots read from chunks with the Tree Reader. |
+| `tests/document/` | `document` | Document creation, destruction and revision with default and counting allocators, owned node storage, sibling order and encoded-size accounting. Navigation, tag lookup and element views, their argument and handle errors, and reads that never allocate. Insertion, erasure and replacement, their error order and limits, and failed edits that leave the document unchanged. Wire import and the builder, their error order and limits, failed imports that publish nothing, and builds cancelled with open nodes. Measuring and encoding in each length field, their error order, and failures that write nothing. |
+| `tests/integration/` | `integration` | Literal wire vectors, binary round trips, every prefix of a final record, and writer capacities from zero remaining bytes through exact fit at a stream offset above 255. Nested streams against the reference model, C and C++17 cursors crossed, and interoperation with the flat cursors. Document edits against an independent reference model, with an allocation failure at every request. The Document import contracts against a model, and wire import and the builder against that model with an allocation failure at every request, including roots read from chunks with the Tree Reader. Encoding of random edited documents and their subtrees against the reference writer. |
 
 CTest discovers individual GoogleTest cases after the build. List them with
 `-N`, select a suite by label with `-L`, or filter case names with `-R`.

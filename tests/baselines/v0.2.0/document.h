@@ -11,6 +11,9 @@ OPENTLV_ABI_FUNCTION(tlv_result_t, tlv_document_create,
 OPENTLV_ABI_FUNCTION(void, tlv_document_destroy, (tlv_document_t *))
 OPENTLV_ABI_FUNCTION(tlv_result_t, tlv_document_element,
                      (const tlv_document_t *, const tlv_node_t *, tlv_element_t *))
+OPENTLV_ABI_FUNCTION(tlv_result_t, tlv_document_encode,
+                     (const tlv_document_t *, const tlv_node_t *, const tlv_fixed_format_t *,
+                      uint8_t *, size_t, tlv_frame_t *, size_t, size_t *))
 OPENTLV_ABI_FUNCTION(tlv_result_t, tlv_document_erase, (tlv_document_t *, const tlv_node_t *))
 OPENTLV_ABI_FUNCTION(tlv_result_t, tlv_document_find_child,
                      (const tlv_document_t *, const tlv_node_t *, const tlv_node_t *,
@@ -30,6 +33,9 @@ OPENTLV_ABI_FUNCTION(tlv_result_t, tlv_document_kind,
                      (const tlv_document_t *, const tlv_node_t *, tlv_kind_t *))
 OPENTLV_ABI_FUNCTION(tlv_result_t, tlv_document_last_child,
                      (const tlv_document_t *, const tlv_node_t *, const tlv_node_t **))
+OPENTLV_ABI_FUNCTION(tlv_result_t, tlv_document_measure,
+                     (const tlv_document_t *, const tlv_node_t *, const tlv_fixed_format_t *,
+                      size_t *))
 OPENTLV_ABI_FUNCTION(tlv_result_t, tlv_document_next_sibling,
                      (const tlv_document_t *, const tlv_node_t *, const tlv_node_t **))
 OPENTLV_ABI_FUNCTION(tlv_result_t, tlv_document_parent,

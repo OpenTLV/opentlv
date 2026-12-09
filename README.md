@@ -16,7 +16,9 @@ and [Tree Writer](docs/structural-io.md#writing-nested-elements).
 The [Document contracts](docs/document.md) define the planned owned,
 editable tree of nodes, its allocator, limits and node handles. The
 [Document import contracts](docs/document-import.md) define how a document
-is parsed from Fixed TLV input or built from structural events.
+is parsed from Fixed TLV input or built from structural events, and the
+[Document encoding contracts](docs/document-encode.md) how it is measured
+and encoded.
 
 The C++17 umbrella exposes typed views, Fixed TLV configuration and
 structural events in `opentlv::core`, and the flat and tree readers and

@@ -18,6 +18,8 @@ const char *operation_name(operation op)
         return "walk";
     case operation::find:
         return "find";
+    case operation::encode:
+        return "encode";
     case operation::erase:
         return "erase";
     case operation::replace:
@@ -200,8 +202,8 @@ std::string workload::id() const
 std::vector<workload> workloads()
 {
     std::vector<workload> cases;
-    for (const auto op : {operation::build, operation::walk, operation::find, operation::erase,
-                          operation::replace}) {
+    for (const auto op : {operation::build, operation::walk, operation::find, operation::encode,
+                          operation::erase, operation::replace}) {
         cases.push_back({op, tree::shape::flat, 64});
         cases.push_back({op, tree::shape::wide, 64});
         for (size_t depth : {1u, 4u, 16u, 64u}) {
@@ -272,10 +274,15 @@ std::string fixture::validate(const tlv_document_t *document, const observation 
     case operation::build:
     case operation::walk:
     case operation::find:
+    case operation::encode:
         if (seen.nodes != nodes_)
             return "node count";
-        if (entry_.op == operation::walk && seen.bytes != stream_.wire().size())
+        if ((entry_.op == operation::walk || entry_.op == operation::encode) &&
+            seen.bytes != stream_.wire().size())
             return "encoded bytes";
+        if (entry_.op == operation::encode &&
+            (!seen.output || !same_bytes(seen.output, stream_.wire().data(), seen.bytes)))
+            return "encoding";
         if (revision_of(document) != nodes_)
             return "revision";
         return check_tree(document, stream_);
@@ -310,7 +317,8 @@ std::string fixture::validate(const tlv_document_t *document, const observation 
 }
 
 runner::runner(const fixture &data, const tlv_allocator_t *allocator)
-    : data_(data), options_(options_for(data.stream(), allocator)), leaf_(leaf(data.stream()))
+    : data_(data), options_(options_for(data.stream(), allocator)), leaf_(leaf(data.stream())),
+      output_(data.stream().wire().size()), frames_(data.stream().frames())
 {
     // Prepare the lookup lists here, so that reset() and run() never allocate.
     parents_.reserve(data.nodes() + 1);
@@ -351,7 +359,7 @@ tlv_result_t runner::reset()
     const auto op = data_.entry().op;
     // Reads keep their built document. Build starts from a new empty
     // document, and erase and replace from a newly built one.
-    if (document_ && (op == operation::walk || op == operation::find)) {
+    if (document_ && (op == operation::walk || op == operation::find || op == operation::encode)) {
         return TLV_OK;
     }
     destroy();
@@ -414,6 +422,14 @@ observation runner::run()
                 }
             }
         }
+        break;
+    case operation::encode:
+        // The workspace holds max_depth frames, so the encoding takes one pass.
+        seen.result =
+            tlv_document_encode(document_, nullptr, &data_.stream().format(), output_.data(),
+                                output_.size(), frames_.data(), frames_.size(), &seen.bytes);
+        seen.nodes = data_.nodes();
+        seen.output = output_.data();
         break;
     case operation::erase:
     case operation::replace: {
