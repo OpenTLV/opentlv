@@ -262,6 +262,18 @@ length fields and compares the result, size and bytes with the independent
 [reference writer](../tests/integration/structure_model.hpp). A buffer one
 byte short and a workspace one frame short must fail without writing.
 
+The `DocumentWire` [integration tests](../tests/integration/document_wire_test.cpp)
+encode documents after wire-backed edits. A literal document must encode to
+literal bytes in one-, two- and four-byte length fields, including a root
+value of exactly 255 bytes, and a payload of 256 bytes must not narrow to a
+one-byte field. After each seeded edit, the whole document and every node
+must encode as the reference writer encodes an independent model of the
+tree: the document with every length field, and each node with its own and
+an eight-byte one, which counts the nodes that the edit linked. Each seeded
+document is encoded with every length field, parsed back
+in that format and encoded in its own format, which must reproduce its
+input.
+
 The [allocation probe](testing.md#heap-allocation-and-binary-size) checks
 that encoding every [Document workload](testing.md#document-workloads) never
 reaches the C allocators, and the Document benchmark records its time per

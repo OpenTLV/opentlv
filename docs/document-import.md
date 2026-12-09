@@ -624,3 +624,21 @@ formats and compare each node's location with the extent of the
 [reference reader](../tests/integration/structure_model.hpp)'s event. A
 builder fed through the chunked recipe at a random split, with offsets
 moved to stream coordinates, must record the same locations.
+
+The `DocumentWire` [integration tests](../tests/integration/document_wire_test.cpp)
+check the import functions together with editing and
+[encoding](document-encode.md). A literal input is parsed and edited from
+wire input three levels deep, and each step must encode to literal bytes,
+with the recorded locations unchanged. Seeded parses and wire-backed edits in
+four formats, with and without source locations, must match an independent
+tree model node by node: tags, payloads, kinds, parents, handles and
+locations. Each edit is tried with a workspace one frame short and with a
+refused allocation at every request, and each failure must leave the
+encoding, revision, outstanding blocks and handles unchanged. Each element
+that the Tree Reader selects is inserted into an empty document and must
+encode to its span. Each parsed document is rebuilt from its own events
+through the builder, with every allocation refused once, and builds
+cancelled after every event leave no block. Truncated, extended and
+length-damaged spans and constructed values must fail with the documented
+result. Every input is overwritten when its call returns, and no call may
+write past the workspace capacity.
