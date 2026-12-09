@@ -77,6 +77,27 @@ static inline size_t node_encoded_size(const tlv_document_t *document, const tlv
     return document->header_size + node->value_size;
 }
 
+/* Count root and its descendants without recursion. */
+static inline size_t subtree_nodes(const tlv_node_t *root)
+{
+    size_t nodes = 1;
+    const tlv_node_t *node = root;
+    for (;;) {
+        if (node->first_child) {
+            node = node->first_child;
+        } else {
+            while (node != root && !node->next) {
+                node = node->parent;
+            }
+            if (node == root) {
+                return nodes;
+            }
+            node = node->next;
+        }
+        ++nodes;
+    }
+}
+
 /* The owned tag. A primitive's payload follows it. */
 static inline const uint8_t *node_bytes(const tlv_node_t *node)
 {

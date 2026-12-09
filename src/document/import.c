@@ -121,27 +121,6 @@ tlv_result_t tlv_document_parse(const tlv_document_options_t *options, const uin
     return TLV_OK;
 }
 
-/* Count only the nodes that a replacement will remove. */
-static size_t subtree_nodes(const tlv_node_t *root)
-{
-    size_t nodes = 1;
-    const tlv_node_t *node = root;
-    for (;;) {
-        if (node->first_child) {
-            node = node->first_child;
-        } else {
-            while (node != root && !node->next) {
-                node = node->parent;
-            }
-            if (node == root) {
-                return nodes;
-            }
-            node = node->next;
-        }
-        ++nodes;
-    }
-}
-
 /*
  * The root's full extent is known. reader will supply only its remaining
  * events, from a constructed value or from the rest of a selected element.

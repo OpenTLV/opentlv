@@ -226,13 +226,13 @@ compiles both layout probes. The CTest runner still requires every v0.1.0 case.
 | C++17 headers | `<opentlv/tlv.hpp>` includes `opentlv/core/structure.hpp`, `opentlv/io/reader/tree_reader.hpp` and `opentlv/io/writer/tree_writer.hpp`. |
 | C++17 Core | `kind`, `event_kind`, `event`, `frame` (an alias of `tlv_frame_t`), `frame_workspace` and `classifier`, with `to_c` and `from_c` for every type except the workspace, and `classify(const classifier &, tag_view, kind &)`. |
 | C++17 IO | `tree_reader` with `init`, `next`, `skip`, `position`, `depth` and `format`, and `tree_writer` with `init`, `write`, `finish`, `position`, `depth` and `format`. Neither can be copied or moved. |
-| Document headers | `opentlv/document/document.h`, `opentlv/document/export.h` and `opentlv/document/import.h`. The C umbrella does not include them. |
+| Document headers | `opentlv/document/document.h`, `opentlv/document/encode.h`, `opentlv/document/export.h` and `opentlv/document/import.h`. The C umbrella does not include them. |
 | Document types | Opaque `tlv_document_t`, `tlv_node_t` and `tlv_document_builder_t`. Callback types `tlv_allocate_fn_t`, a pointer to `void *(void *, size_t)`, and `tlv_release_fn_t`, a pointer to `void (void *, void *, size_t)`. |
 | `tlv_allocator_t` | `tlv_allocate_fn_t allocate`, `tlv_release_fn_t release`, `void *context` |
 | `tlv_document_options_t` | `tlv_fixed_format_t format`, `tlv_classifier_t classifier`, `const tlv_allocator_t *allocator`, `size_t max_depth`, `size_t max_nodes`, `size_t max_size`, `uint32_t flags` |
 | Document enum | `tlv_document_flag_t`: `TLV_DOCUMENT_SOURCE_LOCATIONS` = 1, a bit of `flags`. |
 | `tlv_source_location_t` | `size_t offset`, `size_t size` |
-| Document functions | The 23 declarations in the [Document inventory](../tests/baselines/v0.2.0/document.h) cover lifecycle, navigation, editing, parsing, the builder, wire-backed edits and source locations. |
+| Document functions | The 25 declarations in the [Document inventory](../tests/baselines/v0.2.0/document.h) cover lifecycle, navigation, editing, parsing, the builder, wire-backed edits, source locations, measuring and encoding. |
 
 On x86-64, `tlv_classifier_t` and `tlv_frame_t` occupy 16 bytes and
 `tlv_event_t` occupies 56 bytes with the element at offset 24. On Win32 with
@@ -251,8 +251,9 @@ add no exports. The [structural contracts](structural-io.md) describe the
 behavior.
 
 The source build's `opentlv_document` library exports the 14 functions of
-the Document model and the nine import functions, and links `opentlv_io` for
-the Tree Reader. The header check and `abi-layout` compile every signature. The library is not installed yet, so the symbol and package checks
+the Document model, the nine import functions and the two encoding
+functions, and links `opentlv_io` for the Tree Reader and the Tree Writer. The header check and `abi-layout` compile every signature. The library is not installed yet, so the symbol and package checks
 cover Core and IO only until the package exports Document.
-The [Document contracts](document.md) and the
-[Document import contracts](document-import.md) describe the behavior.
+The [Document contracts](document.md), the
+[Document import contracts](document-import.md) and the
+[Document encoding contracts](document-encode.md) describe the behavior.

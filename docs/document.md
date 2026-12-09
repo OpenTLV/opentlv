@@ -21,7 +21,9 @@ Wire import, encoding, queries, schemas and other wire formats are outside
 this contract. [Document Parsing, Builder and Serialization](https://github.com/OpenTLV/opentlv/issues/124)
 connects the tree to the [Tree Reader and Tree Writer](structural-io.md).
 The [Document import contracts](document-import.md) define how a document is
-parsed from Fixed TLV input or built from structural events.
+parsed from Fixed TLV input or built from structural events, and the
+[Document encoding contracts](document-encode.md) how it is measured and
+encoded.
 
 ## Module and headers
 
@@ -30,11 +32,12 @@ parsed from Fixed TLV input or built from structural events.
 | `opentlv/document/document.h` | Opaque document and node types, the allocator and options records, and the functions on this page. |
 | `opentlv/document/export.h` | `OPENTLV_DOCUMENT_API`, the visibility annotation of Document functions. |
 | `opentlv/document/import.h` | The builder type and the wire import functions of the [import contracts](document-import.md). |
+| `opentlv/document/encode.h` | The measuring and encoding functions of the [encoding contracts](document-encode.md). |
 
 The Document headers include only Core and Document headers, so a Document
 consumer compiles without the IO headers. The Document library links Core,
-and IO for the Tree Reader that [wire import](document-import.md) uses, never
-the reverse. Core and IO never include or link Document. The C umbrella `<opentlv/tlv.h>` keeps
+and IO for the Tree Reader that [wire import](document-import.md) uses and
+the Tree Writer that [encoding](document-encode.md) uses, never the reverse. Core and IO never include or link Document. The C umbrella `<opentlv/tlv.h>` keeps
 exposing Core and IO only. Include the Document headers directly.
 
 ## Example
@@ -123,7 +126,8 @@ document. It never calls the classifier and never fails.
 The document's encoding is the concatenation of its roots in document
 order, each encoded in `format` with its children in place of its value.
 It is the byte sequence that a Tree Writer produces from the document's
-depth-first events.
+depth-first events. [`tlv_document_encode`](document-encode.md) writes it,
+in this format or with another length field.
 
 ## Allocation
 
@@ -143,8 +147,8 @@ each node and its owned bytes during insertion and replacement. The number
 and sizes of the blocks are not part of the contract. A document created
 with `TLV_DOCUMENT_SOURCE_LOCATIONS` stores a `tlv_source_location_t` with
 every node, including nodes that have no location. Without the flag, a node
-stores nothing for locations. Navigation, lookup
-and reading never allocate or release. Erasing and destruction only
+stores nothing for locations. Navigation, lookup,
+reading and [encoding](document-encode.md) never allocate or release. Erasing and destruction only
 release.
 
 A null allocate result fails the operation with `TLV_ERR_ALLOCATION`.
@@ -376,7 +380,8 @@ lets them follow the [C++ API conventions](cpp-api.md):
 The [v0.2.0 inventories](api-abi.md#additions-for-v020) record the Document
 headers, the 14 functions on this page and the layouts of `tlv_allocator_t`
 and `tlv_document_options_t`. The [import contracts](document-import.md#compatibility)
-add nine functions. `tlv_document_t` and `tlv_node_t` are opaque. The
+add nine functions. The [encoding contracts](document-encode.md#compatibility) add two.
+`tlv_document_t` and `tlv_node_t` are opaque. The
 implementation may change their contents in any release. Before 1.0, a new
 option member changes the options layout and is recorded as a breaking
 change with migration guidance, following the

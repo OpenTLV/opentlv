@@ -51,7 +51,7 @@ Each row names one representative CTest case. The gate compares the table
 with the public Core, IO and [Document](document.md) header declarations,
 checks that each function executed, and requires the named case to pass in
 the same coverage run, including the [wire import](document-import.md)
-functions. Function execution counts cover the entire suite.
+and [encoding](document-encode.md) functions. Function execution counts cover the entire suite.
 Reviewers verify that the named test exercises the mapped function and
 asserts its expected behavior.
 
@@ -109,6 +109,8 @@ asserts its expected behavior.
 | `tlv_document_builder_add` | `DocumentBuilder.BuildsTheDocumentedTreeAndIgnoresTheReaderOutputs` |
 | `tlv_document_builder_finish` | `DocumentBuilder.FinishesOnlyWhenNoNodeIsOpenAndOnlyOnce` |
 | `tlv_document_source_location` | `DocumentSourceLocation.EditsKeepRecordedLocationsAndImportEachSubtreeFromItsOwnInput` |
+| `tlv_document_measure` | `DocumentEncode.WritesEachLengthInTheDestinationWidthAndByteOrder` |
+| `tlv_document_encode` | `DocumentEncode.EncodesTheDocumentedExampleAndEachSubtree` |
 
 The coverage build runs the inline C++17 interfaces against the same inputs
 as their C counterparts. The CTest runner requires the equivalence cases to

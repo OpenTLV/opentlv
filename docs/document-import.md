@@ -7,12 +7,13 @@ at a time and publishes the document when the caller finishes it, so a
 stream of roots can be imported as its buffers arrive. Parsing frames every
 element with the [Tree Reader](structural-io.md#reading-nested-elements).
 The Tree Reader also frames elements for atomic
-[wire-backed edits](#editing-from-wire).
+[wire-backed edits](#editing-from-wire). The
+[encoding contracts](document-encode.md) cover the way back to Fixed TLV.
 
 `<opentlv/document/import.h>` declares the C99 interface described here.
 The `OpenTLV::document` target of the source build defines the functions.
 [Document Parsing, Builder and Serialization](https://github.com/OpenTLV/opentlv/issues/124)
-covers the remaining work, described under [later work](#later-work).
+covers this work and [encoding](document-encode.md).
 
 ## Module and headers
 
@@ -528,11 +529,6 @@ location as it was, even when the node's encoded size or position in the
 document's encoding changes. An erased or replaced node's location ends
 with its handle. Handles, views and the revision follow the same rules as
 without the flag.
-
-## Later work
-
-- **Encoding.** [#151](https://github.com/OpenTLV/opentlv/issues/151) measures
-  and encodes documents with the Tree Writer.
 
 ## C++17 requirements
 

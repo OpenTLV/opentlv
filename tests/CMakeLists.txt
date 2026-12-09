@@ -76,6 +76,7 @@ add_executable(opentlv_io_tests
 
 add_executable(opentlv_document_tests
     document/editing_test.cpp
+    document/encode_test.cpp
     document/import_test.cpp
     document/lifecycle_test.cpp
     document/navigation_test.cpp
@@ -85,6 +86,7 @@ target_link_libraries(opentlv_document_tests PRIVATE opentlv_document_fixture)
 
 add_executable(opentlv_integration_tests
     integration/document_model_test.cpp
+    integration/encode_test.cpp
     integration/fixed_round_trip_test.cpp
     integration/import_model_test.cpp
     integration/import_test.cpp
@@ -93,8 +95,9 @@ add_executable(opentlv_integration_tests
     integration/tree_reader_test.cpp
     integration/tree_writer_test.cpp
 )
-# The Document and import tests run beside the wire round trips. They compare
-# Document editing and wire import with their models.
+# The Document tests run beside the wire round trips. They compare Document
+# editing and wire import with their models, and encoding with the reference
+# writer.
 target_link_libraries(opentlv_integration_tests PRIVATE OpenTLV::document)
 add_subdirectory(abi)
 

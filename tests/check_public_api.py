@@ -31,10 +31,12 @@ int probe(int n) {
 }
 UMBRELLA = "#include <opentlv/tlv.h>\n"
 DOCUMENT = ("#include <opentlv/document/document.h>\n"
+            "#include <opentlv/document/encode.h>\n"
             "#include <opentlv/document/import.h>\n")
 # Compiled with only the Core and Document headers, in C99 and C++17.
 DOCUMENT_EXAMPLES = ((ROOT / "docs" / "document.md", "Example"),
-                     (ROOT / "docs" / "document-import.md", "Example"))
+                     (ROOT / "docs" / "document-import.md", "Example"),
+                     (ROOT / "docs" / "document-encode.md", "Example"))
 # Reads chunks with the Tree Reader, so it compiles with every public header.
 IMPORT_CHUNKS_EXAMPLE = (ROOT / "docs" / "document-import.md", "Resuming across buffers")
 LANGUAGE_CONTRACT = r"""

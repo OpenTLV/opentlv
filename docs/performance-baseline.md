@@ -172,6 +172,7 @@ three repetitions of 8,192 iterations. It writes `document/workloads.txt`,
 | Cost of building a tree | Time per node, 10⁹ / `items_per_second`, for `build/flat64` and `build/wide64`, which insert 64 leaves as roots or as the children of one container. |
 | Effect of depth | Time per node for `build/chain1` to `build/chain64`. Insertion visits every ancestor, so it grows with depth. Compare `walk`, `erase` and `replace` across the same chains. |
 | Reading and lookup | `walk/<shape>` and `find/<shape>`, which read every node or find every node by tag, including duplicates. |
+| Encoding | `encode/<shape>`, which writes the whole document with the Tree Writer, against `walk/<shape>` for the same nodes. |
 | Storage | `document_bytes`, `document_blocks`, `empty_document_bytes` and `bytes_per_node` for each shape, against `wire_bytes` for the same tree. |
 
 These measurements are observations, recorded without thresholds. The
