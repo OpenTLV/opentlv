@@ -112,8 +112,8 @@ static inline tlv_source_location_t node_location(const tlv_document_t *document
  * primitive, its payload. The caller has validated the element: the tag has
  * the format's width and a primitive's payload count fits size_t. A
  * constructed node copies no value. element may borrow another node's bytes.
- * A document that records locations stores location, or no location when
- * it is null. On failure nothing is allocated and *node is unchanged.
+ * A document that records locations stores location, which is zero for a
+ * node without one. On failure nothing is allocated and *node is unchanged.
  */
 static inline tlv_result_t node_create(tlv_document_t *document, const tlv_element_t *element,
                                        tlv_kind_t kind, const tlv_source_location_t *location,
@@ -136,10 +136,8 @@ static inline tlv_result_t node_create(tlv_document_t *document, const tlv_eleme
     if (payload != 0) {
         memcpy(bytes + tag_size, element->value.data, payload);
     }
-    if (document->location_size != 0) {
-        const tlv_source_location_t none = {0, 0};
-        memcpy(bytes + tag_size + payload, location ? location : &none, sizeof none);
-    }
+    /* Copies nothing in a document without locations. */
+    memcpy(bytes + tag_size + payload, location, document->location_size);
     created->document = document;
     created->parent = NULL;
     created->prev = NULL;
