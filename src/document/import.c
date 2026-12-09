@@ -144,7 +144,12 @@ static tlv_result_t import_subtree(tlv_document_t *document, tlv_node_t *parent,
         return result;
     }
 
-    /* Stage links and counts with the destination's remaining budget. */
+    /*
+     * The node budget includes the new root and every descendant. A
+     * constructed node adds only its header when opened. Its children add
+     * the bytes of its value, so the staged size grows to the full extent
+     * already checked against the destination's size limit.
+     */
     tlv_document_t staged = *document;
     staged.first = NULL;
     staged.last = NULL;

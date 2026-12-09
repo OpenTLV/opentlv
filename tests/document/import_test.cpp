@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -1107,6 +1108,114 @@ TEST(DocumentWireEdit, AppliesWorkspaceAndDestinationLimitsAtTheirBoundaries)
                                           frames, 1, &output));
     EXPECT_EQ(root, output);
     EXPECT_TRUE(state == take(document, c));
+}
+
+TEST(DocumentWireEdit, AccountsForTheEntireNestedSubtreeAtNodeAndSizeLimits)
+{
+    // Inside 24, the three-node subtree 20 has siblings on both sides.
+    const bytes input{0x24, 0x0D, 0x01, 0x01, 0xAA, 0x20, 0x05, 0x02, 0x01,
+                      0xBB, 0x21, 0x00, 0x03, 0x01, 0xCC, 0x04, 0x01, 0xDD};
+    // Three constructed levels, two sibling branches and a nonempty payload.
+    const bytes selected{0x25, 0x0D, 0x26, 0x08, 0x27, 0x04, 0x05, 0x02,
+                         0xAB, 0xCD, 0x28, 0x00, 0x06, 0x01, 0xEF};
+    const tlv_element_t constructed{{selected.data(), 1},
+                                    {selected.data() + 2, selected.size() - 2}};
+    constexpr size_t input_nodes = 7, selected_nodes = 6;
+    constexpr size_t replaced_nodes = 3, replaced_size = 7;
+    const struct {
+        size_t missing_nodes;
+        size_t missing_bytes;
+        size_t allocations;
+        tlv_result_t result;
+    } cases[]{
+        {0, 0, selected_nodes, TLV_OK},
+        {1, 0, selected_nodes - 1, TLV_ERR_LIMIT},
+        {0, 1, 0, TLV_ERR_LIMIT},
+    };
+
+    for (const bool replace : {false, true}) {
+        SCOPED_TRACE(replace ? "replace constructed value" : "insert selected subtree");
+        const size_t final_nodes = input_nodes + selected_nodes - (replace ? replaced_nodes : 0);
+        const size_t final_size = input.size() + selected.size() - (replace ? replaced_size : 0);
+        for (const auto &test : cases) {
+            SCOPED_TRACE(test.missing_nodes);
+            SCOPED_TRACE(test.missing_bytes);
+            context c;
+            const auto options = c.options(
+                one_byte, {4, final_nodes - test.missing_nodes, final_size - test.missing_bytes});
+            tlv_document_t *document = nullptr;
+            ASSERT_EQ(TLV_OK, parse(options, input, 3, &document));
+            const owned_document owned(document, tlv_document_destroy);
+
+            // Start the wire edit with a nonzero revision and the same encoding.
+            const auto tail = next(document, first(document, nullptr));
+            const auto tail_view = view(document, tail);
+            ASSERT_EQ(TLV_OK, tlv_document_replace(document, tail, &tail_view, nullptr));
+            const auto handles = [&] {
+                const auto root = first(document, nullptr);
+                const auto left = first(document, root);
+                const auto target = next(document, left);
+                const auto child = first(document, target);
+                return std::array{root,
+                                  left,
+                                  target,
+                                  child,
+                                  next(document, child),
+                                  next(document, target),
+                                  next(document, root)};
+            };
+            const auto original = handles();
+            const auto [root, left, target, child, empty, right, last] = original;
+            const auto state = take(document, c);
+            std::vector<tlv_element_t> views;
+            for (const auto node : original) {
+                views.push_back(view(document, node));
+            }
+
+            tlv_frame_t frames[3]{};
+            const auto allocations = c.storage.requests;
+            const tlv_node_t *output = last;
+            const auto result =
+                replace ? tlv_document_replace_constructed(document, target, &constructed, frames,
+                                                           2, &output)
+                        : tlv_document_insert_subtree(document, root, target, selected.data(),
+                                                      selected.size(), frames, 3, &output);
+            ASSERT_EQ(test.result, result);
+            EXPECT_EQ(test.allocations, c.storage.requests - allocations);
+
+            if (result == TLV_OK) {
+                ASSERT_NE(nullptr, output);
+                EXPECT_EQ(output, next(document, left));
+                EXPECT_EQ(root, parent_of(document, output));
+                EXPECT_EQ(replace ? right : target, next(document, output));
+                EXPECT_EQ(last, next(document, root));
+                if (replace) {
+                    for (const auto removed : {target, child, empty}) {
+                        EXPECT_EQ(0U, c.storage.live.count(removed));
+                    }
+                }
+                const auto committed = take(document, c);
+                EXPECT_EQ(final_nodes, committed.nodes);
+                EXPECT_EQ(final_size, committed.size);
+                EXPECT_EQ(2U, committed.revision);
+                EXPECT_EQ(
+                    replace ? "24[01=AA 25[26[27[05=ABCD] 28[]] 06=EF] 03=CC] 04=DD"
+                            : "24[01=AA 25[26[27[05=ABCD] 28[]] 06=EF] 20[02=BB 21[]] 03=CC] 04=DD",
+                    committed.tree);
+                expect_accounting(document);
+                continue;
+            }
+
+            EXPECT_EQ(last, output);
+            EXPECT_TRUE(state == take(document, c));
+            ASSERT_EQ(original, handles());
+            for (size_t i = 0; i < original.size(); ++i) {
+                const auto current = view(document, original[i]);
+                EXPECT_EQ(views[i].tag.data, current.tag.data);
+                EXPECT_EQ(views[i].value.data, current.value.data);
+            }
+        }
+    }
 }
 
 TEST(DocumentWireEdit, ReleasesDetachedNodesAfterEveryAllocationFailure)
