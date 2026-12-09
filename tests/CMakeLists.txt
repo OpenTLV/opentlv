@@ -83,12 +83,15 @@ add_executable(opentlv_document_tests
 target_link_libraries(opentlv_document_tests PRIVATE opentlv_document_fixture)
 
 add_executable(opentlv_integration_tests
+    integration/document_model_test.cpp
     integration/fixed_round_trip_test.cpp
     integration/structural_round_trip_test.cpp
     integration/structure_model_test.cpp
     integration/tree_reader_test.cpp
     integration/tree_writer_test.cpp
 )
+# The Document model test runs beside the wire round trips, without wire import.
+target_link_libraries(opentlv_integration_tests PRIVATE OpenTLV::document)
 add_subdirectory(abi)
 
 foreach(target IN ITEMS opentlv_core opentlv_io opentlv_document opentlv_document_fixture)

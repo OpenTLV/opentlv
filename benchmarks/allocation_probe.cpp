@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Marek Cingel
 
+#include "document.hpp"
 #include "fixtures.hpp"
 #include "structure.hpp"
 #include "timing.hpp"
 
+#include <cstddef>
 #include <cstdlib>
 #include <iostream>
 #include <memory>
@@ -22,6 +24,7 @@ volatile int opentlv_allocation_seen = 0;
 namespace {
 using namespace opentlv_bench;
 namespace tree = opentlv_bench::tree;
+namespace doc = opentlv_bench::document;
 
 constexpr auto control_alignment = std::align_val_t{64};
 
@@ -237,6 +240,90 @@ size_t check_tree_failures()
     }
     return 2 * (sizeof failures / sizeof failures[0]);
 }
+
+// A caller's allocator over a static arena. It never calls the C or C++
+// allocators, so the probe observes any allocation that a Document makes
+// behind its caller's allocator.
+class arena {
+public:
+    tlv_allocator_t allocator() { return {allocate, release, this}; }
+    size_t outstanding() const { return blocks_; }
+    void clear() { used_ = 0; }
+
+private:
+    static void *allocate(void *context, size_t size) noexcept
+    {
+        auto &self = *static_cast<arena *>(context);
+        constexpr size_t alignment = alignof(std::max_align_t);
+        const size_t start = (self.used_ + alignment - 1) / alignment * alignment;
+        if (start > sizeof self.bytes_ || size > sizeof self.bytes_ - start) {
+            return nullptr;
+        }
+        self.used_ = start + size;
+        ++self.blocks_;
+        return self.bytes_ + start;
+    }
+
+    static void release(void *context, void *, size_t) noexcept
+    {
+        --static_cast<arena *>(context)->blocks_;
+    }
+
+    alignas(std::max_align_t) unsigned char bytes_[size_t{1} << 20];
+    size_t used_ = 0;
+    size_t blocks_ = 0;
+};
+
+// Read every Document workload with the default allocator, and run every
+// workload through the arena from creation to destruction. Returns the
+// number of checks, or zero after reporting a failure.
+size_t check_documents()
+{
+    static arena storage;
+    const auto allocator = storage.allocator();
+    size_t checks = 0;
+    for (const auto &entry : doc::workloads()) {
+        const doc::fixture data(entry);
+        const auto id = "c99/" + entry.id();
+        if (entry.op == doc::operation::walk || entry.op == doc::operation::find) {
+            doc::runner reader(data);
+            const auto prepared = reader.reset();
+            doc::observation seen;
+            const bool heap = allocated([&] { seen = reader.run(); });
+            const auto mismatch = prepared == TLV_OK ? data.validate(reader.document(), seen)
+                                                     : std::string("document preparation");
+            if (heap || !mismatch.empty()) {
+                std::cerr << id << " read failed: " << (heap ? "heap allocation" : mismatch)
+                          << '\n';
+                return 0;
+            }
+            ++checks;
+        }
+        storage.clear();
+        doc::runner editor(data, &allocator);
+        tlv_result_t prepared = TLV_END;
+        doc::observation seen;
+        const bool heap = allocated([&] {
+            prepared = editor.reset();
+            if (prepared == TLV_OK) {
+                seen = editor.run();
+            }
+        });
+        const auto mismatch = prepared == TLV_OK ? data.validate(editor.document(), seen)
+                                                 : std::string("document preparation");
+        const bool released = !allocated([&] { editor.destroy(); });
+        if (heap || !released || storage.outstanding() != 0 || !mismatch.empty()) {
+            std::cerr << id << " with a caller's allocator failed: "
+                      << (heap || !released  ? "heap allocation"
+                          : mismatch.empty() ? "outstanding blocks"
+                                             : mismatch)
+                      << '\n';
+            return 0;
+        }
+        ++checks;
+    }
+    return checks;
+}
 } // namespace
 
 int main()
@@ -275,9 +362,13 @@ int main()
     if (failures == 0) {
         return EXIT_FAILURE;
     }
+    const size_t documents = check_documents();
+    if (documents == 0) {
+        return EXIT_FAILURE;
+    }
     std::cout << "Zero observed heap allocations in Core result/value checks, " << 2 * cases.size()
-              << " C99 and C++17 workloads, " << 2 * structural.size()
-              << " structural workloads and " << failures
-              << " structural failures. All allocation controls passed.\n";
+              << " C99 and C++17 workloads, " << 2 * structural.size() << " structural workloads, "
+              << failures << " structural failures and " << documents
+              << " Document checks. All allocation controls passed.\n";
     return EXIT_SUCCESS;
 }
