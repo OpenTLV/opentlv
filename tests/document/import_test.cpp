@@ -8,9 +8,11 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -268,27 +270,32 @@ struct build {
     tlv_document_t *published = nullptr;
 };
 
-// Everything that a failed add must preserve.
-struct builder_state {
+// Everything that a failed add or edit must preserve.
+struct document_state {
     std::string tree;
     size_t nodes, size;
     uint64_t revision;
     const tlv_node_t *open;
     std::map<const void *, size_t> live;
 
-    bool operator==(const builder_state &other) const
+    bool operator==(const document_state &other) const
     {
         return tree == other.tree && nodes == other.nodes && size == other.size &&
                revision == other.revision && open == other.open && live == other.live;
     }
 };
 
-builder_state take(const build &b)
+document_state take(const tlv_document_t *document, const context &c,
+                    const tlv_node_t *open = nullptr)
 {
     fixture_document_t state{};
-    fixture_inspect_document(b.unfinished(), &state);
-    return {describe(b.unfinished()), state.nodes, state.size,
-            state.revision,           b.open(),    b.c.storage.live};
+    fixture_inspect_document(document, &state);
+    return {describe(document), state.nodes, state.size, state.revision, open, c.storage.live};
+}
+
+document_state take(const build &b)
+{
+    return take(b.unfinished(), b.c, b.open());
 }
 
 // Expect an add to fail with result and change nothing. calls is how often
@@ -872,6 +879,382 @@ TEST(DocumentBuilder, BuildsAndCancelsAThousandLevelsWithoutRecursion)
     }
     EXPECT_EQ(levels, depth);
     expect_accounting(document);
+}
+
+using owned_document = std::unique_ptr<tlv_document_t, decltype(&tlv_document_destroy)>;
+
+TEST(DocumentWireEdit, InsertsNestedAndEmptyConstructedValuesInOrder)
+{
+    context c;
+    const auto options = c.options();
+    tlv_document_t *document = nullptr;
+    ASSERT_EQ(TLV_OK, parse(options, documented, 2, &document));
+    const owned_document owned(document, tlv_document_destroy);
+    const auto root = first(document, nullptr);
+    const auto child = first(document, root);
+    const auto child_view = view(document, child);
+    const bytes tag{0x22}, children{0x23, 0x03, 0x03, 0x01, 0xBB, 0x01, 0x00};
+    const auto nested = element(tag, children);
+    tlv_frame_t frame{};
+    const tlv_node_t *inserted = nullptr;
+    ASSERT_EQ(TLV_OK, tlv_document_insert_constructed(document, root, child, &nested.element,
+                                                      &frame, 1, &inserted));
+    ASSERT_NE(nullptr, inserted);
+    EXPECT_EQ(inserted, first(document, root));
+    EXPECT_EQ(root, parent_of(document, inserted));
+    EXPECT_EQ(child, next(document, inserted));
+    EXPECT_EQ(child_view.value.data, view(document, child).value.data);
+    EXPECT_EQ("20[22[23[03=BB] 01=] 01=AA 21[]] 02=", describe(document));
+    EXPECT_EQ(8U, c.classified);
+    EXPECT_EQ(1U, revision_of(document));
+
+    const auto empty = element(t21);
+    ASSERT_EQ(TLV_OK, tlv_document_insert_constructed(document, nullptr, nullptr, &empty.element,
+                                                      nullptr, 0, nullptr));
+    const auto tail = next(document, root);
+    ASSERT_EQ(TLV_OK, tlv_document_replace_constructed(document, tail, &empty.element, nullptr, 0,
+                                                       nullptr));
+    EXPECT_EQ("20[22[23[03=BB] 01=] 01=AA 21[]] 21[] 21[]", describe(document));
+    EXPECT_EQ(3U, revision_of(document));
+    expect_accounting(document);
+}
+
+TEST(DocumentWireEdit, ReplacesInPlaceAndCopiesBytesBorrowedFromTheRemovedSubtree)
+{
+    context c;
+    // Both the tag and the encoded children for the replacement live inside the old subtree.
+    const bytes input{0x24, 0x10, 0x04, 0x00, 0x20, 0x0A, 0x01, 0x06, 0x21, 0x04,
+                      0x02, 0x02, 0xAA, 0xBB, 0x06, 0x00, 0x03, 0x00, 0x05, 0x00};
+    const auto options = c.options(one_byte, {3, 7, input.size()});
+    tlv_document_t *document = nullptr;
+    ASSERT_EQ(TLV_OK, parse(options, input, 2, &document));
+    const owned_document owned(document, tlv_document_destroy);
+    const auto parent = first(document, nullptr);
+    const auto previous = first(document, parent);
+    const auto target = next(document, previous);
+    const auto sibling = next(document, target);
+    const auto sibling_view = view(document, sibling);
+    const auto source = first(document, target);
+    const tlv_element_t alias{view(document, target).tag, view(document, source).value};
+    tlv_frame_t frame{};
+    const tlv_node_t *replacement = nullptr;
+    ASSERT_EQ(TLV_OK,
+              tlv_document_replace_constructed(document, target, &alias, &frame, 1, &replacement));
+    EXPECT_EQ(0U, c.storage.live.count(target));
+    EXPECT_EQ(0U, c.storage.live.count(source));
+    EXPECT_EQ(replacement, next(document, previous));
+    EXPECT_EQ(sibling, next(document, replacement));
+    EXPECT_EQ(sibling_view.tag.data, view(document, sibling).tag.data);
+    EXPECT_EQ("24[04= 20[21[02=AABB]] 03=] 05=", describe(document));
+    EXPECT_EQ(1U, revision_of(document));
+    expect_accounting(document);
+}
+
+TEST(DocumentWireEdit, RejectsInvalidPositionsBeforeReadingOrAllocating)
+{
+    context c;
+    const auto options = c.options();
+    tlv_document_t *document = nullptr, *other = nullptr;
+    ASSERT_EQ(TLV_OK, parse(options, documented, 2, &document));
+    const owned_document owned(document, tlv_document_destroy);
+    ASSERT_EQ(TLV_OK, parse(options, documented, 2, &other));
+    const owned_document foreign_document(other, tlv_document_destroy);
+    const auto root = first(document, nullptr);
+    const auto primitive = first(document, root);
+    const auto foreign = first(other, nullptr);
+    const auto empty = element(t20);
+    const auto state = take(document, c);
+    const auto calls = c.classified;
+    const auto requests = c.storage.requests;
+    for (const auto parent : {root, primitive, foreign}) {
+        const tlv_node_t *output = root;
+        EXPECT_EQ(TLV_ERR_INVALID_ARG,
+                  tlv_document_insert_constructed(document, parent, foreign, &empty.element,
+                                                  nullptr, 0, &output));
+        EXPECT_EQ(TLV_ERR_INVALID_ARG,
+                  tlv_document_insert_subtree(document, parent, next(document, root),
+                                              documented.data(), 7, nullptr, 0, &output));
+        EXPECT_EQ(root, output);
+    }
+    const tlv_node_t *output = root;
+    EXPECT_EQ(TLV_ERR_INVALID_ARG, tlv_document_replace_constructed(
+                                       document, foreign, &empty.element, nullptr, 0, &output));
+    EXPECT_EQ(TLV_ERR_NULL_ARG, tlv_document_replace_constructed(document, nullptr, &empty.element,
+                                                                 nullptr, 0, &output));
+    EXPECT_EQ(TLV_ERR_NULL_ARG, tlv_document_insert_constructed(
+                                    document, root, nullptr, &empty.element, nullptr, 1, &output));
+    EXPECT_EQ(TLV_ERR_NULL_ARG, tlv_document_insert_subtree(document, root, nullptr, nullptr, 1,
+                                                            nullptr, 0, &output));
+    EXPECT_EQ(TLV_ERR_NULL_ARG, tlv_document_insert_constructed(
+                                    nullptr, root, nullptr, &empty.element, nullptr, 0, &output));
+    EXPECT_EQ(TLV_ERR_NULL_ARG, tlv_document_insert_constructed(document, root, nullptr, nullptr,
+                                                                nullptr, 0, &output));
+    EXPECT_EQ(TLV_ERR_NULL_ARG,
+              tlv_document_replace_constructed(nullptr, root, &empty.element, nullptr, 0, &output));
+    EXPECT_EQ(TLV_ERR_NULL_ARG,
+              tlv_document_replace_constructed(document, root, nullptr, nullptr, 0, &output));
+    EXPECT_EQ(TLV_ERR_NULL_ARG, tlv_document_replace_constructed(document, root, &empty.element,
+                                                                 nullptr, 1, &output));
+    EXPECT_EQ(TLV_ERR_NULL_ARG,
+              tlv_document_insert_subtree(nullptr, root, nullptr, documented.data(), 7, nullptr, 0,
+                                          &output));
+    EXPECT_EQ(TLV_ERR_NULL_ARG,
+              tlv_document_insert_subtree(document, root, nullptr, documented.data(), 7, nullptr, 1,
+                                          &output));
+    EXPECT_EQ(root, output);
+    EXPECT_TRUE(state == take(document, c));
+    EXPECT_EQ(calls, c.classified);
+    EXPECT_EQ(requests, c.storage.requests);
+}
+
+TEST(DocumentWireEdit, RejectsBadValuesAndSelectedSpansAtomically)
+{
+    context c;
+    const auto options = c.options();
+    tlv_document_t *document = nullptr;
+    ASSERT_EQ(TLV_OK, parse(options, documented, 2, &document));
+    const owned_document owned(document, tlv_document_destroy);
+    const auto root = first(document, nullptr);
+    const auto state = take(document, c);
+    const tlv_node_t *output = root;
+    tlv_frame_t frames[2]{};
+    const auto replace = [&](const bytes &tag, const bytes &value) {
+        const auto input = element(tag, value);
+        const auto result =
+            tlv_document_replace_constructed(document, root, &input.element, frames, 2, &output);
+        EXPECT_EQ(root, output);
+        EXPECT_TRUE(state == take(document, c));
+        return result;
+    };
+    EXPECT_EQ(TLV_ERR_INVALID_ARG, replace(t01, {}));
+    EXPECT_EQ(TLV_ERR_INVALID_TAG_SIZE, replace({}, {}));
+    EXPECT_EQ(TLV_ERR_INVALID_LENGTH, replace(t20, bytes(256, 0)));
+    EXPECT_EQ(TLV_ERR_NESTING, replace({rejected}, {}));
+    EXPECT_EQ(TLV_ERR_TRUNCATED, replace(t20, {0x01, 0x00, 0x02, 0x01}));
+    EXPECT_EQ(TLV_ERR_NESTING, replace(t20, {0x21, 0x01, 0x01}));
+    EXPECT_EQ(TLV_ERR_NESTING, replace(t20, {rejected, 0x00}));
+    EXPECT_EQ(TLV_ERR_INVALID_ARG, replace(t20, {ends, 0x00}));
+    const auto insert = [&](const bytes &input) {
+        const auto result = tlv_document_insert_subtree(document, root, nullptr, input.data(),
+                                                        input.size(), frames, 2, &output);
+        EXPECT_EQ(root, output);
+        EXPECT_TRUE(state == take(document, c));
+        return result;
+    };
+    EXPECT_EQ(TLV_ERR_INVALID_ARG, insert({}));
+    EXPECT_EQ(TLV_ERR_INVALID_ARG, insert(documented));
+    EXPECT_EQ(TLV_ERR_INVALID_ARG, insert({0x01, 0x00, 0xFF}));
+    EXPECT_EQ(TLV_ERR_TRUNCATED, insert({0x20, 0x03, 0x01, 0x01}));
+    EXPECT_EQ(TLV_ERR_NESTING, insert({0x20, 0x02, 0x01, 0x01}));
+}
+
+TEST(DocumentWireEdit, AppliesWorkspaceAndDestinationLimitsAtTheirBoundaries)
+{
+    const bytes input{0x24, 0x02, 0x20, 0x00};
+    const bytes children{0x21, 0x02, 0x01, 0x00};
+    const auto nested = element(t20, children);
+    tlv_frame_t frames[2]{};
+    for (const limits limit :
+         {limits{2, 4, 8}, limits{3, 3, 8}, limits{3, 4, 7}, limits{3, 4, 8}}) {
+        SCOPED_TRACE(limit.depth);
+        SCOPED_TRACE(limit.nodes);
+        SCOPED_TRACE(limit.size);
+        context c;
+        const auto options = c.options(one_byte, limit);
+        tlv_document_t *document = nullptr;
+        ASSERT_EQ(TLV_OK, parse(options, input, 2, &document));
+        const owned_document owned(document, tlv_document_destroy);
+        const auto root = first(document, nullptr);
+        const auto target = first(document, root);
+        const auto state = take(document, c);
+        const tlv_node_t *output = root;
+        EXPECT_EQ(limit.size == 7 ? TLV_ERR_LIMIT : TLV_ERR_DEPTH,
+                  tlv_document_replace_constructed(document, target, &nested.element, nullptr, 0,
+                                                   &output));
+        EXPECT_EQ(root, output);
+        EXPECT_TRUE(state == take(document, c));
+        const auto result =
+            tlv_document_replace_constructed(document, target, &nested.element, frames, 1, &output);
+        if (limit.depth == 2 || limit.nodes == 3 || limit.size == 7) {
+            EXPECT_EQ(limit.depth == 2 ? TLV_ERR_DEPTH : TLV_ERR_LIMIT, result);
+            EXPECT_EQ(root, output);
+            EXPECT_TRUE(state == take(document, c));
+        } else {
+            EXPECT_EQ(TLV_OK, result);
+            EXPECT_EQ(first(document, root), output);
+            EXPECT_EQ("24[20[21[01=]]]", describe(document));
+            EXPECT_EQ(1U, revision_of(document));
+            expect_accounting(document);
+        }
+    }
+
+    context c;
+    // A one-byte length bounds even the outermost ancestor of the destination.
+    bytes full{0x24, 0xFF, 0x20, 0x00, 0x01, 0xFB};
+    full.resize(257);
+    const auto options = c.options();
+    tlv_document_t *document = nullptr;
+    ASSERT_EQ(TLV_OK, parse(options, full, 2, &document));
+    const owned_document owned(document, tlv_document_destroy);
+    const auto root = first(document, nullptr);
+    const auto target = first(document, root);
+    const auto state = take(document, c);
+    const uint8_t selected[]{0x21, 0x00};
+    const tlv_node_t *output = root;
+    EXPECT_EQ(TLV_ERR_DEPTH, tlv_document_insert_subtree(document, target, nullptr, selected,
+                                                         sizeof selected, nullptr, 0, &output));
+    EXPECT_EQ(TLV_ERR_INVALID_LENGTH,
+              tlv_document_insert_subtree(document, target, nullptr, selected, sizeof selected,
+                                          frames, 1, &output));
+    EXPECT_EQ(root, output);
+    EXPECT_TRUE(state == take(document, c));
+}
+
+TEST(DocumentWireEdit, AccountsForTheEntireNestedSubtreeAtNodeAndSizeLimits)
+{
+    // Inside 24, the three-node subtree 20 has siblings on both sides.
+    const bytes input{0x24, 0x0D, 0x01, 0x01, 0xAA, 0x20, 0x05, 0x02, 0x01,
+                      0xBB, 0x21, 0x00, 0x03, 0x01, 0xCC, 0x04, 0x01, 0xDD};
+    // Three constructed levels, two sibling branches and a nonempty payload.
+    const bytes selected{0x25, 0x0D, 0x26, 0x08, 0x27, 0x04, 0x05, 0x02,
+                         0xAB, 0xCD, 0x28, 0x00, 0x06, 0x01, 0xEF};
+    const tlv_element_t constructed{{selected.data(), 1},
+                                    {selected.data() + 2, selected.size() - 2}};
+    constexpr size_t input_nodes = 7, selected_nodes = 6;
+    constexpr size_t replaced_nodes = 3, replaced_size = 7;
+    const struct {
+        size_t missing_nodes;
+        size_t missing_bytes;
+        size_t allocations;
+        tlv_result_t result;
+    } cases[]{
+        {0, 0, selected_nodes, TLV_OK},
+        {1, 0, selected_nodes - 1, TLV_ERR_LIMIT},
+        {0, 1, 0, TLV_ERR_LIMIT},
+    };
+
+    for (const bool replace : {false, true}) {
+        SCOPED_TRACE(replace ? "replace constructed value" : "insert selected subtree");
+        const size_t final_nodes = input_nodes + selected_nodes - (replace ? replaced_nodes : 0);
+        const size_t final_size = input.size() + selected.size() - (replace ? replaced_size : 0);
+        for (const auto &test : cases) {
+            SCOPED_TRACE(test.missing_nodes);
+            SCOPED_TRACE(test.missing_bytes);
+            context c;
+            const auto options = c.options(
+                one_byte, {4, final_nodes - test.missing_nodes, final_size - test.missing_bytes});
+            tlv_document_t *document = nullptr;
+            ASSERT_EQ(TLV_OK, parse(options, input, 3, &document));
+            const owned_document owned(document, tlv_document_destroy);
+
+            // Start the wire edit with a nonzero revision and the same encoding.
+            const auto tail = next(document, first(document, nullptr));
+            const auto tail_view = view(document, tail);
+            ASSERT_EQ(TLV_OK, tlv_document_replace(document, tail, &tail_view, nullptr));
+            const auto handles = [&] {
+                const auto root = first(document, nullptr);
+                const auto left = first(document, root);
+                const auto target = next(document, left);
+                const auto child = first(document, target);
+                return std::array{root,
+                                  left,
+                                  target,
+                                  child,
+                                  next(document, child),
+                                  next(document, target),
+                                  next(document, root)};
+            };
+            const auto original = handles();
+            const auto [root, left, target, child, empty, right, last] = original;
+            const auto state = take(document, c);
+            std::vector<tlv_element_t> views;
+            for (const auto node : original) {
+                views.push_back(view(document, node));
+            }
+
+            tlv_frame_t frames[3]{};
+            const auto allocations = c.storage.requests;
+            const tlv_node_t *output = last;
+            const auto result =
+                replace ? tlv_document_replace_constructed(document, target, &constructed, frames,
+                                                           2, &output)
+                        : tlv_document_insert_subtree(document, root, target, selected.data(),
+                                                      selected.size(), frames, 3, &output);
+            ASSERT_EQ(test.result, result);
+            EXPECT_EQ(test.allocations, c.storage.requests - allocations);
+
+            if (result == TLV_OK) {
+                ASSERT_NE(nullptr, output);
+                EXPECT_EQ(output, next(document, left));
+                EXPECT_EQ(root, parent_of(document, output));
+                EXPECT_EQ(replace ? right : target, next(document, output));
+                EXPECT_EQ(last, next(document, root));
+                if (replace) {
+                    for (const auto removed : {target, child, empty}) {
+                        EXPECT_EQ(0U, c.storage.live.count(removed));
+                    }
+                }
+                const auto committed = take(document, c);
+                EXPECT_EQ(final_nodes, committed.nodes);
+                EXPECT_EQ(final_size, committed.size);
+                EXPECT_EQ(2U, committed.revision);
+                EXPECT_EQ(
+                    replace ? "24[01=AA 25[26[27[05=ABCD] 28[]] 06=EF] 03=CC] 04=DD"
+                            : "24[01=AA 25[26[27[05=ABCD] 28[]] 06=EF] 20[02=BB 21[]] 03=CC] 04=DD",
+                    committed.tree);
+                expect_accounting(document);
+                continue;
+            }
+
+            EXPECT_EQ(last, output);
+            EXPECT_TRUE(state == take(document, c));
+            ASSERT_EQ(original, handles());
+            for (size_t i = 0; i < original.size(); ++i) {
+                const auto current = view(document, original[i]);
+                EXPECT_EQ(views[i].tag.data, current.tag.data);
+                EXPECT_EQ(views[i].value.data, current.value.data);
+            }
+        }
+    }
+}
+
+TEST(DocumentWireEdit, ReleasesDetachedNodesAfterEveryAllocationFailure)
+{
+    context c;
+    const auto options = c.options();
+    tlv_document_t *document = nullptr;
+    ASSERT_EQ(TLV_OK, parse(options, documented, 2, &document));
+    const owned_document owned(document, tlv_document_destroy);
+    const auto root = first(document, nullptr);
+    const auto child = first(document, root);
+    const auto child_view = view(document, child);
+    const auto state = take(document, c);
+    tlv_frame_t frames[2]{};
+    const tlv_element_t value{{documented.data(), 1}, {documented.data() + 2, 5}};
+    const auto fail_each = [&](const auto &operation) {
+        for (size_t request = 0; request < 3; ++request) {
+            SCOPED_TRACE(request);
+            c.storage.fail_at = c.storage.requests + request;
+            const tlv_node_t *output = child;
+            EXPECT_EQ(TLV_ERR_ALLOCATION, operation(&output));
+            EXPECT_EQ(child, output);
+            EXPECT_TRUE(state == take(document, c));
+            EXPECT_EQ(root, first(document, nullptr));
+            EXPECT_EQ(child, first(document, root));
+            EXPECT_EQ(child_view.value.data, view(document, child).value.data);
+            EXPECT_EQ(0xAA, child_view.value.data[0]);
+        }
+    };
+    fail_each([&](const tlv_node_t **node) {
+        return tlv_document_insert_constructed(document, root, child, &value, frames, 2, node);
+    });
+    fail_each([&](const tlv_node_t **node) {
+        return tlv_document_replace_constructed(document, root, &value, frames, 2, node);
+    });
+    fail_each([&](const tlv_node_t **node) {
+        return tlv_document_insert_subtree(document, root, child, documented.data(), 7, frames, 2,
+                                           node);
+    });
 }
 
 } // namespace

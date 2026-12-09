@@ -5,22 +5,20 @@ Wire import turns Fixed TLV input into an owned [Document](document.md).
 A builder takes [structural events](structural-io.md#structural-events) one
 at a time and publishes the document when the caller finishes it, so a
 stream of roots can be imported as its buffers arrive. Parsing frames every
-element with the [Tree Reader](structural-io.md#reading-nested-elements),
-and the builder only links nodes. Neither is a second TLV parser.
+element with the [Tree Reader](structural-io.md#reading-nested-elements).
+The Tree Reader also frames elements for atomic
+[wire-backed edits](#editing-from-wire).
 
 `<opentlv/document/import.h>` declares the C99 interface described here.
-This page is the contract, and the `OpenTLV::document` target of the source
-build defines the functions, as implemented in
-[#148](https://github.com/OpenTLV/opentlv/issues/148).
-The other issues of
+The `OpenTLV::document` target of the source build defines the functions.
 [Document Parsing, Builder and Serialization](https://github.com/OpenTLV/opentlv/issues/124)
-build on this contract, as described under [later work](#later-work).
+covers the remaining work, described under [later work](#later-work).
 
 ## Module and headers
 
 | Header | Contents |
 | --- | --- |
-| `opentlv/document/import.h` | The opaque builder type, `tlv_document_parse` and the four builder functions. |
+| `opentlv/document/import.h` | The opaque builder type, `tlv_document_parse`, the wire-backed edits and the four builder functions. |
 
 The import header includes `opentlv/document/document.h` and Core headers
 only. Events, frames and classifiers are Core types, so a consumer compiles
@@ -381,16 +379,77 @@ int main(void)
 }
 ```
 
+## Editing from wire
+
+| Function | Input and effect |
+| --- | --- |
+| `tlv_document_insert_constructed` | An element whose tag classifies as constructed and whose value encodes zero or more children. Insert the constructed node and its children before `before`. |
+| `tlv_document_replace_constructed` | The same input as constructed insertion. Replace the target and its descendants in its current position. |
+| `tlv_document_insert_subtree` | The exact encoded span of one primitive or constructed element. Insert it and its descendants before `before`. |
+
+For insertion, a null `parent` selects the roots and a null `before`
+appends. The parent must be constructed, and `before` must belong to
+that parent or root sequence. All handles must belong to the destination.
+All three calls use the destination's Fixed TLV format, classifier and
+allocator. They classify each visited tag once and copy the tags and
+primitive values into owned storage. Input may borrow the document's
+bytes, including those of a subtree being replaced.
+
+The scratch workspace holds one frame per open constructed element in the
+input stream. For constructed-value edits, the stream consists of the
+children, so the supplied root itself needs no frame. An empty value or one
+containing only primitive children takes zero frames. For selected spans,
+the stream includes the selected root, so a constructed root takes a frame.
+The workspace must be disjoint from the input and document storage. The
+document's `max_depth` counts all constructed ancestors, including the
+destination's ancestors, regardless of workspace capacity.
+
+### Selecting an element
+
+A caller can use a Tree Reader to find an element and pass its exact
+encoded span to `tlv_document_insert_subtree`. A `BEGIN` or `ELEMENT`
+provides its header offset and declared value length. Slice the same
+source buffer at the event's `offset` for the format's header size plus
+`event.element.value.size` bytes. The event's extent has already been
+bounded by the source reader. The caller can use
+[`tlv_tree_reader_skip`](structural-io.md#skipping-an-element) on unrelated
+constructed elements when looking for the selection. Materialization
+reads and validates all descendants of the selected element. Bytes
+outside the supplied span are untouched. An empty span or trailing bytes
+in the span return `TLV_ERR_INVALID_ARG`.
+
+### Validation and commit
+
+A constructed-value edit checks the required document, target and element
+pointers, the destination position, the element's tag and value
+representation, and the workspace pointer before classifying the tag.
+The tag must classify as constructed. A subtree insertion checks the
+document, input and workspace pointers before the destination position.
+It then frames and classifies its first element and checks that its extent
+is exactly the supplied span. The Tree Reader checks workspace capacity
+as it opens a constructed element.
+
+The edit then checks the root's destination depth, ancestor length and
+native size, remaining node budget and resulting document size. A
+replacement credits the full old subtree's bytes and node count. The
+root and its descendants are built in detached storage. Each descendant
+is framed and classified, checked against the remaining depth and node
+limits, and allocated in wire order. An incomplete direct child of a
+supplied constructed value returns `TLV_ERR_TRUNCATED`. An incomplete
+child inside a constructed element read by the Tree Reader returns
+`TLV_ERR_NESTING`.
+
+A failure releases all detached nodes and leaves the tree, handles, views,
+revision and optional output unchanged. The classifier and allocator may
+have been called, and the workspace contents are unspecified. On success
+the subtree is linked in the requested position and the optional output
+receives its root handle. Each edit increments the revision once. Insertion
+preserves every existing handle and view. Replacement invalidates the
+removed subtree's handles and views and preserves all others. Build,
+commit and cleanup use no recursion.
+
 ## Later work
 
-- **Constructed values and selected subtrees.**
-  [#149](https://github.com/OpenTLV/opentlv/issues/149) adds explicit entry
-  points that import a constructed value or a selected subtree into an
-  existing document, without changing the insertion contracts. The only
-  selection that IO supports today is skipping the rest of an element with
-  [`tlv_tree_reader_skip`](structural-io.md#skipping-an-element). A builder
-  that receives a `BEGIN` and its `END` without the skipped children adds an
-  empty constructed node.
 - **Source locations.** [#150](https://github.com/OpenTLV/opentlv/issues/150)
   records where each parsed node came from when the caller enables it. Until
   then, event offsets are ignored.
@@ -409,7 +468,7 @@ Wrapper operations are `noexcept` and return `[[nodiscard]] core::result`.
 ## Compatibility
 
 The [v0.2.0 inventories](api-abi.md#additions-for-v020) record the import
-header, the opaque `tlv_document_builder_t` and the five declared functions.
+header, the opaque `tlv_document_builder_t` and the eight declared functions.
 Wire import adds no record layout, option or result code. Later changes
 follow the [compatibility policy](architecture.md#compatibility).
 
@@ -462,3 +521,11 @@ of a parse or a build, finishing, and cancelling with open nodes. Every
 failed add leaves the tree, counts, open node and blocks unchanged. Parsing
 and building 1,000 levels deep, and cancelling a build that deep, do not
 recurse.
+
+The `DocumentWireEdit` tests check nested and empty constructed values,
+borrowed bytes, destination validation, malformed input, exact limits and
+rollback at every allocation in a subtree. The integration tests select a
+nested element after skipping another element with the Tree Reader, then
+materialize that subtree and a primitive with a multi-byte little-endian
+format. They verify the imported order and bytes after discarding the
+source.

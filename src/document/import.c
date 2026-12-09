@@ -39,14 +39,14 @@ static tlv_result_t close_node(tlv_node_t **open)
 }
 
 /*
- * Check the limits for element under *open, allocate its node and append
- * it. A constructed node becomes the innermost open node. added is the
- * element's encoded size. On failure nothing changes.
+ * Check the limits in tree, allocate a node owned by document and append it.
+ * For an edit, tree holds only the detached subtree. A constructed node
+ * becomes the innermost open node. added is the node's initial encoded size.
  */
-static tlv_result_t append(tlv_document_t *document, tlv_node_t **open,
+static tlv_result_t append(tlv_document_t *document, tlv_document_t *tree, tlv_node_t **open,
                            const tlv_element_t *element, tlv_kind_t kind, size_t added)
 {
-    tlv_result_t result = check_limits(document, *open, kind, added, 0, document->nodes);
+    tlv_result_t result = check_limits(tree, *open, kind, added, 0, tree->nodes);
     if (result != TLV_OK) {
         return result;
     }
@@ -55,11 +55,29 @@ static tlv_result_t append(tlv_document_t *document, tlv_node_t **open,
     if (result != TLV_OK) {
         return result;
     }
-    node_append(document, *open, node);
+    node_append(tree, *open, node, 1);
     if (kind == TLV_KIND_CONSTRUCTED) {
         *open = node;
     }
     return TLV_OK;
+}
+
+static tlv_result_t read_events(tlv_document_t *document, tlv_document_t *tree,
+                                tlv_tree_reader_t *reader, tlv_node_t **open, tlv_result_t result)
+{
+    tlv_event_t event;
+    while (result == TLV_OK && (result = tlv_tree_reader_next(reader, &event)) == TLV_OK) {
+        if (event.kind == TLV_EVENT_END) {
+            result = close_node(open);
+        } else {
+            tlv_element_t element;
+            const tlv_kind_t kind = event_element(&event, &element);
+            /* The element lies within the input, so its encoding fits size_t. */
+            const size_t added = tree->header_size + (size_t)element.value.size;
+            result = append(document, tree, open, &element, kind, added);
+        }
+    }
+    return result == TLV_END ? TLV_OK : result;
 }
 
 tlv_result_t tlv_document_parse(const tlv_document_options_t *options, const uint8_t *data,
@@ -79,25 +97,179 @@ tlv_result_t tlv_document_parse(const tlv_document_options_t *options, const uin
     result = tlv_tree_reader_init(&reader, data, size, &created->format, &created->classifier,
                                   frames, capacity);
     tlv_node_t *open = NULL;
-    tlv_event_t event;
-    while (result == TLV_OK && (result = tlv_tree_reader_next(&reader, &event)) == TLV_OK) {
-        if (event.kind == TLV_EVENT_END) {
-            /* The reader closes only elements that it opened, so this succeeds. */
-            result = close_node(&open);
-        } else {
-            tlv_element_t element;
-            const tlv_kind_t kind = event_element(&event, &element);
-            /* The element lies within the input, so its encoding fits size_t. */
-            const size_t added = created->header_size + (size_t)element.value.size;
-            result = append(created, &open, &element, kind, added);
-        }
-    }
-    if (result != TLV_END) {
+    result = read_events(created, created, &reader, &open, result);
+    if (result != TLV_OK) {
         tlv_document_destroy(created);
         return result;
     }
     *document = created;
     return TLV_OK;
+}
+
+/* Count only the nodes that a replacement will remove. */
+static size_t subtree_nodes(const tlv_node_t *root)
+{
+    size_t nodes = 1;
+    const tlv_node_t *node = root;
+    for (;;) {
+        if (node->first_child) {
+            node = node->first_child;
+        } else {
+            while (node != root && !node->next) {
+                node = node->parent;
+            }
+            if (node == root) {
+                return nodes;
+            }
+            node = node->next;
+        }
+        ++nodes;
+    }
+}
+
+/*
+ * The root's full extent is known. reader will supply only its remaining
+ * events, from a constructed value or from the rest of a selected element.
+ */
+static tlv_result_t import_subtree(tlv_document_t *document, tlv_node_t *parent, tlv_node_t *before,
+                                   tlv_node_t *target, tlv_tree_reader_t *reader,
+                                   const tlv_element_t *root, tlv_kind_t kind,
+                                   const tlv_node_t **output)
+{
+    const size_t removed = target ? node_encoded_size(document, target) : 0;
+    const size_t retained = document->nodes - (target ? subtree_nodes(target) : 0);
+    const size_t added = document->header_size + (size_t)root->value.size;
+    tlv_result_t result = check_limits(document, parent, kind, added, removed, retained);
+    if (result != TLV_OK) {
+        return result;
+    }
+
+    /*
+     * The node budget includes the new root and every descendant. A
+     * constructed node adds only its header when opened. Its children add
+     * the bytes of its value, so the staged size grows to the full extent
+     * already checked against the destination's size limit.
+     */
+    tlv_document_t staged = *document;
+    staged.first = NULL;
+    staged.last = NULL;
+    staged.nodes = 0;
+    staged.size = 0;
+    staged.max_size = added;
+    staged.max_nodes -= retained;
+    for (const tlv_node_t *ancestor = parent; ancestor; ancestor = ancestor->parent) {
+        --staged.max_depth;
+    }
+
+    tlv_node_t *open = NULL;
+    const size_t initial = kind == TLV_KIND_CONSTRUCTED ? staged.header_size : added;
+    result = append(document, &staged, &open, root, kind, initial);
+    if (result != TLV_OK) {
+        return result;
+    }
+    result = read_events(document, &staged, reader, &open, TLV_OK);
+    if (result != TLV_OK) {
+        release_subtree(document, staged.first);
+        return result;
+    }
+
+    if (target) {
+        node_replace(document, target, staged.first, staged.nodes);
+    } else {
+        node_link(document, parent, before, staged.first, staged.nodes);
+    }
+    ++document->revision;
+    if (output) {
+        *output = staged.first;
+    }
+    return TLV_OK;
+}
+
+static tlv_result_t import_constructed(tlv_document_t *document, tlv_node_t *parent,
+                                       tlv_node_t *before, tlv_node_t *target,
+                                       const tlv_element_t *element, tlv_frame_t *frames,
+                                       size_t capacity, const tlv_node_t **output)
+{
+    size_t encoded;
+    tlv_result_t result = tlv_fixed_element_size(&document->format, element, &encoded);
+    if (result != TLV_OK) {
+        return result;
+    }
+    tlv_tree_reader_t reader;
+    result = tlv_tree_reader_init(&reader, element->value.data, encoded - document->header_size,
+                                  &document->format, &document->classifier, frames, capacity);
+    if (result != TLV_OK) {
+        return result;
+    }
+    tlv_kind_t kind;
+    result = tlv_classify(&document->classifier, &element->tag, &kind);
+    if (result != TLV_OK) {
+        return result;
+    }
+    if (kind != TLV_KIND_CONSTRUCTED) {
+        return TLV_ERR_INVALID_ARG;
+    }
+    return import_subtree(document, parent, before, target, &reader, element, kind, output);
+}
+
+tlv_result_t tlv_document_insert_constructed(tlv_document_t *document, const tlv_node_t *parent,
+                                             const tlv_node_t *before, const tlv_element_t *element,
+                                             tlv_frame_t *frames, size_t capacity,
+                                             const tlv_node_t **node)
+{
+    if (!document || !element) {
+        return TLV_ERR_NULL_ARG;
+    }
+    if (invalid_position(document, parent, before)) {
+        return TLV_ERR_INVALID_ARG;
+    }
+    return import_constructed(document, (tlv_node_t *)parent, (tlv_node_t *)before, NULL, element,
+                              frames, capacity, node);
+}
+
+tlv_result_t tlv_document_replace_constructed(tlv_document_t *document, const tlv_node_t *node,
+                                              const tlv_element_t *element, tlv_frame_t *frames,
+                                              size_t capacity, const tlv_node_t **replacement)
+{
+    if (!document || !node || !element) {
+        return TLV_ERR_NULL_ARG;
+    }
+    if (node_foreign(document, node)) {
+        return TLV_ERR_INVALID_ARG;
+    }
+    return import_constructed(document, node->parent, NULL, (tlv_node_t *)node, element, frames,
+                              capacity, replacement);
+}
+
+tlv_result_t tlv_document_insert_subtree(tlv_document_t *document, const tlv_node_t *parent,
+                                         const tlv_node_t *before, const uint8_t *data, size_t size,
+                                         tlv_frame_t *frames, size_t capacity,
+                                         const tlv_node_t **node)
+{
+    if (!document) {
+        return TLV_ERR_NULL_ARG;
+    }
+    tlv_tree_reader_t reader;
+    tlv_result_t result = tlv_tree_reader_init(&reader, data, size, &document->format,
+                                               &document->classifier, frames, capacity);
+    if (result != TLV_OK) {
+        return result;
+    }
+    if (invalid_position(document, parent, before)) {
+        return TLV_ERR_INVALID_ARG;
+    }
+    tlv_event_t root;
+    result = tlv_tree_reader_next(&reader, &root);
+    if (result != TLV_OK) {
+        return result == TLV_END ? TLV_ERR_INVALID_ARG : result;
+    }
+    if (root.element.value.size != size - document->header_size) {
+        return TLV_ERR_INVALID_ARG;
+    }
+    const tlv_kind_t kind =
+        root.kind == TLV_EVENT_BEGIN ? TLV_KIND_CONSTRUCTED : TLV_KIND_PRIMITIVE;
+    return import_subtree(document, (tlv_node_t *)parent, (tlv_node_t *)before, NULL, &reader,
+                          &root.element, kind, node);
 }
 
 tlv_result_t tlv_document_builder_create(const tlv_document_options_t *options,
@@ -166,7 +338,7 @@ tlv_result_t tlv_document_builder_add(tlv_document_builder_t *builder, const tlv
     if (kind != expected) {
         return TLV_ERR_INVALID_ARG;
     }
-    return append(document, &builder->open, &element, kind, added);
+    return append(document, document, &builder->open, &element, kind, added);
 }
 
 tlv_result_t tlv_document_builder_finish(tlv_document_builder_t *builder, tlv_document_t **document)

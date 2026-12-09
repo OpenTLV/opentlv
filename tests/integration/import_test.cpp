@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <deque>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -550,6 +551,61 @@ TEST(DocumentImport, ResumesRootsAcrossBuffersWithTheTreeReader)
         SCOPED_TRACE(first);
         EXPECT_EQ(TLV_ERR_NESTING, resume(malformed, {first}, 2).result);
     }
+}
+
+TEST(DocumentImport, MaterializesOnlyTheSelectedTreeReaderElement)
+{
+    const auto &format = formats[1];
+    // The first child has an incomplete nested tag. The following root would
+    // fail classification. Neither belongs to the selected element.
+    bytes input{0x24, 0x01, 0x0E, 0x00, 0x21, 0x00, 0x01, 0x00, 0xFF, 0x22, 0x02,
+                0x05, 0x00, 0x01, 0x03, 0x01, 0x00, 0xAA, 0xF0, 0x00, 0x00, 0x00};
+    tlv_frame_t source_frames[2]{};
+    std::string read_tags;
+    const tlv_classifier_t source_classifier{record, &read_tags};
+    tlv_tree_reader_t reader{};
+    ASSERT_EQ(TLV_OK, tlv_tree_reader_init(&reader, input.data(), input.size(), &format,
+                                           &source_classifier, source_frames, 2));
+    tlv_event_t event{};
+    ASSERT_EQ(TLV_OK, tlv_tree_reader_next(&reader, &event));
+    ASSERT_EQ(TLV_OK, tlv_tree_reader_next(&reader, &event));
+    ASSERT_EQ(TLV_EVENT_BEGIN, event.kind);
+    ASSERT_EQ(TLV_OK, tlv_tree_reader_skip(&reader));
+    ASSERT_EQ(TLV_OK, tlv_tree_reader_next(&reader, &event));
+    ASSERT_EQ(TLV_EVENT_END, event.kind);
+    ASSERT_EQ(TLV_OK, tlv_tree_reader_next(&reader, &event));
+    ASSERT_EQ(TLV_EVENT_BEGIN, event.kind);
+    ASSERT_EQ(1U, event.depth);
+
+    std::string imported_tags;
+    const tlv_document_options_t options{format, {record, &imported_tags}, nullptr, 1, 3, 14};
+    tlv_document_t *document = nullptr;
+    ASSERT_EQ(TLV_OK, tlv_document_create(&options, &document));
+    const std::unique_ptr<tlv_document_t, decltype(&tlv_document_destroy)> owned(
+        document, tlv_document_destroy);
+    size_t header_size = 0;
+    ASSERT_EQ(TLV_OK, tlv_fixed_header_size(&format, &header_size));
+    const auto span = [&](const tlv_event_t &selected) {
+        return header_size + static_cast<size_t>(selected.element.value.size);
+    };
+    tlv_frame_t import_frame{};
+    const tlv_node_t *root = nullptr;
+    ASSERT_EQ(TLV_OK,
+              tlv_document_insert_subtree(document, nullptr, nullptr, input.data() + event.offset,
+                                          span(event), &import_frame, 1, &root));
+    ASSERT_NE(nullptr, root);
+    ASSERT_EQ(TLV_OK, tlv_tree_reader_next(&reader, &event));
+    ASSERT_EQ(TLV_EVENT_ELEMENT, event.kind);
+    ASSERT_EQ(TLV_OK,
+              tlv_document_insert_subtree(document, nullptr, root, input.data() + event.offset,
+                                          span(event), nullptr, 0, nullptr));
+    EXPECT_EQ("2401 2100 2202 0103", read_tags);
+    EXPECT_EQ("2202 0103 0103", imported_tags);
+    std::fill(input.begin(), input.end(), 0);
+    EXPECT_EQ("0103=AA 2202[0103=AA]", import_model::describe(document_events(document)));
+    uint64_t revision = 0;
+    EXPECT_EQ(TLV_OK, tlv_document_revision(document, &revision));
+    EXPECT_EQ(2U, revision);
 }
 
 } // namespace

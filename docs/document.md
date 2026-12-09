@@ -219,9 +219,10 @@ constant time. Lookup takes time proportional to the children it compares.
 
 `before` must be a child of `parent`, or a root when `parent` is null.
 `parent` must be constructed. A new constructed node starts with no
-children and requires an empty value. Add its children with further
-insertions. Wire import of constructed values belongs to
-[#124](https://github.com/OpenTLV/opentlv/issues/124).
+children and requires an empty value in these editing functions. Add its
+children with further insertions or use a
+[wire-backed edit](document-import.md#editing-from-wire) to import a
+constructed value or a selected element atomically.
 
 The `node` output of an insertion and the `replacement` output of a
 replacement are optional. On success they receive the new handle.

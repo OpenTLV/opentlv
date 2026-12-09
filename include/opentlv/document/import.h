@@ -13,8 +13,8 @@
 #include <stdint.h>
 
 /** @file
- * @brief Build an owned document from complete Fixed TLV input or from
- * structural events.
+ * @brief Build or edit an owned document from complete Fixed TLV input or
+ * build one from structural events.
  * @ingroup document
  */
 
@@ -47,6 +47,69 @@ extern "C" {
 TLV_NODISCARD OPENTLV_DOCUMENT_API tlv_result_t
 tlv_document_parse(const tlv_document_options_t *options, const uint8_t *data, size_t size,
                    tlv_frame_t *frames, size_t capacity, tlv_document_t **document);
+
+/**
+ * @brief Insert a constructed node and the children encoded in its value.
+ *
+ * A null parent selects the roots and a null before appends. The tag must
+ * classify as constructed. The value holds zero or more complete Fixed TLV
+ * elements in the document's format. The supplied frames are scratch space
+ * for constructed descendants of the new node. The document's depth limit
+ * also counts the new node and its ancestors. frames may be null when
+ * capacity is zero. node may be null when the handle is not needed.
+ * @pre The workspace must not overlap input or document storage. Input may
+ * borrow the document's tag or primitive value bytes.
+ * @return TLV_OK, a result of tlv_document_insert(), TLV_ERR_TRUNCATED for
+ * an incomplete direct child or TLV_ERR_NESTING for a child that exceeds
+ * a nested element's bounds. Success increments the revision once and
+ * preserves existing handles and views. On failure the document, its
+ * handles and views, and *node are unchanged.
+ */
+TLV_NODISCARD OPENTLV_DOCUMENT_API tlv_result_t tlv_document_insert_constructed(
+    tlv_document_t *document, const tlv_node_t *parent, const tlv_node_t *before,
+    const tlv_element_t *element, tlv_frame_t *frames, size_t capacity, const tlv_node_t **node);
+
+/**
+ * @brief Replace node and its descendants with a constructed node and the
+ * children encoded in its value.
+ *
+ * The replacement takes node's position. Input and workspace follow
+ * tlv_document_insert_constructed(). Limits are checked as if the entire
+ * old subtree had been removed. The call copies all input it needs before
+ * releasing that subtree, so element may borrow its bytes. replacement may
+ * be null when the handle is not needed.
+ * @return The results of tlv_document_insert_constructed(). Success
+ * increments the revision once and invalidates only the removed subtree's
+ * handles and views. On failure the document, its handles and views, and
+ * *replacement are unchanged.
+ */
+TLV_NODISCARD OPENTLV_DOCUMENT_API tlv_result_t tlv_document_replace_constructed(
+    tlv_document_t *document, const tlv_node_t *node, const tlv_element_t *element,
+    tlv_frame_t *frames, size_t capacity, const tlv_node_t **replacement);
+
+/**
+ * @brief Insert one selected Fixed TLV element, including its descendants.
+ *
+ * A null parent selects the roots and a null before appends. The caller
+ * supplies the exact encoded span of a primitive or constructed element.
+ * The Tree Reader uses the document's format and classifier. The scratch
+ * workspace counts constructed levels from the selected root, including
+ * that root when constructed. The document's depth limit includes the
+ * destination ancestors. frames may be null when capacity is zero. node
+ * may be null when the handle is not needed.
+ * @pre The workspace must not overlap input or document storage. Input may
+ * borrow the document's tag or primitive value bytes.
+ * @return TLV_OK, TLV_ERR_NULL_ARG, TLV_ERR_INVALID_ARG for an empty span,
+ * trailing bytes, an invalid position or classification, TLV_ERR_TRUNCATED,
+ * TLV_ERR_NESTING, a classifier error, TLV_ERR_DEPTH, TLV_ERR_INVALID_LENGTH,
+ * TLV_ERR_OVERFLOW, TLV_ERR_LIMIT or TLV_ERR_ALLOCATION. Success increments
+ * the revision once and preserves existing handles and views. On failure
+ * the document, its handles and views, and *node are unchanged.
+ */
+TLV_NODISCARD OPENTLV_DOCUMENT_API tlv_result_t
+tlv_document_insert_subtree(tlv_document_t *document, const tlv_node_t *parent,
+                            const tlv_node_t *before, const uint8_t *data, size_t size,
+                            tlv_frame_t *frames, size_t capacity, const tlv_node_t **node);
 
 /**
  * @brief Validate and copy the options and create a builder that holds an

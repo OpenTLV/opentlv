@@ -60,6 +60,13 @@ static inline int node_foreign(const tlv_document_t *document, const tlv_node_t 
     return node && node->document != document;
 }
 
+static inline int invalid_position(const tlv_document_t *document, const tlv_node_t *parent,
+                                   const tlv_node_t *before)
+{
+    return node_foreign(document, parent) || node_foreign(document, before) ||
+           (parent && parent->kind != TLV_KIND_CONSTRUCTED) || (before && before->parent != parent);
+}
+
 /* The bytes the node and its descendants occupy in the document's encoding. */
 static inline size_t node_encoded_size(const tlv_document_t *document, const tlv_node_t *node)
 {
@@ -163,25 +170,26 @@ static inline tlv_result_t check_limits(const tlv_document_t *document, const tl
 }
 
 /*
- * Add a newly linked node's encoded size to every ancestor and to the
- * document, and count the node. The caller has checked the limits, so no sum
+ * Add a newly linked subtree's encoded size to every ancestor and to the
+ * document, and count its nodes. The caller has checked the limits, so no sum
  * overflows.
  */
-static inline void node_count(tlv_document_t *document, tlv_node_t *node)
+static inline void node_count(tlv_document_t *document, tlv_node_t *node, size_t nodes)
 {
     const size_t size = node_encoded_size(document, node);
     for (tlv_node_t *ancestor = node->parent; ancestor; ancestor = ancestor->parent) {
         ancestor->value_size += size;
     }
     document->size += size;
-    ++document->nodes;
+    document->nodes += nodes;
 }
 
 /*
- * Link a new childless node as the last child of parent, or as the last root
- * when parent is null, and count it.
+ * Link a detached subtree as the last child of parent, or as the last root
+ * when parent is null, and count its nodes.
  */
-static inline void node_append(tlv_document_t *document, tlv_node_t *parent, tlv_node_t *node)
+static inline void node_append(tlv_document_t *document, tlv_node_t *parent, tlv_node_t *node,
+                               size_t nodes)
 {
     tlv_node_t **first = parent ? &parent->first_child : &document->first;
     tlv_node_t **last = parent ? &parent->last_child : &document->last;
@@ -194,19 +202,19 @@ static inline void node_append(tlv_document_t *document, tlv_node_t *parent, tlv
         *first = node;
     }
     *last = node;
-    node_count(document, node);
+    node_count(document, node, nodes);
 }
 
 /*
- * Link a new childless node into parent, or among the roots when parent is
- * null, before before, or last when before is null, and count it. The caller
- * has checked the parent and the position.
+ * Link a detached subtree into parent, or among the roots when parent is
+ * null, before before, or last when before is null, and count its nodes.
+ * The caller has checked the parent and the position.
  */
 static inline void node_link(tlv_document_t *document, tlv_node_t *parent, tlv_node_t *before,
-                             tlv_node_t *node)
+                             tlv_node_t *node, size_t nodes)
 {
     if (!before) {
-        node_append(document, parent, node);
+        node_append(document, parent, node, nodes);
         return;
     }
     tlv_node_t **first = parent ? &parent->first_child : &document->first;
@@ -219,7 +227,7 @@ static inline void node_link(tlv_document_t *document, tlv_node_t *parent, tlv_n
         *first = node;
     }
     before->prev = node;
-    node_count(document, node);
+    node_count(document, node, nodes);
 }
 
 /*
@@ -281,6 +289,17 @@ static inline size_t release_subtree(tlv_document_t *document, tlv_node_t *node)
         }
         current = parent;
     }
+}
+
+/* Commit a prepared replacement in the old subtree's position. */
+static inline void node_replace(tlv_document_t *document, tlv_node_t *target, tlv_node_t *node,
+                                size_t nodes)
+{
+    tlv_node_t *parent = target->parent;
+    tlv_node_t *before = target->next;
+    node_unlink(document, target);
+    document->nodes -= release_subtree(document, target);
+    node_link(document, parent, before, node, nodes);
 }
 
 #endif /* OPENTLV_DOCUMENT_INTERNAL_STORAGE_H */

@@ -11,7 +11,7 @@ tlv_result_t fixture_insert(tlv_document_t *document, const tlv_node_t *parent,
         return result;
     }
     /* The document owns its nodes, so it may modify them through its handles. */
-    node_link(document, (tlv_node_t *)parent, (tlv_node_t *)before, created);
+    node_link(document, (tlv_node_t *)parent, (tlv_node_t *)before, created, 1);
     *node = created;
     return TLV_OK;
 }

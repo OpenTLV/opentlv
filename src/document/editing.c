@@ -50,9 +50,7 @@ tlv_result_t tlv_document_insert(tlv_document_t *document, const tlv_node_t *par
     if (!document || !element) {
         return TLV_ERR_NULL_ARG;
     }
-    /* before must be a child of parent, or a root when parent is null. */
-    if (node_foreign(document, parent) || node_foreign(document, before) ||
-        (parent && parent->kind != TLV_KIND_CONSTRUCTED) || (before && before->parent != parent)) {
+    if (invalid_position(document, parent, before)) {
         return TLV_ERR_INVALID_ARG;
     }
     tlv_node_t *created;
@@ -61,7 +59,7 @@ tlv_result_t tlv_document_insert(tlv_document_t *document, const tlv_node_t *par
         return result;
     }
     /* The document owns its nodes, so it may modify them through its handles. */
-    node_link(document, (tlv_node_t *)parent, (tlv_node_t *)before, created);
+    node_link(document, (tlv_node_t *)parent, (tlv_node_t *)before, created, 1);
     ++document->revision;
     if (node) {
         *node = created;
@@ -102,11 +100,7 @@ tlv_result_t tlv_document_replace(tlv_document_t *document, const tlv_node_t *no
     if (result != TLV_OK) {
         return result;
     }
-    tlv_node_t *parent = target->parent;
-    tlv_node_t *before = target->next;
-    node_unlink(document, target);
-    document->nodes -= release_subtree(document, target);
-    node_link(document, parent, before, created);
+    node_replace(document, target, created, 1);
     ++document->revision;
     if (replacement) {
         *replacement = created;
