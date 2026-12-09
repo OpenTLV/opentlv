@@ -8,7 +8,7 @@
 #include "opentlv/core/value.h"
 #include <cstdint>
 
-namespace opentlv::core {
+namespace opentlv {
 
 /** Payload bytes and their logical count. Copies borrow the same unchanged storage. */
 struct value_view {
@@ -16,12 +16,12 @@ struct value_view {
     logical_size size = 0;
 };
 
-[[nodiscard]] constexpr tlv_value_t to_c(value_view value) noexcept
+[[nodiscard]] constexpr opentlv_value_t to_c(value_view value) noexcept
 {
     return {value.data, value.size};
 }
 
-[[nodiscard]] constexpr value_view from_c(tlv_value_t value) noexcept
+[[nodiscard]] constexpr value_view from_c(opentlv_value_t value) noexcept
 {
     return {value.data, value.size};
 }
@@ -30,21 +30,21 @@ struct value_view {
 [[nodiscard]] inline result validate(const value_view &value) noexcept
 {
     const auto native = to_c(value);
-    return from_c(tlv_value_validate(&native));
+    return from_c(opentlv_value_validate(&native));
 }
 
 /** Set out to a checked borrowed view on success. Empty views may have a null pointer. */
 [[nodiscard]] inline result make_value_view(const std::uint8_t *data, logical_size size,
                                             value_view &out) noexcept
 {
-    tlv_value_t native;
-    const auto code = tlv_value_init(data, size, &native);
-    if (code == TLV_OK) {
+    opentlv_value_t native;
+    const auto code = opentlv_value_init(data, size, &native);
+    if (code == OPENTLV_OK) {
         out = from_c(native);
     }
     return from_c(code);
 }
 
-} // namespace opentlv::core
+} // namespace opentlv
 
 #endif /* OPENTLV_CORE_VALUE_HPP */

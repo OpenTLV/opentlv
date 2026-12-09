@@ -40,7 +40,7 @@ Branch indices below are zero-based within the source line in gcov JSON.
 | `src/io/writer/writer.c` | Line 85, branch 4 | Writer initialization rejects a null buffer with positive capacity. Reaching this outcome would require violating the initialized cursor contract. |
 
 The native-size checks in `src/core/size.c` and
-`src/core/internal/validation.h` compile only when `SIZE_MAX < TLV_SIZE_MAX`.
+`src/core/internal/validation.h` compile only when `SIZE_MAX < OPENTLV_SIZE_MAX`.
 On 32-bit targets the Core cases check rejection of the first unrepresentable
 count, its precedence over wire length errors, and preservation of the caller's
 output.
@@ -57,60 +57,60 @@ asserts its expected behavior.
 
 | Public function | Behavioral test |
 | --- | --- |
-| `tlv_size_to_native` | `CoreSize.ConvertsRepresentableCountsToNative` |
-| `tlv_size_add` | `CoreSize.ReportsOverflowAndPreservesOutput` |
-| `tlv_value_init` | `CoreValue.AShallowCopyKeepsBorrowingTheOriginalBytes` |
-| `tlv_value_validate` | `CoreValue.RejectsMissingDataAndPreservesTheDestination` |
-| `tlv_result_category` | `CoreResult.ClassifiesAndDescribesEveryNamedResult` |
-| `tlv_result_string` | `CoreResult.ClassifiesAndDescribesEveryNamedResult` |
-| `tlv_fixed_length_read` | `WireLayouts/FixedLength.ReadsExactlyOneField/BigEndian1` |
-| `tlv_fixed_length_write` | `WireLayouts/FixedLength.MeasuresAndWritesExactlyOneField/LittleEndian3` |
-| `tlv_fixed_header_size` | `FixedMeasurement.MeasuresAnExactNativeHeaderAndRejectsTheNextWidth` |
-| `tlv_fixed_element_size` | `FixedElementSize.RejectsMismatchedTagWidths` |
-| `tlv_classify` | `CoreStructure.RejectsEndAndUnreportedOrUnknownKinds` |
-| `tlv_read` | `WireLayouts/ReaderLayout.BorrowsOnlyTheFirstElement/BigEndian1` |
-| `tlv_read_with_diagnostic` | `ReadDiagnostic.LocatesEachIncompleteFieldFromTheStartOfTheSuppliedBuffer` |
-| `tlv_reader_init` | `ReaderArguments.InvalidInitializationPreservesTheCurrentStream` |
-| `tlv_reader_next` | `ReaderStream.CopiesTheFormatAndAdvancesIndependentCursors` |
-| `tlv_reader_next_with_diagnostic` | `ReadDiagnostic.LocatesEachIncompleteFieldFromTheStartOfTheSuppliedBuffer` |
-| `tlv_tree_reader_init` | `TreeReaderArguments.InitializationRejectsMissingArgumentsAndPreservesTheCursor` |
-| `tlv_tree_reader_next` | `TreeReaderFailures.ReportsAChildBeyondItsParentAsNesting` |
-| `tlv_tree_reader_next_with_diagnostic` | `TreeReaderTraversal.PublishesTheDocumentedEvents` |
-| `tlv_tree_reader_skip` | `TreeReaderSkip.ClosesTheInnermostElementWithoutReadingItsChildren` |
-| `tlv_tree_writer_init` | `TreeWriterArguments.InitializationPreservesStateOnFailure` |
-| `tlv_tree_writer_write` | `TreeWriterEncoding.EncodesNestedAndEmptyElementsAtExactCapacity` |
-| `tlv_tree_writer_write_with_diagnostic` | `TreeWriterCapacity.ReportsTheFirstEventThatDoesNotFit` |
-| `tlv_tree_writer_finish` | `TreeWriterEncoding.FinalizationChecksBalanceAndAllowsAnotherRoot` |
-| `tlv_write` | `IOWrite.EncodesTheTagLengthAndPayloadForEveryLayout` |
-| `tlv_write_with_diagnostic` | `WriteDiagnostic.ReportsTheWholeElementAndTheCapacityOfTheSuppliedSlice` |
-| `tlv_writer_init` | `IOWriter.RetriesAfterShortAppendAndKeepsItsFormatSnapshot` |
-| `tlv_writer_write` | `IOWriter.RetriesAfterShortAppendAndKeepsItsFormatSnapshot` |
-| `tlv_writer_write_with_diagnostic` | `WriteDiagnostic.ReportsCommittedOffsetAndRemainingSpaceForAShortAppend` |
-| `tlv_document_create` | `DocumentCreate.UsesACopyOfTheCallersAllocatorAndContext` |
-| `tlv_document_destroy` | `DocumentDestroy.ReleasesEveryNodeOfDeepAndWideTreesExactlyOnce` |
-| `tlv_document_revision` | `DocumentRevision.StartsAtZeroAndRejectsNullArguments` |
-| `tlv_document_first_child` | `DocumentNavigation.WalksRootsAndChildrenInInsertionOrderBothWays` |
-| `tlv_document_last_child` | `DocumentNavigation.WalksRootsAndChildrenInInsertionOrderBothWays` |
-| `tlv_document_next_sibling` | `DocumentNavigation.WalksRootsAndChildrenInInsertionOrderBothWays` |
-| `tlv_document_prev_sibling` | `DocumentNavigation.WalksRootsAndChildrenInInsertionOrderBothWays` |
-| `tlv_document_parent` | `DocumentNavigation.ClimbsAndWalksTreesAThousandNodesDeepAndWide` |
-| `tlv_document_kind` | `DocumentNavigation.PrimitiveAndEmptyConstructedNodesHaveNoChildren` |
-| `tlv_document_element` | `DocumentElement.ViewsTheOwnedTagAndPayload` |
-| `tlv_document_find_child` | `DocumentLookup.FindsEachDirectChildWithTheTagInOrder` |
-| `tlv_document_insert` | `DocumentInsert.AppendsAndInsertsBeforeRootsAndChildrenInTheRequestedOrder` |
-| `tlv_document_erase` | `DocumentErase.RemovesANodeWithItsDescendantsAndReleasesTheirBlocks` |
-| `tlv_document_replace` | `DocumentReplace.PutsTheNewNodeInTheOldPositionAndCanChangeItsKind` |
-| `tlv_document_parse` | `DocumentParse.ParsesTheDocumentedExampleInWireOrder` |
-| `tlv_document_insert_constructed` | `DocumentWireEdit.InsertsNestedAndEmptyConstructedValuesInOrder` |
-| `tlv_document_replace_constructed` | `DocumentWireEdit.ReplacesInPlaceAndCopiesBytesBorrowedFromTheRemovedSubtree` |
-| `tlv_document_insert_subtree` | `DocumentImport.MaterializesOnlyTheSelectedTreeReaderElement` |
-| `tlv_document_builder_create` | `DocumentBuilderCreate.ValidatesLikeDocumentCreateAndLeavesNothingOnFailure` |
-| `tlv_document_builder_destroy` | `DocumentBuilder.DestroyReleasesTheUnfinishedDocumentWithoutClassifying` |
-| `tlv_document_builder_add` | `DocumentBuilder.BuildsTheDocumentedTreeAndIgnoresTheReaderOutputs` |
-| `tlv_document_builder_finish` | `DocumentBuilder.FinishesOnlyWhenNoNodeIsOpenAndOnlyOnce` |
-| `tlv_document_source_location` | `DocumentSourceLocation.EditsKeepRecordedLocationsAndImportEachSubtreeFromItsOwnInput` |
-| `tlv_document_measure` | `DocumentEncode.WritesEachLengthInTheDestinationWidthAndByteOrder` |
-| `tlv_document_encode` | `DocumentEncode.EncodesTheDocumentedExampleAndEachSubtree` |
+| `opentlv_size_to_native` | `CoreSize.ConvertsRepresentableCountsToNative` |
+| `opentlv_size_add` | `CoreSize.ReportsOverflowAndPreservesOutput` |
+| `opentlv_value_init` | `CoreValue.AShallowCopyKeepsBorrowingTheOriginalBytes` |
+| `opentlv_value_validate` | `CoreValue.RejectsMissingDataAndPreservesTheDestination` |
+| `opentlv_result_category` | `CoreResult.ClassifiesAndDescribesEveryNamedResult` |
+| `opentlv_result_string` | `CoreResult.ClassifiesAndDescribesEveryNamedResult` |
+| `opentlv_fixed_length_read` | `WireLayouts/FixedLength.ReadsExactlyOneField/BigEndian1` |
+| `opentlv_fixed_length_write` | `WireLayouts/FixedLength.MeasuresAndWritesExactlyOneField/LittleEndian3` |
+| `opentlv_fixed_format_header_size` | `FixedMeasurement.MeasuresAnExactNativeHeaderAndRejectsTheNextWidth` |
+| `opentlv_fixed_format_element_size` | `FixedElementSize.RejectsMismatchedTagWidths` |
+| `opentlv_classifier_classify` | `CoreStructure.RejectsEndAndUnreportedOrUnknownKinds` |
+| `opentlv_element_read` | `WireLayouts/ReaderLayout.BorrowsOnlyTheFirstElement/BigEndian1` |
+| `opentlv_element_read_with_diagnostic` | `ReadDiagnostic.LocatesEachIncompleteFieldFromTheStartOfTheSuppliedBuffer` |
+| `opentlv_reader_init` | `ReaderArguments.InvalidInitializationPreservesTheCurrentStream` |
+| `opentlv_reader_next` | `ReaderStream.CopiesTheFormatAndAdvancesIndependentCursors` |
+| `opentlv_reader_next_with_diagnostic` | `ReadDiagnostic.LocatesEachIncompleteFieldFromTheStartOfTheSuppliedBuffer` |
+| `opentlv_tree_reader_init` | `TreeReaderArguments.InitializationRejectsMissingArgumentsAndPreservesTheCursor` |
+| `opentlv_tree_reader_next` | `TreeReaderFailures.ReportsAChildBeyondItsParentAsNesting` |
+| `opentlv_tree_reader_next_with_diagnostic` | `TreeReaderTraversal.PublishesTheDocumentedEvents` |
+| `opentlv_tree_reader_skip` | `TreeReaderSkip.ClosesTheInnermostElementWithoutReadingItsChildren` |
+| `opentlv_tree_writer_init` | `TreeWriterArguments.InitializationPreservesStateOnFailure` |
+| `opentlv_tree_writer_write` | `TreeWriterEncoding.EncodesNestedAndEmptyElementsAtExactCapacity` |
+| `opentlv_tree_writer_write_with_diagnostic` | `TreeWriterCapacity.ReportsTheFirstEventThatDoesNotFit` |
+| `opentlv_tree_writer_finish` | `TreeWriterEncoding.FinalizationChecksBalanceAndAllowsAnotherRoot` |
+| `opentlv_element_write` | `IOWrite.EncodesTheTagLengthAndPayloadForEveryLayout` |
+| `opentlv_element_write_with_diagnostic` | `WriteDiagnostic.ReportsTheWholeElementAndTheCapacityOfTheSuppliedSlice` |
+| `opentlv_writer_init` | `IOWriter.RetriesAfterShortAppendAndKeepsItsFormatSnapshot` |
+| `opentlv_writer_write` | `IOWriter.RetriesAfterShortAppendAndKeepsItsFormatSnapshot` |
+| `opentlv_writer_write_with_diagnostic` | `WriteDiagnostic.ReportsCommittedOffsetAndRemainingSpaceForAShortAppend` |
+| `opentlv_document_create` | `DocumentCreate.UsesACopyOfTheCallersAllocatorAndContext` |
+| `opentlv_document_destroy` | `DocumentDestroy.ReleasesEveryNodeOfDeepAndWideTreesExactlyOnce` |
+| `opentlv_document_revision` | `DocumentRevision.StartsAtZeroAndRejectsNullArguments` |
+| `opentlv_document_first_child` | `DocumentNavigation.WalksRootsAndChildrenInInsertionOrderBothWays` |
+| `opentlv_document_last_child` | `DocumentNavigation.WalksRootsAndChildrenInInsertionOrderBothWays` |
+| `opentlv_document_next_sibling` | `DocumentNavigation.WalksRootsAndChildrenInInsertionOrderBothWays` |
+| `opentlv_document_prev_sibling` | `DocumentNavigation.WalksRootsAndChildrenInInsertionOrderBothWays` |
+| `opentlv_document_parent` | `DocumentNavigation.ClimbsAndWalksTreesAThousandNodesDeepAndWide` |
+| `opentlv_document_kind` | `DocumentNavigation.PrimitiveAndEmptyConstructedNodesHaveNoChildren` |
+| `opentlv_document_element` | `DocumentElement.ViewsTheOwnedTagAndPayload` |
+| `opentlv_document_find_child` | `DocumentLookup.FindsEachDirectChildWithTheTagInOrder` |
+| `opentlv_document_insert` | `DocumentInsert.AppendsAndInsertsBeforeRootsAndChildrenInTheRequestedOrder` |
+| `opentlv_document_erase` | `DocumentErase.RemovesANodeWithItsDescendantsAndReleasesTheirBlocks` |
+| `opentlv_document_replace` | `DocumentReplace.PutsTheNewNodeInTheOldPositionAndCanChangeItsKind` |
+| `opentlv_document_parse` | `DocumentParse.ParsesTheDocumentedExampleInWireOrder` |
+| `opentlv_document_insert_constructed` | `DocumentWireEdit.InsertsNestedAndEmptyConstructedValuesInOrder` |
+| `opentlv_document_replace_constructed` | `DocumentWireEdit.ReplacesInPlaceAndCopiesBytesBorrowedFromTheRemovedSubtree` |
+| `opentlv_document_insert_subtree` | `DocumentImport.MaterializesOnlyTheSelectedTreeReaderElement` |
+| `opentlv_document_builder_create` | `DocumentBuilderCreate.ValidatesLikeDocumentCreateAndLeavesNothingOnFailure` |
+| `opentlv_document_builder_destroy` | `DocumentBuilder.DestroyReleasesTheUnfinishedDocumentWithoutClassifying` |
+| `opentlv_document_builder_add` | `DocumentBuilder.BuildsTheDocumentedTreeAndIgnoresTheReaderOutputs` |
+| `opentlv_document_builder_finish` | `DocumentBuilder.FinishesOnlyWhenNoNodeIsOpenAndOnlyOnce` |
+| `opentlv_document_source_location` | `DocumentSourceLocation.EditsKeepRecordedLocationsAndImportEachSubtreeFromItsOwnInput` |
+| `opentlv_document_measure` | `DocumentEncode.WritesEachLengthInTheDestinationWidthAndByteOrder` |
+| `opentlv_document_encode` | `DocumentEncode.EncodesTheDocumentedExampleAndEachSubtree` |
 
 The coverage build runs the inline C++17 interfaces against the same inputs
 as their C counterparts. The CTest runner requires the equivalence cases to

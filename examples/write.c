@@ -10,14 +10,14 @@ int main(void)
 {
     const uint8_t tag[] = {0x12, 0x34};
     const uint8_t value[] = {0xAA, 0xBB, 0xCC};
-    const tlv_fixed_format_t format = {{sizeof tag}, {2, TLV_BYTE_ORDER_BIG_ENDIAN}};
-    const tlv_element_t element = {{tag, sizeof tag}, {value, sizeof value}};
+    const opentlv_fixed_format_t format = {{sizeof tag}, {2, OPENTLV_BYTE_ORDER_BIG_ENDIAN}};
+    const opentlv_element_t element = {{tag, sizeof tag}, {value, sizeof value}};
     uint8_t wire[16];
     size_t written;
 
-    tlv_result_t result = tlv_write(wire, sizeof wire, &format, &element, &written);
-    if (result != TLV_OK) {
-        fprintf(stderr, "tlv_write: %s\n", tlv_result_string(result));
+    opentlv_result_t result = opentlv_element_write(wire, sizeof wire, &format, &element, &written);
+    if (result != OPENTLV_OK) {
+        fprintf(stderr, "opentlv_element_write: %s\n", opentlv_result_string(result));
         return EXIT_FAILURE;
     }
 

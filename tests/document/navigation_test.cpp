@@ -14,25 +14,25 @@
 namespace {
 
 using bytes = std::vector<uint8_t>;
-using nodes = std::vector<const tlv_node_t *>;
+using nodes = std::vector<const opentlv_document_node_t *>;
 using document_test::heap;
 using document_test::make_options;
 
 constexpr uint8_t container = 0x20;
 
 // A handle that a failed call must leave unchanged. It is never dereferenced.
-const tlv_node_t *unchanged_node()
+const opentlv_document_node_t *unchanged_node()
 {
     static int marker;
-    return reinterpret_cast<const tlv_node_t *>(&marker);
+    return reinterpret_cast<const opentlv_document_node_t *>(&marker);
 }
 
-bytes copy(const tlv_tag_t &tag)
+bytes copy(const opentlv_tag_t &tag)
 {
     return {tag.data, tag.data + tag.size};
 }
 
-bytes copy(const tlv_value_t &value)
+bytes copy(const opentlv_value_t &value)
 {
     return value.size == 0 ? bytes{} : bytes{value.data, value.data + value.size};
 }
@@ -42,15 +42,15 @@ bytes copy(const tlv_value_t &value)
 // The allocator checks every block, and the classifier counts calls, when
 // the test ends.
 struct tree {
-    explicit tree(const tlv_fixed_format_t &format = document_test::one_byte)
+    explicit tree(const opentlv_fixed_format_t &format = document_test::one_byte)
     {
         const auto options = make_options(&allocator, &classified, format);
-        EXPECT_EQ(TLV_OK, tlv_document_create(&options, &document));
+        EXPECT_EQ(OPENTLV_OK, opentlv_document_create(&options, &document));
     }
 
     ~tree()
     {
-        tlv_document_destroy(document);
+        opentlv_document_destroy(document);
         EXPECT_TRUE(storage.live.empty());
         EXPECT_EQ(storage.requests, storage.releases);
         EXPECT_EQ(0U, classified);
@@ -59,95 +59,106 @@ struct tree {
     tree(const tree &) = delete;
     tree &operator=(const tree &) = delete;
 
-    const tlv_node_t *insert(const tlv_node_t *parent, const tlv_node_t *before, const bytes &tag,
-                             const bytes &payload = {}, tlv_kind_t kind = TLV_KIND_PRIMITIVE)
+    const opentlv_document_node_t *insert(const opentlv_document_node_t *parent,
+                                          const opentlv_document_node_t *before, const bytes &tag,
+                                          const bytes &payload = {},
+                                          opentlv_kind_t kind = OPENTLV_KIND_PRIMITIVE)
     {
-        const tlv_element_t element{{tag.data(), tag.size()},
-                                    {payload.empty() ? nullptr : payload.data(), payload.size()}};
-        const tlv_node_t *node = nullptr;
-        EXPECT_EQ(TLV_OK, fixture_insert(document, parent, before, &element, kind, &node));
+        const opentlv_element_t element{
+            {tag.data(), tag.size()}, {payload.empty() ? nullptr : payload.data(), payload.size()}};
+        const opentlv_document_node_t *node = nullptr;
+        EXPECT_EQ(OPENTLV_OK, fixture_insert(document, parent, before, &element, kind, &node));
         return node;
     }
 
-    const tlv_node_t *open(const tlv_node_t *parent, const tlv_node_t *before = nullptr,
-                           uint8_t tag = container)
+    const opentlv_document_node_t *open(const opentlv_document_node_t *parent,
+                                        const opentlv_document_node_t *before = nullptr,
+                                        uint8_t tag = container)
     {
-        return insert(parent, before, {tag}, {}, TLV_KIND_CONSTRUCTED);
+        return insert(parent, before, {tag}, {}, OPENTLV_KIND_CONSTRUCTED);
     }
 
     heap storage;
-    tlv_allocator_t allocator = storage.allocator();
+    opentlv_allocator_t allocator = storage.allocator();
     size_t classified = 0;
-    tlv_document_t *document = nullptr;
+    opentlv_document_t *document = nullptr;
 };
 
 // Successful public reads. Each output starts as a marker, so a call that
 // stores nothing fails the comparison.
-const tlv_node_t *first(const tlv_document_t *document, const tlv_node_t *parent)
+const opentlv_document_node_t *first(const opentlv_document_t *document,
+                                     const opentlv_document_node_t *parent)
 {
-    const tlv_node_t *child = unchanged_node();
-    EXPECT_EQ(TLV_OK, tlv_document_first_child(document, parent, &child));
+    const opentlv_document_node_t *child = unchanged_node();
+    EXPECT_EQ(OPENTLV_OK, opentlv_document_first_child(document, parent, &child));
     return child;
 }
 
-const tlv_node_t *last(const tlv_document_t *document, const tlv_node_t *parent)
+const opentlv_document_node_t *last(const opentlv_document_t *document,
+                                    const opentlv_document_node_t *parent)
 {
-    const tlv_node_t *child = unchanged_node();
-    EXPECT_EQ(TLV_OK, tlv_document_last_child(document, parent, &child));
+    const opentlv_document_node_t *child = unchanged_node();
+    EXPECT_EQ(OPENTLV_OK, opentlv_document_last_child(document, parent, &child));
     return child;
 }
 
-const tlv_node_t *next(const tlv_document_t *document, const tlv_node_t *node)
+const opentlv_document_node_t *next(const opentlv_document_t *document,
+                                    const opentlv_document_node_t *node)
 {
-    const tlv_node_t *sibling = unchanged_node();
-    EXPECT_EQ(TLV_OK, tlv_document_next_sibling(document, node, &sibling));
+    const opentlv_document_node_t *sibling = unchanged_node();
+    EXPECT_EQ(OPENTLV_OK, opentlv_document_next_sibling(document, node, &sibling));
     return sibling;
 }
 
-const tlv_node_t *prev(const tlv_document_t *document, const tlv_node_t *node)
+const opentlv_document_node_t *prev(const opentlv_document_t *document,
+                                    const opentlv_document_node_t *node)
 {
-    const tlv_node_t *sibling = unchanged_node();
-    EXPECT_EQ(TLV_OK, tlv_document_prev_sibling(document, node, &sibling));
+    const opentlv_document_node_t *sibling = unchanged_node();
+    EXPECT_EQ(OPENTLV_OK, opentlv_document_prev_sibling(document, node, &sibling));
     return sibling;
 }
 
-const tlv_node_t *parent_of(const tlv_document_t *document, const tlv_node_t *node)
+const opentlv_document_node_t *parent_of(const opentlv_document_t *document,
+                                         const opentlv_document_node_t *node)
 {
-    const tlv_node_t *parent = unchanged_node();
-    EXPECT_EQ(TLV_OK, tlv_document_parent(document, node, &parent));
+    const opentlv_document_node_t *parent = unchanged_node();
+    EXPECT_EQ(OPENTLV_OK, opentlv_document_parent(document, node, &parent));
     return parent;
 }
 
-tlv_kind_t kind_of(const tlv_document_t *document, const tlv_node_t *node)
+opentlv_kind_t kind_of(const opentlv_document_t *document, const opentlv_document_node_t *node)
 {
-    tlv_kind_t kind = TLV_KIND_PRIMITIVE;
-    tlv_kind_t other = TLV_KIND_CONSTRUCTED;
+    opentlv_kind_t kind = OPENTLV_KIND_PRIMITIVE;
+    opentlv_kind_t other = OPENTLV_KIND_CONSTRUCTED;
     // Two starting values show that the call stores the kind.
-    EXPECT_EQ(TLV_OK, tlv_document_kind(document, node, &kind));
-    EXPECT_EQ(TLV_OK, tlv_document_kind(document, node, &other));
+    EXPECT_EQ(OPENTLV_OK, opentlv_document_kind(document, node, &kind));
+    EXPECT_EQ(OPENTLV_OK, opentlv_document_kind(document, node, &other));
     EXPECT_EQ(kind, other);
     return kind;
 }
 
-tlv_element_t element_of(const tlv_document_t *document, const tlv_node_t *node)
+opentlv_element_t element_of(const opentlv_document_t *document,
+                             const opentlv_document_node_t *node)
 {
     static const uint8_t marker = 0xEE;
-    tlv_element_t element{{&marker, 7}, {&marker, 9}};
-    EXPECT_EQ(TLV_OK, tlv_document_element(document, node, &element));
+    opentlv_element_t element{{&marker, 7}, {&marker, 9}};
+    EXPECT_EQ(OPENTLV_OK, opentlv_document_element(document, node, &element));
     return element;
 }
 
-const tlv_node_t *find(const tlv_document_t *document, const tlv_node_t *parent,
-                       const tlv_node_t *after, const bytes &tag)
+const opentlv_document_node_t *find(const opentlv_document_t *document,
+                                    const opentlv_document_node_t *parent,
+                                    const opentlv_document_node_t *after, const bytes &tag)
 {
-    const tlv_tag_t view{tag.data(), tag.size()};
-    const tlv_node_t *match = unchanged_node();
-    EXPECT_EQ(TLV_OK, tlv_document_find_child(document, parent, after, &view, &match));
+    const opentlv_tag_t view{tag.data(), tag.size()};
+    const opentlv_document_node_t *match = unchanged_node();
+    EXPECT_EQ(OPENTLV_OK, opentlv_document_find_child(document, parent, after, &view, &match));
     return match;
 }
 
 // Every direct child of parent with tag, repeating the lookup after each match.
-nodes find_all(const tlv_document_t *document, const tlv_node_t *parent, const bytes &tag)
+nodes find_all(const opentlv_document_t *document, const opentlv_document_node_t *parent,
+               const bytes &tag)
 {
     nodes found;
     for (auto match = find(document, parent, nullptr, tag); match;
@@ -159,7 +170,7 @@ nodes find_all(const tlv_document_t *document, const tlv_node_t *parent, const b
 
 // The children of parent, or the roots, following next from the first and
 // prev from the last, which must agree. Each must report parent.
-nodes children(const tlv_document_t *document, const tlv_node_t *parent)
+nodes children(const opentlv_document_t *document, const opentlv_document_node_t *parent)
 {
     nodes forward, backward;
     for (auto node = first(document, parent); node; node = next(document, node)) {
@@ -175,7 +186,7 @@ nodes children(const tlv_document_t *document, const tlv_node_t *parent)
 }
 
 // The first tag byte of each child, in document order.
-bytes tags(const tlv_document_t *document, const tlv_node_t *parent)
+bytes tags(const opentlv_document_t *document, const opentlv_document_node_t *parent)
 {
     bytes result;
     for (const auto node : children(document, parent)) {
@@ -239,13 +250,13 @@ TEST(DocumentNavigation, PrimitiveAndEmptyConstructedNodesHaveNoChildren)
         EXPECT_EQ(nullptr, find(t.document, node, nullptr, {0x01}));
         EXPECT_EQ(nullptr, find(t.document, node, nullptr, {container}));
     }
-    EXPECT_EQ(TLV_KIND_PRIMITIVE, kind_of(t.document, primitive));
-    EXPECT_EQ(TLV_KIND_CONSTRUCTED, kind_of(t.document, empty));
+    EXPECT_EQ(OPENTLV_KIND_PRIMITIVE, kind_of(t.document, primitive));
+    EXPECT_EQ(OPENTLV_KIND_CONSTRUCTED, kind_of(t.document, empty));
 }
 
 TEST(DocumentElement, ViewsTheOwnedTagAndPayload)
 {
-    tree t({{2}, {1, TLV_BYTE_ORDER_BIG_ENDIAN}});
+    tree t({{2}, {1, OPENTLV_BYTE_ORDER_BIG_ENDIAN}});
     bytes tag{0x9F, 0x01}, payload{0xAA, 0xBB, 0xCC};
     const auto node = t.insert(nullptr, nullptr, tag, payload);
     std::fill(tag.begin(), tag.end(), 0x00);
@@ -276,7 +287,7 @@ TEST(DocumentElement, AConstructedNodeHasAnEmptyValueEvenWithChildren)
     EXPECT_EQ((bytes{container}), copy(element.tag));
     EXPECT_EQ(nullptr, element.value.data);
     EXPECT_EQ(0U, element.value.size);
-    EXPECT_EQ(TLV_KIND_CONSTRUCTED, kind_of(t.document, parent));
+    EXPECT_EQ(OPENTLV_KIND_CONSTRUCTED, kind_of(t.document, parent));
     EXPECT_EQ((bytes{1, 2, 3}), copy(element_of(t.document, child).value));
 }
 
@@ -302,7 +313,7 @@ TEST(DocumentElement, ViewsAndHandlesSurviveEditsElsewhereInTheTree)
     EXPECT_EQ((bytes{7, 8, 9}), copy(view.value));
     EXPECT_EQ((nodes{node, after}), children(t.document, parent));
     EXPECT_EQ(parent, parent_of(t.document, node));
-    EXPECT_EQ(TLV_KIND_PRIMITIVE, kind_of(t.document, node));
+    EXPECT_EQ(OPENTLV_KIND_PRIMITIVE, kind_of(t.document, node));
 }
 
 TEST(DocumentLookup, FindsEachDirectChildWithTheTagInOrder)
@@ -347,7 +358,7 @@ TEST(DocumentLookup, SearchesTheRootsWhenTheParentIsNull)
 
 TEST(DocumentLookup, ComparesEveryTagByte)
 {
-    tree t({{2}, {1, TLV_BYTE_ORDER_BIG_ENDIAN}});
+    tree t({{2}, {1, OPENTLV_BYTE_ORDER_BIG_ENDIAN}});
     const auto a = t.insert(nullptr, nullptr, {0x9F, 0x01});
     const auto b = t.insert(nullptr, nullptr, {0x9F, 0x02});
     const auto swapped = t.insert(nullptr, nullptr, {0x01, 0x9F});
@@ -363,46 +374,48 @@ TEST(DocumentReadArguments, RejectsNullArgumentsAndPreservesTheOutputs)
 {
     tree t;
     const auto node = t.insert(nullptr, nullptr, {0x01}, {1});
-    const tlv_node_t *out = unchanged_node();
-    EXPECT_EQ(TLV_ERR_NULL_ARG, tlv_document_first_child(nullptr, nullptr, &out));
-    EXPECT_EQ(TLV_ERR_NULL_ARG, tlv_document_first_child(t.document, nullptr, nullptr));
-    EXPECT_EQ(TLV_ERR_NULL_ARG, tlv_document_last_child(nullptr, nullptr, &out));
-    EXPECT_EQ(TLV_ERR_NULL_ARG, tlv_document_last_child(t.document, node, nullptr));
-    using read = tlv_result_t (*)(const tlv_document_t *, const tlv_node_t *, const tlv_node_t **);
+    const opentlv_document_node_t *out = unchanged_node();
+    EXPECT_EQ(OPENTLV_ERR_NULL_ARG, opentlv_document_first_child(nullptr, nullptr, &out));
+    EXPECT_EQ(OPENTLV_ERR_NULL_ARG, opentlv_document_first_child(t.document, nullptr, nullptr));
+    EXPECT_EQ(OPENTLV_ERR_NULL_ARG, opentlv_document_last_child(nullptr, nullptr, &out));
+    EXPECT_EQ(OPENTLV_ERR_NULL_ARG, opentlv_document_last_child(t.document, node, nullptr));
+    using read = opentlv_result_t (*)(const opentlv_document_t *, const opentlv_document_node_t *,
+                                      const opentlv_document_node_t **);
     for (const read function :
-         {tlv_document_next_sibling, tlv_document_prev_sibling, tlv_document_parent}) {
-        EXPECT_EQ(TLV_ERR_NULL_ARG, function(nullptr, node, &out));
-        EXPECT_EQ(TLV_ERR_NULL_ARG, function(t.document, nullptr, &out));
-        EXPECT_EQ(TLV_ERR_NULL_ARG, function(t.document, node, nullptr));
+         {opentlv_document_next_sibling, opentlv_document_prev_sibling, opentlv_document_parent}) {
+        EXPECT_EQ(OPENTLV_ERR_NULL_ARG, function(nullptr, node, &out));
+        EXPECT_EQ(OPENTLV_ERR_NULL_ARG, function(t.document, nullptr, &out));
+        EXPECT_EQ(OPENTLV_ERR_NULL_ARG, function(t.document, node, nullptr));
     }
     EXPECT_EQ(unchanged_node(), out);
 
-    tlv_kind_t kind = TLV_KIND_CONSTRUCTED;
-    EXPECT_EQ(TLV_ERR_NULL_ARG, tlv_document_kind(nullptr, node, &kind));
-    EXPECT_EQ(TLV_ERR_NULL_ARG, tlv_document_kind(t.document, nullptr, &kind));
-    EXPECT_EQ(TLV_ERR_NULL_ARG, tlv_document_kind(t.document, node, nullptr));
-    EXPECT_EQ(TLV_KIND_CONSTRUCTED, kind);
+    opentlv_kind_t kind = OPENTLV_KIND_CONSTRUCTED;
+    EXPECT_EQ(OPENTLV_ERR_NULL_ARG, opentlv_document_kind(nullptr, node, &kind));
+    EXPECT_EQ(OPENTLV_ERR_NULL_ARG, opentlv_document_kind(t.document, nullptr, &kind));
+    EXPECT_EQ(OPENTLV_ERR_NULL_ARG, opentlv_document_kind(t.document, node, nullptr));
+    EXPECT_EQ(OPENTLV_KIND_CONSTRUCTED, kind);
 
     const uint8_t marker = 0xEE;
-    tlv_element_t element{{&marker, 7}, {&marker, 9}};
-    EXPECT_EQ(TLV_ERR_NULL_ARG, tlv_document_element(nullptr, node, &element));
-    EXPECT_EQ(TLV_ERR_NULL_ARG, tlv_document_element(t.document, nullptr, &element));
-    EXPECT_EQ(TLV_ERR_NULL_ARG, tlv_document_element(t.document, node, nullptr));
+    opentlv_element_t element{{&marker, 7}, {&marker, 9}};
+    EXPECT_EQ(OPENTLV_ERR_NULL_ARG, opentlv_document_element(nullptr, node, &element));
+    EXPECT_EQ(OPENTLV_ERR_NULL_ARG, opentlv_document_element(t.document, nullptr, &element));
+    EXPECT_EQ(OPENTLV_ERR_NULL_ARG, opentlv_document_element(t.document, node, nullptr));
     EXPECT_EQ(&marker, element.tag.data);
     EXPECT_EQ(7U, element.tag.size);
     EXPECT_EQ(&marker, element.value.data);
     EXPECT_EQ(9U, element.value.size);
 
     const uint8_t byte = 0x01;
-    const tlv_tag_t tag{&byte, 1}, missing{nullptr, 1};
-    EXPECT_EQ(TLV_ERR_NULL_ARG, tlv_document_find_child(nullptr, nullptr, nullptr, &tag, &out));
-    EXPECT_EQ(TLV_ERR_NULL_ARG,
-              tlv_document_find_child(t.document, nullptr, nullptr, nullptr, &out));
-    EXPECT_EQ(TLV_ERR_NULL_ARG,
-              tlv_document_find_child(t.document, nullptr, nullptr, &tag, nullptr));
-    // Null tag bytes with a nonzero size, as in tlv_fixed_element_size.
-    EXPECT_EQ(TLV_ERR_NULL_ARG,
-              tlv_document_find_child(t.document, nullptr, nullptr, &missing, &out));
+    const opentlv_tag_t tag{&byte, 1}, missing{nullptr, 1};
+    EXPECT_EQ(OPENTLV_ERR_NULL_ARG,
+              opentlv_document_find_child(nullptr, nullptr, nullptr, &tag, &out));
+    EXPECT_EQ(OPENTLV_ERR_NULL_ARG,
+              opentlv_document_find_child(t.document, nullptr, nullptr, nullptr, &out));
+    EXPECT_EQ(OPENTLV_ERR_NULL_ARG,
+              opentlv_document_find_child(t.document, nullptr, nullptr, &tag, nullptr));
+    // Null tag bytes with a nonzero size, as in opentlv_fixed_format_element_size.
+    EXPECT_EQ(OPENTLV_ERR_NULL_ARG,
+              opentlv_document_find_child(t.document, nullptr, nullptr, &missing, &out));
     EXPECT_EQ(unchanged_node(), out);
 }
 
@@ -411,18 +424,19 @@ TEST(DocumentReadArguments, RejectsATagOfTheWrongWidth)
     tree t;
     const auto node = t.insert(nullptr, nullptr, {0x01});
     const uint8_t data[] = {0x01, 0x01};
-    const tlv_node_t *out = unchanged_node();
-    for (const tlv_tag_t tag : {tlv_tag_t{data, 2}, tlv_tag_t{data, 0}, tlv_tag_t{nullptr, 0}}) {
-        EXPECT_EQ(TLV_ERR_INVALID_TAG_SIZE,
-                  tlv_document_find_child(t.document, nullptr, nullptr, &tag, &out))
+    const opentlv_document_node_t *out = unchanged_node();
+    for (const opentlv_tag_t tag :
+         {opentlv_tag_t{data, 2}, opentlv_tag_t{data, 0}, opentlv_tag_t{nullptr, 0}}) {
+        EXPECT_EQ(OPENTLV_ERR_INVALID_TAG_SIZE,
+                  opentlv_document_find_child(t.document, nullptr, nullptr, &tag, &out))
             << tag.size;
-        EXPECT_EQ(TLV_ERR_INVALID_TAG_SIZE,
-                  tlv_document_find_child(t.document, nullptr, node, &tag, &out));
+        EXPECT_EQ(OPENTLV_ERR_INVALID_TAG_SIZE,
+                  opentlv_document_find_child(t.document, nullptr, node, &tag, &out));
     }
     // Null bytes take precedence over the width.
-    const tlv_tag_t missing{nullptr, 2};
-    EXPECT_EQ(TLV_ERR_NULL_ARG,
-              tlv_document_find_child(t.document, nullptr, nullptr, &missing, &out));
+    const opentlv_tag_t missing{nullptr, 2};
+    EXPECT_EQ(OPENTLV_ERR_NULL_ARG,
+              opentlv_document_find_child(t.document, nullptr, nullptr, &missing, &out));
     EXPECT_EQ(unchanged_node(), out);
 }
 
@@ -436,26 +450,27 @@ TEST(DocumentReadArguments, RejectsAHandleOfAnotherDocument)
     const auto foreign = other.open(nullptr);
     const auto foreign_child = other.insert(foreign, nullptr, {0x01});
 
-    const tlv_node_t *out = unchanged_node();
-    EXPECT_EQ(TLV_ERR_INVALID_ARG, tlv_document_first_child(t.document, foreign, &out));
-    EXPECT_EQ(TLV_ERR_INVALID_ARG, tlv_document_last_child(t.document, foreign, &out));
-    EXPECT_EQ(TLV_ERR_INVALID_ARG, tlv_document_next_sibling(t.document, foreign, &out));
-    EXPECT_EQ(TLV_ERR_INVALID_ARG, tlv_document_prev_sibling(t.document, foreign_child, &out));
-    EXPECT_EQ(TLV_ERR_INVALID_ARG, tlv_document_parent(t.document, foreign_child, &out));
-    tlv_kind_t kind = TLV_KIND_PRIMITIVE;
-    EXPECT_EQ(TLV_ERR_INVALID_ARG, tlv_document_kind(t.document, foreign, &kind));
-    EXPECT_EQ(TLV_KIND_PRIMITIVE, kind);
+    const opentlv_document_node_t *out = unchanged_node();
+    EXPECT_EQ(OPENTLV_ERR_INVALID_ARG, opentlv_document_first_child(t.document, foreign, &out));
+    EXPECT_EQ(OPENTLV_ERR_INVALID_ARG, opentlv_document_last_child(t.document, foreign, &out));
+    EXPECT_EQ(OPENTLV_ERR_INVALID_ARG, opentlv_document_next_sibling(t.document, foreign, &out));
+    EXPECT_EQ(OPENTLV_ERR_INVALID_ARG,
+              opentlv_document_prev_sibling(t.document, foreign_child, &out));
+    EXPECT_EQ(OPENTLV_ERR_INVALID_ARG, opentlv_document_parent(t.document, foreign_child, &out));
+    opentlv_kind_t kind = OPENTLV_KIND_PRIMITIVE;
+    EXPECT_EQ(OPENTLV_ERR_INVALID_ARG, opentlv_document_kind(t.document, foreign, &kind));
+    EXPECT_EQ(OPENTLV_KIND_PRIMITIVE, kind);
     const uint8_t marker = 0xEE;
-    tlv_element_t element{{&marker, 7}, {&marker, 9}};
-    EXPECT_EQ(TLV_ERR_INVALID_ARG, tlv_document_element(t.document, foreign, &element));
+    opentlv_element_t element{{&marker, 7}, {&marker, 9}};
+    EXPECT_EQ(OPENTLV_ERR_INVALID_ARG, opentlv_document_element(t.document, foreign, &element));
     EXPECT_EQ(&marker, element.tag.data);
     EXPECT_EQ(9U, element.value.size);
 
     const uint8_t byte = 0x01;
-    const tlv_tag_t tag{&byte, 1};
+    const opentlv_tag_t tag{&byte, 1};
     const struct {
-        const tlv_node_t *parent;
-        const tlv_node_t *after;
+        const opentlv_document_node_t *parent;
+        const opentlv_document_node_t *after;
     } invalid[] = {
         {foreign, nullptr},       // A parent of another document.
         {nullptr, foreign},       // A root of another document.
@@ -467,19 +482,19 @@ TEST(DocumentReadArguments, RejectsAHandleOfAnotherDocument)
         {child, root},            // The parent's own parent.
     };
     for (const auto &check : invalid) {
-        EXPECT_EQ(TLV_ERR_INVALID_ARG,
-                  tlv_document_find_child(t.document, check.parent, check.after, &tag, &out));
+        EXPECT_EQ(OPENTLV_ERR_INVALID_ARG,
+                  opentlv_document_find_child(t.document, check.parent, check.after, &tag, &out));
     }
     // The handles are checked before the tag, and null arguments before both.
-    const tlv_tag_t wide{&byte, 2}, missing{nullptr, 1};
-    EXPECT_EQ(TLV_ERR_INVALID_ARG,
-              tlv_document_find_child(t.document, foreign, nullptr, &wide, &out));
-    EXPECT_EQ(TLV_ERR_INVALID_ARG,
-              tlv_document_find_child(t.document, root, grandchild, &missing, &out));
-    EXPECT_EQ(TLV_ERR_NULL_ARG,
-              tlv_document_find_child(t.document, foreign, nullptr, nullptr, &out));
-    EXPECT_EQ(TLV_ERR_NULL_ARG, tlv_document_next_sibling(t.document, foreign, nullptr));
-    EXPECT_EQ(TLV_ERR_NULL_ARG, tlv_document_element(nullptr, foreign, &element));
+    const opentlv_tag_t wide{&byte, 2}, missing{nullptr, 1};
+    EXPECT_EQ(OPENTLV_ERR_INVALID_ARG,
+              opentlv_document_find_child(t.document, foreign, nullptr, &wide, &out));
+    EXPECT_EQ(OPENTLV_ERR_INVALID_ARG,
+              opentlv_document_find_child(t.document, root, grandchild, &missing, &out));
+    EXPECT_EQ(OPENTLV_ERR_NULL_ARG,
+              opentlv_document_find_child(t.document, foreign, nullptr, nullptr, &out));
+    EXPECT_EQ(OPENTLV_ERR_NULL_ARG, opentlv_document_next_sibling(t.document, foreign, nullptr));
+    EXPECT_EQ(OPENTLV_ERR_NULL_ARG, opentlv_document_element(nullptr, foreign, &element));
     EXPECT_EQ(unchanged_node(), out);
 
     // Each document still answers for its own nodes.
@@ -487,10 +502,11 @@ TEST(DocumentReadArguments, RejectsAHandleOfAnotherDocument)
     EXPECT_EQ(child, find(t.document, root, nullptr, {container}));
 }
 
-using link_map = std::map<const tlv_node_t *, std::vector<const void *>>;
+using link_map = std::map<const opentlv_document_node_t *, std::vector<const void *>>;
 
 // The links and owned bytes of first, its siblings and their descendants.
-void snapshot(const tlv_document_t *document, const tlv_node_t *first, link_map &links)
+void snapshot(const opentlv_document_t *document, const opentlv_document_node_t *first,
+              link_map &links)
 {
     for (auto node = first; node;) {
         fixture_node_t state{};
@@ -507,7 +523,7 @@ void snapshot(const tlv_document_t *document, const tlv_node_t *first, link_map 
     }
 }
 
-link_map snapshot(const tlv_document_t *document)
+link_map snapshot(const opentlv_document_t *document)
 {
     fixture_document_t state{};
     fixture_inspect_document(document, &state);
@@ -534,22 +550,23 @@ TEST(DocumentReads, NeverAllocateReleaseClassifyOrChangeTheDocument)
 
     // Every successful and failing read of every node.
     const uint8_t byte = 0x01;
-    const tlv_tag_t tag{&byte, 1}, wide{&byte, 2};
+    const opentlv_tag_t tag{&byte, 1}, wide{&byte, 2};
     for (const auto &entry : links) {
         const auto node = entry.first;
         children(t.document, node);
         find_all(t.document, node, {0x01});
         kind_of(t.document, node);
         element_of(t.document, node);
-        const tlv_node_t *out = nullptr;
-        EXPECT_EQ(TLV_ERR_INVALID_TAG_SIZE,
-                  tlv_document_find_child(t.document, node, nullptr, &wide, &out));
-        EXPECT_EQ(TLV_ERR_INVALID_ARG, tlv_document_find_child(t.document, node, node, &tag, &out));
+        const opentlv_document_node_t *out = nullptr;
+        EXPECT_EQ(OPENTLV_ERR_INVALID_TAG_SIZE,
+                  opentlv_document_find_child(t.document, node, nullptr, &wide, &out));
+        EXPECT_EQ(OPENTLV_ERR_INVALID_ARG,
+                  opentlv_document_find_child(t.document, node, node, &tag, &out));
     }
     children(t.document, nullptr);
     find_all(t.document, nullptr, {0x02});
     uint64_t revision = 1;
-    EXPECT_EQ(TLV_OK, tlv_document_revision(t.document, &revision));
+    EXPECT_EQ(OPENTLV_OK, opentlv_document_revision(t.document, &revision));
     EXPECT_EQ(0U, revision);
 
     EXPECT_EQ(requests, t.storage.requests);
@@ -569,7 +586,7 @@ TEST(DocumentNavigation, ClimbsAndWalksTreesAThousandNodesDeepAndWide)
 {
     constexpr size_t count = 1000;
     tree t;
-    const tlv_node_t *deepest = nullptr;
+    const opentlv_document_node_t *deepest = nullptr;
     for (size_t depth = 0; depth < count; ++depth) {
         deepest = t.open(deepest);
     }
@@ -584,7 +601,7 @@ TEST(DocumentNavigation, ClimbsAndWalksTreesAThousandNodesDeepAndWide)
     EXPECT_EQ(count, levels);
     levels = 0;
     auto node = top;
-    for (; kind_of(t.document, node) == TLV_KIND_CONSTRUCTED; node = first(t.document, node)) {
+    for (; kind_of(t.document, node) == OPENTLV_KIND_CONSTRUCTED; node = first(t.document, node)) {
         ++levels;
     }
     EXPECT_EQ(leaf, node);

@@ -9,26 +9,23 @@
 #include <cstdio>
 #include <cstdlib>
 
-namespace core = opentlv::core;
-namespace io = opentlv::io;
-
 int main()
 {
     const std::array<std::uint8_t, 2> tag{{0x12, 0x34}};
     const std::array<std::uint8_t, 3> value{{0xAA, 0xBB, 0xCC}};
-    const core::fixed_format format{{tag.size()}, {2, core::byte_order::big_endian}};
-    const core::element_view element{{tag.data(), tag.size()}, {value.data(), value.size()}};
+    const opentlv::fixed_format format{{tag.size()}, {2, opentlv::byte_order::big_endian}};
+    const opentlv::element_view element{{tag.data(), tag.size()}, {value.data(), value.size()}};
 
     std::array<std::uint8_t, 16> wire{};
-    io::writer writer;
+    opentlv::writer writer;
     auto result = writer.init(format, {wire.data(), wire.size()});
-    if (result != core::result::ok) {
-        std::fprintf(stderr, "writer initialization failed (%s)\n", core::result_string(result));
+    if (result != opentlv::result::ok) {
+        std::fprintf(stderr, "writer initialization failed (%s)\n", opentlv::result_string(result));
         return EXIT_FAILURE;
     }
     result = writer.write(element);
-    if (result != core::result::ok) {
-        std::fprintf(stderr, "could not write element (%s)\n", core::result_string(result));
+    if (result != opentlv::result::ok) {
+        std::fprintf(stderr, "could not write element (%s)\n", opentlv::result_string(result));
         return EXIT_FAILURE;
     }
 

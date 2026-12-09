@@ -14,7 +14,7 @@ namespace opentlv_bench {
 
 struct workload {
     bench_operation operation;
-    tlv_fixed_length_t field;
+    opentlv_fixed_length_t field;
     size_t offset;
     size_t payload_size;
     bool complete;

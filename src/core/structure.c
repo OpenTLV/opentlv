@@ -3,27 +3,27 @@
 
 #include "opentlv/core/structure.h"
 
-/* Not a tlv_kind_t enumerator, so a callback that stores nothing is detected. */
-#define UNCLASSIFIED ((tlv_kind_t)2)
+/* Not an opentlv_kind_t enumerator, so a callback that stores nothing is detected. */
+#define UNCLASSIFIED ((opentlv_kind_t)2)
 
-tlv_result_t tlv_classify(const tlv_classifier_t *classifier, const tlv_tag_t *tag,
-                          tlv_kind_t *kind)
+opentlv_result_t opentlv_classifier_classify(const opentlv_classifier_t *classifier,
+                                             const opentlv_tag_t *tag, opentlv_kind_t *kind)
 {
     if (!classifier || !classifier->classify || !tag || !kind || (!tag->data && tag->size != 0)) {
-        return TLV_ERR_NULL_ARG;
+        return OPENTLV_ERR_NULL_ARG;
     }
-    tlv_kind_t candidate = UNCLASSIFIED;
-    const tlv_result_t result = classifier->classify(classifier->context, tag, &candidate);
-    if (result == TLV_END) {
-        /* TLV_END is reserved for the end of a reader's input. */
-        return TLV_ERR_INVALID_ARG;
+    opentlv_kind_t candidate = UNCLASSIFIED;
+    const opentlv_result_t result = classifier->classify(classifier->context, tag, &candidate);
+    if (result == OPENTLV_END) {
+        /* OPENTLV_END is reserved for the end of a reader's input. */
+        return OPENTLV_ERR_INVALID_ARG;
     }
-    if (result != TLV_OK) {
+    if (result != OPENTLV_OK) {
         return result;
     }
-    if (candidate != TLV_KIND_PRIMITIVE && candidate != TLV_KIND_CONSTRUCTED) {
-        return TLV_ERR_INVALID_ARG;
+    if (candidate != OPENTLV_KIND_PRIMITIVE && candidate != OPENTLV_KIND_CONSTRUCTED) {
+        return OPENTLV_ERR_INVALID_ARG;
     }
     *kind = candidate;
-    return TLV_OK;
+    return OPENTLV_OK;
 }

@@ -11,136 +11,145 @@
  */
 
 /* The checks of a read that requires a node and an output, in contract order. */
-static tlv_result_t check_node(const tlv_document_t *document, const tlv_node_t *node,
-                               const void *output)
+static opentlv_result_t check_node(const opentlv_document_t *document,
+                                   const opentlv_document_node_t *node, const void *output)
 {
     if (!document || !node || !output) {
-        return TLV_ERR_NULL_ARG;
+        return OPENTLV_ERR_NULL_ARG;
     }
-    return node_foreign(document, node) ? TLV_ERR_INVALID_ARG : TLV_OK;
+    return opentlv_document_node_foreign(document, node) ? OPENTLV_ERR_INVALID_ARG : OPENTLV_OK;
 }
 
 /* The checks of a read whose parent may be null for the roots. */
-static tlv_result_t check_parent(const tlv_document_t *document, const tlv_node_t *parent,
-                                 const void *output)
+static opentlv_result_t check_parent(const opentlv_document_t *document,
+                                     const opentlv_document_node_t *parent, const void *output)
 {
     if (!document || !output) {
-        return TLV_ERR_NULL_ARG;
+        return OPENTLV_ERR_NULL_ARG;
     }
-    return node_foreign(document, parent) ? TLV_ERR_INVALID_ARG : TLV_OK;
+    return opentlv_document_node_foreign(document, parent) ? OPENTLV_ERR_INVALID_ARG : OPENTLV_OK;
 }
 
 /* A primitive node never links children, so both of its ends are null. */
-static const tlv_node_t *first_of(const tlv_document_t *document, const tlv_node_t *parent)
+static const opentlv_document_node_t *first_of(const opentlv_document_t *document,
+                                               const opentlv_document_node_t *parent)
 {
     return parent ? parent->first_child : document->first;
 }
 
-tlv_result_t tlv_document_first_child(const tlv_document_t *document, const tlv_node_t *parent,
-                                      const tlv_node_t **child)
+opentlv_result_t opentlv_document_first_child(const opentlv_document_t *document,
+                                              const opentlv_document_node_t *parent,
+                                              const opentlv_document_node_t **child)
 {
-    const tlv_result_t result = check_parent(document, parent, child);
-    if (result == TLV_OK) {
+    const opentlv_result_t result = check_parent(document, parent, child);
+    if (result == OPENTLV_OK) {
         *child = first_of(document, parent);
     }
     return result;
 }
 
-tlv_result_t tlv_document_last_child(const tlv_document_t *document, const tlv_node_t *parent,
-                                     const tlv_node_t **child)
+opentlv_result_t opentlv_document_last_child(const opentlv_document_t *document,
+                                             const opentlv_document_node_t *parent,
+                                             const opentlv_document_node_t **child)
 {
-    const tlv_result_t result = check_parent(document, parent, child);
-    if (result == TLV_OK) {
+    const opentlv_result_t result = check_parent(document, parent, child);
+    if (result == OPENTLV_OK) {
         *child = parent ? parent->last_child : document->last;
     }
     return result;
 }
 
-tlv_result_t tlv_document_next_sibling(const tlv_document_t *document, const tlv_node_t *node,
-                                       const tlv_node_t **sibling)
+opentlv_result_t opentlv_document_next_sibling(const opentlv_document_t *document,
+                                               const opentlv_document_node_t *node,
+                                               const opentlv_document_node_t **sibling)
 {
-    const tlv_result_t result = check_node(document, node, sibling);
-    if (result == TLV_OK) {
+    const opentlv_result_t result = check_node(document, node, sibling);
+    if (result == OPENTLV_OK) {
         *sibling = node->next;
     }
     return result;
 }
 
-tlv_result_t tlv_document_prev_sibling(const tlv_document_t *document, const tlv_node_t *node,
-                                       const tlv_node_t **sibling)
+opentlv_result_t opentlv_document_prev_sibling(const opentlv_document_t *document,
+                                               const opentlv_document_node_t *node,
+                                               const opentlv_document_node_t **sibling)
 {
-    const tlv_result_t result = check_node(document, node, sibling);
-    if (result == TLV_OK) {
+    const opentlv_result_t result = check_node(document, node, sibling);
+    if (result == OPENTLV_OK) {
         *sibling = node->prev;
     }
     return result;
 }
 
-tlv_result_t tlv_document_parent(const tlv_document_t *document, const tlv_node_t *node,
-                                 const tlv_node_t **parent)
+opentlv_result_t opentlv_document_parent(const opentlv_document_t *document,
+                                         const opentlv_document_node_t *node,
+                                         const opentlv_document_node_t **parent)
 {
-    const tlv_result_t result = check_node(document, node, parent);
-    if (result == TLV_OK) {
+    const opentlv_result_t result = check_node(document, node, parent);
+    if (result == OPENTLV_OK) {
         *parent = node->parent;
     }
     return result;
 }
 
-tlv_result_t tlv_document_kind(const tlv_document_t *document, const tlv_node_t *node,
-                               tlv_kind_t *kind)
+opentlv_result_t opentlv_document_kind(const opentlv_document_t *document,
+                                       const opentlv_document_node_t *node, opentlv_kind_t *kind)
 {
-    const tlv_result_t result = check_node(document, node, kind);
-    if (result == TLV_OK) {
+    const opentlv_result_t result = check_node(document, node, kind);
+    if (result == OPENTLV_OK) {
         *kind = node->kind;
     }
     return result;
 }
 
-tlv_result_t tlv_document_element(const tlv_document_t *document, const tlv_node_t *node,
-                                  tlv_element_t *element)
+opentlv_result_t opentlv_document_element(const opentlv_document_t *document,
+                                          const opentlv_document_node_t *node,
+                                          opentlv_element_t *element)
 {
-    const tlv_result_t result = check_node(document, node, element);
-    if (result != TLV_OK) {
+    const opentlv_result_t result = check_node(document, node, element);
+    if (result != OPENTLV_OK) {
         return result;
     }
     const size_t tag_size = document->format.identifier.size;
-    element->tag.data = node_bytes(node);
+    element->tag.data = opentlv_document_node_bytes(node);
     element->tag.size = tag_size;
     element->value.data = NULL;
     element->value.size = 0;
-    if (node->kind == TLV_KIND_PRIMITIVE) {
+    if (node->kind == OPENTLV_KIND_PRIMITIVE) {
         /* The payload follows the tag, even when it is empty. */
-        element->value.data = node_bytes(node) + tag_size;
+        element->value.data = opentlv_document_node_bytes(node) + tag_size;
         element->value.size = node->value_size;
     }
-    return TLV_OK;
+    return OPENTLV_OK;
 }
 
-tlv_result_t tlv_document_find_child(const tlv_document_t *document, const tlv_node_t *parent,
-                                     const tlv_node_t *after, const tlv_tag_t *tag,
-                                     const tlv_node_t **match)
+opentlv_result_t opentlv_document_find_child(const opentlv_document_t *document,
+                                             const opentlv_document_node_t *parent,
+                                             const opentlv_document_node_t *after,
+                                             const opentlv_tag_t *tag,
+                                             const opentlv_document_node_t **match)
 {
     if (!document || !tag || !match) {
-        return TLV_ERR_NULL_ARG;
+        return OPENTLV_ERR_NULL_ARG;
     }
     /* after must be a direct child of parent, or a root when parent is null. */
-    if (node_foreign(document, parent) || node_foreign(document, after) ||
+    if (opentlv_document_node_foreign(document, parent) || opentlv_document_node_foreign(document, after) ||
         (after && after->parent != parent)) {
-        return TLV_ERR_INVALID_ARG;
+        return OPENTLV_ERR_INVALID_ARG;
     }
-    /* The tag is checked in the order of tlv_fixed_element_size. */
+    /* The tag is checked in the order of opentlv_fixed_format_element_size. */
     if (!tag->data && tag->size != 0) {
-        return TLV_ERR_NULL_ARG;
+        return OPENTLV_ERR_NULL_ARG;
     }
     /* A valid format has a positive tag width, so a null tag never has it. */
     const size_t tag_size = document->format.identifier.size;
     if (!tag->data || tag->size != tag_size) {
-        return TLV_ERR_INVALID_TAG_SIZE;
+        return OPENTLV_ERR_INVALID_TAG_SIZE;
     }
-    const tlv_node_t *child = after ? after->next : first_of(document, parent);
-    while (child && memcmp(node_bytes(child), tag->data, tag_size) != 0) {
+    const opentlv_document_node_t *child = after ? after->next : first_of(document, parent);
+    while (child && memcmp(opentlv_document_node_bytes(child), tag->data, tag_size) != 0) {
         child = child->next;
     }
     *match = child;
-    return TLV_OK;
+    return OPENTLV_OK;
 }

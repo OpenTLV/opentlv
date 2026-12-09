@@ -10,7 +10,7 @@
 #include "opentlv/core/result.hpp"
 #include <cstddef>
 
-namespace opentlv::core {
+namespace opentlv {
 
 /** Fixed TLV wire layout. The format owns both field configurations. */
 struct fixed_format {
@@ -18,12 +18,12 @@ struct fixed_format {
     fixed_length length{};
 };
 
-[[nodiscard]] constexpr tlv_fixed_format_t to_c(const fixed_format &format) noexcept
+[[nodiscard]] constexpr opentlv_fixed_format_t to_c(const fixed_format &format) noexcept
 {
     return {to_c(format.identifier), to_c(format.length)};
 }
 
-[[nodiscard]] constexpr fixed_format from_c(const tlv_fixed_format_t &format) noexcept
+[[nodiscard]] constexpr fixed_format from_c(const opentlv_fixed_format_t &format) noexcept
 {
     return {from_c(format.identifier), from_c(format.length)};
 }
@@ -32,7 +32,7 @@ struct fixed_format {
 [[nodiscard]] inline result header_size(const fixed_format &format, std::size_t &size) noexcept
 {
     const auto config = to_c(format);
-    return from_c(tlv_fixed_header_size(&config, &size));
+    return from_c(opentlv_fixed_format_header_size(&config, &size));
 }
 
 /** Measure the complete element without reading its bytes. Failure preserves size. */
@@ -41,9 +41,9 @@ struct fixed_format {
 {
     const auto config = to_c(format);
     const auto source = to_c(element);
-    return from_c(tlv_fixed_element_size(&config, &source, &size));
+    return from_c(opentlv_fixed_format_element_size(&config, &source, &size));
 }
 
-} // namespace opentlv::core
+} // namespace opentlv
 
 #endif /* OPENTLV_CORE_FORMATS_FIXED_HPP */

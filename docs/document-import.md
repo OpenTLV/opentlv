@@ -1,7 +1,7 @@
 # Document import contracts
 
 Wire import turns Fixed TLV input into an owned [Document](document.md).
-`tlv_document_parse` reads one complete input buffer into a new document.
+`opentlv_document_parse` reads one complete input buffer into a new document.
 A builder takes [structural events](structural-io.md#structural-events) one
 at a time and publishes the document when the caller finishes it, so a
 stream of roots can be imported as its buffers arrive. Parsing frames every
@@ -19,7 +19,7 @@ covers this work and [encoding](document-encode.md).
 
 | Header | Contents |
 | --- | --- |
-| `opentlv/document/import.h` | The opaque builder type, `tlv_document_parse`, the wire-backed edits, the four builder functions and source locations. |
+| `opentlv/document/import.h` | The opaque builder type, `opentlv_document_parse`, the wire-backed edits, the four builder functions and source locations. |
 
 The import header includes `opentlv/document/document.h` and Core headers
 only. Events, frames and classifiers are Core types, so a consumer compiles
@@ -40,44 +40,44 @@ frames and reads the first child of the first root from the document.
 #include <opentlv/document/import.h>
 
 /* Tags 20 and 21 are constructed. Every other one-byte tag is primitive. */
-static tlv_result_t classify(void *context, const tlv_tag_t *tag, tlv_kind_t *kind)
+static opentlv_result_t classify(void *context, const opentlv_tag_t *tag, opentlv_kind_t *kind)
 {
     (void)context;
-    *kind = (tag->data[0] == 0x20 || tag->data[0] == 0x21) ? TLV_KIND_CONSTRUCTED
-                                                           : TLV_KIND_PRIMITIVE;
-    return TLV_OK;
+    *kind = (tag->data[0] == 0x20 || tag->data[0] == 0x21) ? OPENTLV_KIND_CONSTRUCTED
+                                                           : OPENTLV_KIND_PRIMITIVE;
+    return OPENTLV_OK;
 }
 
 int main(void)
 {
     /* Format, classifier, default allocator, depth, node and size limits, flags. */
-    const tlv_document_options_t options = {
-        {{1}, {1, TLV_BYTE_ORDER_BIG_ENDIAN}}, {classify, NULL}, NULL, 2, 64, 255, 0};
+    const opentlv_document_options_t options = {
+        {{1}, {1, OPENTLV_BYTE_ORDER_BIG_ENDIAN}}, {classify, NULL}, NULL, 2, 64, 255, 0};
     const uint8_t input[] = {0x20, 0x05, 0x01, 0x01, 0xAA, 0x21, 0x00, 0x02, 0x00};
-    tlv_frame_t frames[2]; /* One frame per level of nesting. */
-    tlv_element_t element = {{NULL, 0}, {NULL, 0}};
-    tlv_document_t *document = NULL;
-    const tlv_node_t *root = NULL, *child = NULL;
-    tlv_result_t result = tlv_document_parse(&options, input, sizeof input, frames, 2, &document);
-    if (result == TLV_OK) {
-        result = tlv_document_first_child(document, NULL, &root);
+    opentlv_frame_t frames[2]; /* One frame per level of nesting. */
+    opentlv_element_t element = {{NULL, 0}, {NULL, 0}};
+    opentlv_document_t *document = NULL;
+    const opentlv_document_node_t *root = NULL, *child = NULL;
+    opentlv_result_t result = opentlv_document_parse(&options, input, sizeof input, frames, 2, &document);
+    if (result == OPENTLV_OK) {
+        result = opentlv_document_first_child(document, NULL, &root);
     }
-    if (result == TLV_OK) {
-        result = tlv_document_first_child(document, root, &child);
+    if (result == OPENTLV_OK) {
+        result = opentlv_document_first_child(document, root, &child);
     }
-    if (result == TLV_OK) {
+    if (result == OPENTLV_OK) {
         /* The view points into the document's copy of 01 = AA, not into input. */
-        result = tlv_document_element(document, child, &element);
+        result = opentlv_document_element(document, child, &element);
     }
-    tlv_document_destroy(document);
-    return result == TLV_OK && element.value.size == 1 ? 0 : 1;
+    opentlv_document_destroy(document);
+    return result == OPENTLV_OK && element.value.size == 1 ? 0 : 1;
 }
 ```
 
 ## Parsing a complete input
 
-`tlv_document_parse` creates a document from `options` as
-[`tlv_document_create`](document.md#creating-a-document) does. It then reads
+`opentlv_document_parse` creates a document from `options` as
+[`opentlv_document_create`](document.md#creating-a-document) does. It then reads
 `data[0..size)` with a Tree Reader that uses `options->format`,
 `options->classifier` and the caller's workspace, and turns each event into
 a node.
@@ -88,8 +88,8 @@ a node.
 | `ELEMENT` | Append a primitive node with copies of the tag and payload. |
 | `END` | Close the innermost open node. |
 
-When the reader returns `TLV_END`, the parse stores the document in
-`*document` and returns `TLV_OK`. The new document has these properties:
+When the reader returns `OPENTLV_END`, the parse stores the document in
+`*document` and returns `OPENTLV_OK`. The new document has these properties:
 
 - Its roots are the input's root elements, and each node's children are
   the element's children, in wire order. Duplicate tags stay, and nothing is
@@ -110,36 +110,36 @@ be null. Any number of roots is valid.
 
 The document copies every tag and primitive payload during the call. The
 input need only stay valid and unchanged until the call returns, and no node
-points into it. A document created with `TLV_DOCUMENT_SOURCE_LOCATIONS`
+points into it. A document created with `OPENTLV_DOCUMENT_FLAG_SOURCE_LOCATIONS`
 records where each node lay in the input, as described under
 [source locations](#source-locations).
 
 ### Workspace and limits
 
 The caller supplies the Tree Reader's workspace, `capacity` frames of
-`tlv_frame_t`, as described in [depth and workspace](structural-io.md#depth-and-workspace).
+`opentlv_frame_t`, as described in [depth and workspace](structural-io.md#depth-and-workspace).
 It is scratch storage for the call, and its contents are unspecified
 afterwards. It must not overlap the input. `frames` can be null when
 `capacity` is zero, which parses flat input.
 
 A constructed element at depth *d* occupies frame *d* of the workspace and
 must lie below the document's `max_depth`, so both *d* < `capacity` and
-*d* < `max_depth` must hold. The parse returns `TLV_ERR_DEPTH` at the first
+*d* < `max_depth` must hold. The parse returns `OPENTLV_ERR_DEPTH` at the first
 constructed element that breaks either. Pass `max_depth` frames when that many fit in memory. With a larger
 `max_depth`, such as `SIZE_MAX`, the workspace capacity is the depth limit
 of the parse. A primitive element can be a child of the deepest open
 element.
 
 The other [document limits](document.md#limits-and-checked-arithmetic) apply
-as each node is added. `TLV_ERR_LIMIT` is returned at the first element that
+as each node is added. `OPENTLV_ERR_LIMIT` is returned at the first element that
 would make the live nodes exceed `max_nodes`, or the encoding exceed
 `max_size`. After each `BEGIN` or `ELEMENT`, the document's encoding is as
 long as the input up to the end of that header or payload. The size limit
 therefore stops the parse at the first `BEGIN` whose header, or `ELEMENT`
 whose payload, ends past byte `max_size` of the input. Every parsed element
 fits the format's length field, and every parent's length covers its
-children, so parsing never returns `TLV_ERR_INVALID_LENGTH` or
-`TLV_ERR_OVERFLOW` for input bytes.
+children, so parsing never returns `OPENTLV_ERR_INVALID_LENGTH` or
+`OPENTLV_ERR_OVERFLOW` for input bytes.
 
 Parsing allocates only the document's record and its nodes' storage,
 through the options' [allocator](document.md#allocation). It allocates no
@@ -158,23 +158,23 @@ allocator may have been called.
 
 The parse checks, in this order:
 
-1. `TLV_ERR_NULL_ARG` for a null `options` or `document`, a missing
+1. `OPENTLV_ERR_NULL_ARG` for a null `options` or `document`, a missing
    classifier callback, an allocator with a missing callback, a null `data`
    with a nonzero `size`, or a null `frames` with a nonzero `capacity`.
-2. The format: `TLV_ERR_INVALID_ARG` or `TLV_ERR_OVERFLOW`, as in
-   `tlv_document_create`.
-3. `TLV_ERR_ALLOCATION` for the document's record, before any input is read.
+2. The format: `OPENTLV_ERR_INVALID_ARG` or `OPENTLV_ERR_OVERFLOW`, as in
+   `opentlv_document_create`.
+3. `OPENTLV_ERR_ALLOCATION` for the document's record, before any input is read.
 4. Each element in wire order, stopping at the first that fails. For one
    element:
    1. Framing within its parent's value, or within the input for a root:
-      `TLV_ERR_TRUNCATED` for a root that extends past the input, or
-      `TLV_ERR_NESTING` for a child that extends past its parent.
-   2. Classification. A classifier error is returned unchanged. `TLV_END`
-      or no valid kind becomes `TLV_ERR_INVALID_ARG`.
-   3. `TLV_ERR_DEPTH` for a constructed element at a depth of `capacity` or
+      `OPENTLV_ERR_TRUNCATED` for a root that extends past the input, or
+      `OPENTLV_ERR_NESTING` for a child that extends past its parent.
+   2. Classification. A classifier error is returned unchanged. `OPENTLV_END`
+      or no valid kind becomes `OPENTLV_ERR_INVALID_ARG`.
+   3. `OPENTLV_ERR_DEPTH` for a constructed element at a depth of `capacity` or
       more, or of `max_depth` or more.
-   4. `TLV_ERR_LIMIT` for `max_nodes`, then for `max_size`.
-   5. `TLV_ERR_ALLOCATION` for the node's storage.
+   4. `OPENTLV_ERR_LIMIT` for `max_nodes`, then for `max_size`.
+   5. `OPENTLV_ERR_ALLOCATION` for the node's storage.
 
 Elements after the failing one are neither read nor classified. The parse
 returns the result of a [builder](#building-from-events) that receives the
@@ -182,7 +182,7 @@ Tree Reader's events and then finishes. The builder would classify each
 element a second time, and the parse does not.
 
 The parse reports no diagnostic. To locate malformed input, read it with
-`tlv_tree_reader_next_with_diagnostic` and pass the events to a builder.
+`opentlv_tree_reader_next_with_diagnostic` and pass the events to a builder.
 The classifier can cancel a parse by returning an error, for example a code
 that OpenTLV does not assign. The parse returns that code unchanged and
 publishes nothing.
@@ -194,10 +194,10 @@ cannot reach the unfinished document, so it has no handles or views of it.
 
 | Function | Effect |
 | --- | --- |
-| `tlv_document_builder_create` | Validate and copy the options as `tlv_document_create` does, and create a builder with an empty, unfinished document. It returns the same results. On failure `*builder` is unchanged and nothing remains allocated. |
-| `tlv_document_builder_add` | Add one event to the unfinished document. |
-| `tlv_document_builder_finish` | Publish the document when no node is open. |
-| `tlv_document_builder_destroy` | Release the builder and any document it has not published. A null builder is ignored. |
+| `opentlv_document_builder_create` | Validate and copy the options as `opentlv_document_create` does, and create a builder with an empty, unfinished document. It returns the same results. On failure `*builder` is unchanged and nothing remains allocated. |
+| `opentlv_document_builder_add` | Add one event to the unfinished document. |
+| `opentlv_document_builder_finish` | Publish the document when no node is open. |
+| `opentlv_document_builder_destroy` | Release the builder and any document it has not published. A null builder is ignored. |
 
 ### Events
 
@@ -219,28 +219,28 @@ Each `BEGIN` or `ELEMENT` is checked like an
 open node, after the checks of the event itself. Adding an event checks, in
 this order:
 
-1. `TLV_ERR_NULL_ARG` for a null `builder` or `event`.
-2. `TLV_ERR_INVALID_ARG` after a successful finish, for an unknown event
+1. `OPENTLV_ERR_NULL_ARG` for a null `builder` or `event`.
+2. `OPENTLV_ERR_INVALID_ARG` after a successful finish, for an unknown event
    kind, or for an `END` with no open node.
 3. The tag of a `BEGIN`, or the tag and payload of an `ELEMENT`, in the
-   order used by [`tlv_fixed_element_size`](fixed-tlv.md#checking-boundaries):
-   `TLV_ERR_NULL_ARG` for null bytes with a nonzero size,
-   `TLV_ERR_INVALID_TAG_SIZE`, `TLV_ERR_NATIVE_SIZE`,
-   `TLV_ERR_INVALID_LENGTH` and `TLV_ERR_OVERFLOW`.
-4. Only when the document records source locations: `TLV_ERR_OVERFLOW` when
+   order used by [`opentlv_fixed_format_element_size`](fixed-tlv.md#checking-boundaries):
+   `OPENTLV_ERR_NULL_ARG` for null bytes with a nonzero size,
+   `OPENTLV_ERR_INVALID_TAG_SIZE`, `OPENTLV_ERR_NATIVE_SIZE`,
+   `OPENTLV_ERR_INVALID_LENGTH` and `OPENTLV_ERR_OVERFLOW`.
+4. Only when the document records source locations: `OPENTLV_ERR_OVERFLOW` when
    the header and the declared value size exceed `SIZE_MAX`, or when the
    location would end past `SIZE_MAX`.
-5. Classification. A classifier error is returned unchanged. `TLV_END` or
-   no valid kind becomes `TLV_ERR_INVALID_ARG`. A `BEGIN` whose tag is
+5. Classification. A classifier error is returned unchanged. `OPENTLV_END` or
+   no valid kind becomes `OPENTLV_ERR_INVALID_ARG`. A `BEGIN` whose tag is
    primitive, or an `ELEMENT` whose tag is constructed, returns
-   `TLV_ERR_INVALID_ARG`, even when its payload is empty.
-6. `TLV_ERR_DEPTH` for a `BEGIN` at a depth of `max_depth` or more.
-7. `TLV_ERR_INVALID_LENGTH` when the open root's value would no longer fit
-   the length field, or `TLV_ERR_OVERFLOW` when the open root's encoded size
+   `OPENTLV_ERR_INVALID_ARG`, even when its payload is empty.
+6. `OPENTLV_ERR_DEPTH` for a `BEGIN` at a depth of `max_depth` or more.
+7. `OPENTLV_ERR_INVALID_LENGTH` when the open root's value would no longer fit
+   the length field, or `OPENTLV_ERR_OVERFLOW` when the open root's encoded size
    would exceed `SIZE_MAX`.
-8. `TLV_ERR_LIMIT` for `max_nodes`, then for `max_size`. An encoding longer
+8. `OPENTLV_ERR_LIMIT` for `max_nodes`, then for `max_size`. An encoding longer
    than `SIZE_MAX` exceeds every `max_size`.
-9. `TLV_ERR_ALLOCATION` when the allocator returns null.
+9. `OPENTLV_ERR_ALLOCATION` when the allocator returns null.
 
 A `BEGIN` or `ELEMENT` calls the classifier once, before allocating. An
 `END` never classifies, allocates or fails after step 2. Each event takes
@@ -253,24 +253,24 @@ or destroy the builder. A failure never publishes the unfinished document.
 
 ### Finishing and cancelling
 
-`tlv_document_builder_finish` returns `TLV_ERR_NULL_ARG` for a null
-`builder` or `document`. It returns `TLV_ERR_INVALID_ARG` while a `BEGIN`
+`opentlv_document_builder_finish` returns `OPENTLV_ERR_NULL_ARG` for a null
+`builder` or `document`. It returns `OPENTLV_ERR_INVALID_ARG` while a `BEGIN`
 has no matching `END`, or after a successful finish. On failure the builder
 and `*document` are unchanged. On success `*document` receives the
 document, whose revision is 0. The caller owns it and releases it with
-`tlv_document_destroy`. A builder that has received no events publishes an
+`opentlv_document_destroy`. A builder that has received no events publishes an
 empty document.
 
 After a successful finish, the builder holds no document. Later adds and
-finishes return `TLV_ERR_INVALID_ARG`. The builder must still be destroyed,
+finishes return `OPENTLV_ERR_INVALID_ARG`. The builder must still be destroyed,
 which then releases only the builder. The published document and the
 builder are independent, so either can be destroyed first.
 
-`tlv_document_builder_destroy` cancels a build. It releases the unfinished
+`opentlv_document_builder_destroy` cancels a build. It releases the unfinished
 document, if the builder still holds one, and then the builder. It never
 calls the classifier, never fails and does not recurse. Destroy the builder
 when an event source fails, for example when a Tree Reader returns
-`TLV_ERR_NESTING`.
+`OPENTLV_ERR_NESTING`.
 
 ### Ownership and memory
 
@@ -295,7 +295,7 @@ The Tree Reader [requires complete input](structural-io.md#input-and-output-poli
 in one buffer and does not resume inside an element. The builder does not
 change that: it resumes between events, never inside an element's bytes.
 The reader publishes a root's first event only when the whole root lies in
-its buffer. It returns `TLV_ERR_TRUNCATED` only for a root, before any of
+its buffer. It returns `OPENTLV_ERR_TRUNCATED` only for a root, before any of
 that root's events, and leaves `reader.pos` at the root's first byte. A
 stream of roots that arrives in chunks can therefore be imported one
 complete root at a time:
@@ -303,15 +303,15 @@ complete root at a time:
 1. Create one builder.
 2. Read the buffered bytes with a Tree Reader and pass each event to the
    builder.
-3. After `TLV_END` or `TLV_ERR_TRUNCATED`, every root before `reader.pos`
+3. After `OPENTLV_END` or `OPENTLV_ERR_TRUNCATED`, every root before `reader.pos`
    has been added and no node is open. Keep the bytes from `reader.pos`,
    append the next chunk, and initialize a reader on that buffer.
 4. At the end of the stream, finish the builder. Bytes still kept belong to
    a root that never completed and was never added.
 
-Every other reader result, such as `TLV_ERR_NESTING` or `TLV_ERR_DEPTH`, is
+Every other reader result, such as `OPENTLV_ERR_NESTING` or `OPENTLV_ERR_DEPTH`, is
 final, because more input cannot repair a complete parent. Destroy the
-builder. The recipe relies on the reader's own `TLV_ERR_TRUNCATED`, so a
+builder. The recipe relies on the reader's own `OPENTLV_ERR_TRUNCATED`, so a
 classifier used this way must reject tags with a different result.
 
 The buffer must hold the largest root, because the reader frames a root
@@ -330,59 +330,59 @@ buffer.
 #include <opentlv/io/reader/tree_reader.h>
 #include <string.h>
 
-static tlv_result_t classify(void *context, const tlv_tag_t *tag, tlv_kind_t *kind)
+static opentlv_result_t classify(void *context, const opentlv_tag_t *tag, opentlv_kind_t *kind)
 {
     (void)context;
-    *kind = (tag->data[0] == 0x20 || tag->data[0] == 0x21) ? TLV_KIND_CONSTRUCTED
-                                                           : TLV_KIND_PRIMITIVE;
-    return TLV_OK;
+    *kind = (tag->data[0] == 0x20 || tag->data[0] == 0x21) ? OPENTLV_KIND_CONSTRUCTED
+                                                           : OPENTLV_KIND_PRIMITIVE;
+    return OPENTLV_OK;
 }
 
 /* Add every complete root in buffer[0..*size) and keep the rest at its start. */
-static tlv_result_t add_roots(tlv_document_builder_t *builder, const tlv_document_options_t *options,
-                              uint8_t *buffer, size_t *size, tlv_frame_t *frames, size_t capacity)
+static opentlv_result_t add_roots(opentlv_document_builder_t *builder, const opentlv_document_options_t *options,
+                              uint8_t *buffer, size_t *size, opentlv_frame_t *frames, size_t capacity)
 {
-    tlv_tree_reader_t reader;
-    tlv_event_t event;
-    tlv_result_t result = tlv_tree_reader_init(&reader, buffer, *size, &options->format,
+    opentlv_tree_reader_t reader;
+    opentlv_event_t event;
+    opentlv_result_t result = opentlv_tree_reader_init(&reader, buffer, *size, &options->format,
                                                &options->classifier, frames, capacity);
-    while (result == TLV_OK && (result = tlv_tree_reader_next(&reader, &event)) == TLV_OK) {
-        result = tlv_document_builder_add(builder, &event);
+    while (result == OPENTLV_OK && (result = opentlv_tree_reader_next(&reader, &event)) == OPENTLV_OK) {
+        result = opentlv_document_builder_add(builder, &event);
     }
-    if (result != TLV_END && result != TLV_ERR_TRUNCATED) {
+    if (result != OPENTLV_END && result != OPENTLV_ERR_TRUNCATED) {
         return result; /* Final. The caller destroys the builder. */
     }
     /* No node is open. Keep the bytes of an incomplete root for the next chunk. */
     memmove(buffer, buffer + reader.pos, *size - reader.pos);
     *size -= reader.pos;
-    return TLV_OK;
+    return OPENTLV_OK;
 }
 
 int main(void)
 {
-    const tlv_document_options_t options = {
-        {{1}, {1, TLV_BYTE_ORDER_BIG_ENDIAN}}, {classify, NULL}, NULL, 2, 64, 255, 0};
+    const opentlv_document_options_t options = {
+        {{1}, {1, OPENTLV_BYTE_ORDER_BIG_ENDIAN}}, {classify, NULL}, NULL, 2, 64, 255, 0};
     const uint8_t input[] = {0x20, 0x05, 0x01, 0x01, 0xAA, 0x21, 0x00, 0x02, 0x00};
     const size_t chunks[] = {4, 5}; /* The first chunk ends inside root 20. */
     uint8_t buffer[sizeof input];   /* Room for the kept bytes and the next chunk. */
-    tlv_frame_t frames[2];
+    opentlv_frame_t frames[2];
     size_t size = 0, offset = 0, i;
-    tlv_document_builder_t *builder = NULL;
-    tlv_document_t *document = NULL;
-    tlv_result_t result = tlv_document_builder_create(&options, &builder);
-    for (i = 0; result == TLV_OK && i < 2; ++i) {
+    opentlv_document_builder_t *builder = NULL;
+    opentlv_document_t *document = NULL;
+    opentlv_result_t result = opentlv_document_builder_create(&options, &builder);
+    for (i = 0; result == OPENTLV_OK && i < 2; ++i) {
         memcpy(buffer + size, input + offset, chunks[i]);
         size += chunks[i];
         offset += chunks[i];
         result = add_roots(builder, &options, buffer, &size, frames, 2);
     }
-    if (result == TLV_OK && size == 0) {
+    if (result == OPENTLV_OK && size == 0) {
         /* The document holds both roots, as if the input had been parsed at once. */
-        result = tlv_document_builder_finish(builder, &document);
+        result = opentlv_document_builder_finish(builder, &document);
     }
-    tlv_document_builder_destroy(builder);
-    tlv_document_destroy(document);
-    return result == TLV_OK && size == 0 ? 0 : 1;
+    opentlv_document_builder_destroy(builder);
+    opentlv_document_destroy(document);
+    return result == OPENTLV_OK && size == 0 ? 0 : 1;
 }
 ```
 
@@ -390,9 +390,9 @@ int main(void)
 
 | Function | Input and effect |
 | --- | --- |
-| `tlv_document_insert_constructed` | An element whose tag classifies as constructed and whose value encodes zero or more children. Insert the constructed node and its children before `before`. |
-| `tlv_document_replace_constructed` | The same input as constructed insertion. Replace the target and its descendants in its current position. |
-| `tlv_document_insert_subtree` | The exact encoded span of one primitive or constructed element. Insert it and its descendants before `before`. |
+| `opentlv_document_insert_constructed` | An element whose tag classifies as constructed and whose value encodes zero or more children. Insert the constructed node and its children before `before`. |
+| `opentlv_document_replace_constructed` | The same input as constructed insertion. Replace the target and its descendants in its current position. |
+| `opentlv_document_insert_subtree` | The exact encoded span of one primitive or constructed element. Insert it and its descendants before `before`. |
 
 For insertion, a null `parent` selects the roots and a null `before`
 appends. The parent must be constructed, and `before` must belong to
@@ -414,16 +414,16 @@ destination's ancestors, regardless of workspace capacity.
 ### Selecting an element
 
 A caller can use a Tree Reader to find an element and pass its exact
-encoded span to `tlv_document_insert_subtree`. A `BEGIN` or `ELEMENT`
+encoded span to `opentlv_document_insert_subtree`. A `BEGIN` or `ELEMENT`
 provides its header offset and declared value length. Slice the same
 source buffer at the event's `offset` for the format's header size plus
 `event.element.value.size` bytes. The event's extent has already been
 bounded by the source reader. The caller can use
-[`tlv_tree_reader_skip`](structural-io.md#skipping-an-element) on unrelated
+[`opentlv_tree_reader_skip`](structural-io.md#skipping-an-element) on unrelated
 constructed elements when looking for the selection. Materialization
 reads and validates all descendants of the selected element. Bytes
 outside the supplied span are untouched. An empty span or trailing bytes
-in the span return `TLV_ERR_INVALID_ARG`.
+in the span return `OPENTLV_ERR_INVALID_ARG`.
 
 ### Validation and commit
 
@@ -442,9 +442,9 @@ replacement credits the full old subtree's bytes and node count. The
 root and its descendants are built in detached storage. Each descendant
 is framed and classified, checked against the remaining depth and node
 limits, and allocated in wire order. An incomplete direct child of a
-supplied constructed value returns `TLV_ERR_TRUNCATED`. An incomplete
+supplied constructed value returns `OPENTLV_ERR_TRUNCATED`. An incomplete
 child inside a constructed element read by the Tree Reader returns
-`TLV_ERR_NESTING`.
+`OPENTLV_ERR_NESTING`.
 
 A failure releases all detached nodes and leaves the tree, handles, views,
 revision and optional output unchanged. The classifier and allocator may
@@ -457,20 +457,20 @@ commit and cleanup use no recursion.
 
 ## Source locations
 
-A document created with `TLV_DOCUMENT_SOURCE_LOCATIONS` in the
+A document created with `OPENTLV_DOCUMENT_FLAG_SOURCE_LOCATIONS` in the
 [options](document.md#creating-a-document)' `flags` records where each node
 that it imports from wire input lay in that input. Each recorded location
 uses the structural IO coordinates of the node's `BEGIN` or `ELEMENT`
 [event](structural-io.md#structural-events).
 
-| Member of `tlv_source_location_t` | Meaning |
+| Member of `opentlv_document_source_location_t` | Meaning |
 | --- | --- |
 | `offset` | The first tag byte, counted from the start of the input that the importing call read. |
 | `size` | The header plus the declared value size: the element's encoded size in that input, including its descendants. |
 
-`tlv_document_source_location` stores the location of a node. It returns
-`TLV_ERR_NULL_ARG` for a null `document`, `node` or `location`, and
-`TLV_ERR_INVALID_ARG` for a node of another document. On failure
+`opentlv_document_source_location` stores the location of a node. It returns
+`OPENTLV_ERR_NULL_ARG` for a null `document`, `node` or `location`, and
+`OPENTLV_ERR_INVALID_ARG` for a node of another document. On failure
 `*location` is unchanged. A node without a location gives a zero offset and
 size. Every recorded location has a nonzero size, because a header takes at
 least two bytes. Reading a location never allocates, calls the classifier or
@@ -483,10 +483,10 @@ node.
 
 | Import | Origin of `offset` |
 | --- | --- |
-| `tlv_document_parse` | `data[0]`. Each node's location is its event's extent in the input. |
-| `tlv_document_builder_add` | The event's own `offset`, which the caller chooses. A `BEGIN` spans its header and its declared value size. |
-| `tlv_document_insert_constructed` and `tlv_document_replace_constructed` | The supplied element's encoding, its header followed by its value. The new node lies at offset 0, and its children follow the header. |
-| `tlv_document_insert_subtree` | `data[0]`. The selected element lies at offset 0. |
+| `opentlv_document_parse` | `data[0]`. Each node's location is its event's extent in the input. |
+| `opentlv_document_builder_add` | The event's own `offset`, which the caller chooses. A `BEGIN` spans its header and its declared value size. |
+| `opentlv_document_insert_constructed` and `opentlv_document_replace_constructed` | The supplied element's encoding, its header followed by its value. The new node lies at offset 0, and its children follow the header. |
+| `opentlv_document_insert_subtree` | `data[0]`. The selected element lies at offset 0. |
 
 A location never names its origin. A caller that mixes several imports in
 one document, or wants another origin, adds the position of each input in
@@ -510,18 +510,18 @@ declared size covers its children, or that event offsets match a real input.
 ### Availability and edits
 
 Without the flag, the document stores no location bytes, and every node
-gives a zero location. With it, each node block holds a
-`tlv_source_location_t` after the node's bytes, also for a node without a
+gives a zero location. With it, each node block holds an
+`opentlv_document_source_location_t` after the node's bytes, also for a node without a
 location. Locations live inside the node blocks, so recording them
 allocates no additional blocks and keeps no pointer to the input. A block
-too large for `size_t` with its location fails with `TLV_ERR_ALLOCATION`
+too large for `size_t` with its location fails with `OPENTLV_ERR_ALLOCATION`
 without calling the allocator, as described under
 [allocation](document.md#allocation).
 
 | Operation | Location of the new nodes |
 | --- | --- |
 | Parse, builder `BEGIN` or `ELEMENT`, and wire-backed edits | Recorded as above. |
-| `tlv_document_insert` and `tlv_document_replace` | None. The node is copied from an element, not from wire input. |
+| `opentlv_document_insert` and `opentlv_document_replace` | None. The node is copied from an element, not from wire input. |
 
 A recorded location describes the input at import time and never changes.
 Later insertions, erasures and replacements leave every surviving node's
@@ -535,17 +535,17 @@ without the flag.
 The import header compiles as C++17, and its functions have C linkage. The
 C++17 wrappers of [#125](https://github.com/OpenTLV/opentlv/issues/125)
 follow the [Document requirements](document.md#c17-requirements). A
-move-only builder owner calls `tlv_document_builder_destroy` in its
+move-only builder owner calls `opentlv_document_builder_destroy` in its
 destructor. Parsing and finishing hand the document to a document owner.
-Wrapper operations are `noexcept` and return `[[nodiscard]] core::result`.
+Wrapper operations are `noexcept` and return `[[nodiscard]] opentlv::result`.
 
 ## Compatibility
 
 The [v0.2.0 inventories](api-abi.md#additions-for-v020) record the import
-header, the opaque `tlv_document_builder_t`, `tlv_source_location_t` and
+header, the opaque `opentlv_document_builder_t`, `opentlv_document_source_location_t` and
 the nine declared functions. Source locations add the `uint32_t flags`
-member at the end of `tlv_document_options_t` and its
-`TLV_DOCUMENT_SOURCE_LOCATIONS` bit. Wire import adds no result code.
+member at the end of `opentlv_document_options_t` and its
+`OPENTLV_DOCUMENT_FLAG_SOURCE_LOCATIONS` bit. Wire import adds no result code.
 Code that sets the options member by member must set `flags`, to zero for
 the earlier behavior. A positional initializer that omits it leaves it zero,
 but compilers can warn about the missing member. Later changes follow the
@@ -612,7 +612,7 @@ source.
 The `DocumentSourceLocation` unit tests compare the node blocks of the same
 parse with and without the flag: without it, each block ends with the
 node's tag or payload, and with it each block grows by exactly one
-`tlv_source_location_t`. They check nested parse locations, builder
+`opentlv_document_source_location_t`. They check nested parse locations, builder
 offsets and declared sizes, unknown flags, argument checks, the builder's
 `SIZE_MAX` boundary before classification, and locations relative to
 constructed values and selected spans. After plain and wire-backed edits,

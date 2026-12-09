@@ -9,47 +9,47 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace opentlv::core {
+namespace opentlv {
 
-enum class field {
-    none = TLV_FIELD_NONE,
-    tag = TLV_FIELD_TAG,
-    length = TLV_FIELD_LENGTH,
-    value = TLV_FIELD_VALUE,
-    element = TLV_FIELD_ELEMENT
+enum class diagnostic_field {
+    none = OPENTLV_DIAGNOSTIC_FIELD_NONE,
+    tag = OPENTLV_DIAGNOSTIC_FIELD_TAG,
+    length = OPENTLV_DIAGNOSTIC_FIELD_LENGTH,
+    value = OPENTLV_DIAGNOSTIC_FIELD_VALUE,
+    element = OPENTLV_DIAGNOSTIC_FIELD_ELEMENT
 };
 
-[[nodiscard]] constexpr tlv_field_t to_c(field part) noexcept
+[[nodiscard]] constexpr opentlv_diagnostic_field_t to_c(diagnostic_field part) noexcept
 {
-    return static_cast<tlv_field_t>(part);
+    return static_cast<opentlv_diagnostic_field_t>(part);
 }
 
-[[nodiscard]] constexpr field from_c(tlv_field_t part) noexcept
+[[nodiscard]] constexpr diagnostic_field from_c(opentlv_diagnostic_field_t part) noexcept
 {
-    return static_cast<field>(part);
+    return static_cast<diagnostic_field>(part);
 }
 
 /** Owned details of a bounded IO operation. Counts are in bytes. */
 struct diagnostic {
-    core::result result = core::result::ok;
-    core::field field = core::field::none;
+    opentlv::result result = opentlv::result::ok;
+    diagnostic_field field = diagnostic_field::none;
     std::size_t offset = 0;
     std::uintmax_t required = 0;
     std::uintmax_t available = 0;
 };
 
-[[nodiscard]] constexpr tlv_diagnostic_t to_c(const diagnostic &details) noexcept
+[[nodiscard]] constexpr opentlv_diagnostic_t to_c(const diagnostic &details) noexcept
 {
     return {to_c(details.result), to_c(details.field), details.offset, details.required,
             details.available};
 }
 
-[[nodiscard]] constexpr diagnostic from_c(const tlv_diagnostic_t &details) noexcept
+[[nodiscard]] constexpr diagnostic from_c(const opentlv_diagnostic_t &details) noexcept
 {
     return {from_c(details.result), from_c(details.field), details.offset, details.required,
             details.available};
 }
 
-} // namespace opentlv::core
+} // namespace opentlv
 
 #endif /* OPENTLV_CORE_DIAGNOSTIC_HPP */

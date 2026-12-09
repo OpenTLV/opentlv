@@ -9,6 +9,8 @@ BASELINES = Path(__file__).resolve().parent / "baselines"
 BASELINE = BASELINES / "v0.1.0"
 # Exact header and C function inventories of the current source tree.
 INVENTORY = BASELINES / "v0.2.0"
+# Reviewed current names of the released C identifiers, one #define each.
+RENAMES = INVENTORY / "renames.h"
 
 
 def abi_functions(directory, module):
@@ -16,15 +18,23 @@ def abi_functions(directory, module):
     return set(re.findall(r"^OPENTLV_ABI_FUNCTION\([^,]+,\s*(\w+),", inventory, re.MULTILINE))
 
 
+def renames():
+    """Map each renamed v0.1.0 C identifier to its current name."""
+    text = RENAMES.read_text(encoding="utf-8")
+    return dict(re.findall(r"^#define\s+(tlv_\w+|TLV_\w+)\s+(\w+)$", text, re.MULTILINE))
+
+
 def header_inventory(directory):
     return set((directory / "headers.txt").read_text(encoding="utf-8").splitlines())
 
 
 def check_additive():
-    """Reject an inventory that drops a released header or function."""
+    """Reject an inventory that drops a released header or function under its reviewed name."""
     missing = sorted(header_inventory(BASELINE) - header_inventory(INVENTORY))
+    current = renames()
     for module in ("core", "io"):
-        missing += sorted(abi_functions(BASELINE, module) - abi_functions(INVENTORY, module))
+        released = {current.get(name, name) for name in abi_functions(BASELINE, module)}
+        missing += sorted(released - abi_functions(INVENTORY, module))
     if missing:
         raise SystemExit(f"{INVENTORY.name} inventory drops released {BASELINE.name} entries: {missing}")
 

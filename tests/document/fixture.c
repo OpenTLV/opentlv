@@ -1,27 +1,30 @@
 #include "fixture.h"
 #include "../../src/document/internal/storage.h"
 
-tlv_result_t fixture_insert(tlv_document_t *document, const tlv_node_t *parent,
-                            const tlv_node_t *before, const tlv_element_t *element, tlv_kind_t kind,
-                            const tlv_node_t **node)
+opentlv_result_t fixture_insert(opentlv_document_t *document, const opentlv_document_node_t *parent,
+                                const opentlv_document_node_t *before,
+                                const opentlv_element_t *element, opentlv_kind_t kind,
+                                const opentlv_document_node_t **node)
 {
-    tlv_node_t *created;
-    const tlv_source_location_t none = {0, 0};
-    const tlv_result_t result = node_create(document, element, kind, &none, &created);
-    if (result != TLV_OK) {
+    opentlv_document_node_t *created;
+    const opentlv_document_source_location_t none = {0, 0};
+    const opentlv_result_t result = opentlv_document_node_create(document, element, kind, &none, &created);
+    if (result != OPENTLV_OK) {
         return result;
     }
     /* The document owns its nodes, so it may modify them through its handles. */
-    node_link(document, (tlv_node_t *)parent, (tlv_node_t *)before, created, 1);
+    opentlv_document_node_link(document, (opentlv_document_node_t *)parent, (opentlv_document_node_t *)before,
+              created, 1);
     *node = created;
-    return TLV_OK;
+    return OPENTLV_OK;
 }
 
-void fixture_release(tlv_document_t *document, const tlv_node_t *node)
+void fixture_release(opentlv_document_t *document, const opentlv_document_node_t *node)
 {
-    tlv_node_t *target = (tlv_node_t *)node;
-    tlv_node_t **first = target->parent ? &target->parent->first_child : &document->first;
-    tlv_node_t **last = target->parent ? &target->parent->last_child : &document->last;
+    opentlv_document_node_t *target = (opentlv_document_node_t *)node;
+    opentlv_document_node_t **first =
+        target->parent ? &target->parent->first_child : &document->first;
+    opentlv_document_node_t **last = target->parent ? &target->parent->last_child : &document->last;
     if (target->prev) {
         target->prev->next = target->next;
     } else {
@@ -32,18 +35,19 @@ void fixture_release(tlv_document_t *document, const tlv_node_t *node)
     } else {
         *last = target->prev;
     }
-    release_subtree(document, target);
+    opentlv_document_release_subtree(document, target);
 }
 
-void fixture_grow(tlv_document_t *document, const tlv_node_t *node, size_t extra)
+void fixture_grow(opentlv_document_t *document, const opentlv_document_node_t *node, size_t extra)
 {
-    for (tlv_node_t *ancestor = (tlv_node_t *)node; ancestor; ancestor = ancestor->parent) {
+    for (opentlv_document_node_t *ancestor = (opentlv_document_node_t *)node; ancestor;
+         ancestor = ancestor->parent) {
         ancestor->value_size += extra;
     }
     document->size += extra;
 }
 
-void fixture_inspect_document(const tlv_document_t *document, fixture_document_t *state)
+void fixture_inspect_document(const opentlv_document_t *document, fixture_document_t *state)
 {
     state->format = document->format;
     state->classifier = document->classifier;
@@ -60,7 +64,7 @@ void fixture_inspect_document(const tlv_document_t *document, fixture_document_t
     state->revision = document->revision;
 }
 
-void fixture_inspect_node(const tlv_document_t *document, const tlv_node_t *node,
+void fixture_inspect_node(const opentlv_document_t *document, const opentlv_document_node_t *node,
                           fixture_node_t *state)
 {
     const size_t tag_size = document->format.identifier.size;
@@ -72,24 +76,24 @@ void fixture_inspect_node(const tlv_document_t *document, const tlv_node_t *node
     state->last_child = node->last_child;
     state->value_size = node->value_size;
     state->kind = node->kind;
-    state->element.tag.data = node_bytes(node);
+    state->element.tag.data = opentlv_document_node_bytes(node);
     state->element.tag.size = tag_size;
     state->element.value.data = NULL;
     state->element.value.size = 0;
-    if (node->kind == TLV_KIND_PRIMITIVE) {
-        state->element.value.data = node_bytes(node) + tag_size;
+    if (node->kind == OPENTLV_KIND_PRIMITIVE) {
+        state->element.value.data = opentlv_document_node_bytes(node) + tag_size;
         state->element.value.size = node->value_size;
     }
     state->block = node;
-    state->block_size = node_block_size(document, node);
+    state->block_size = opentlv_document_node_block_size(document, node);
 }
 
-tlv_document_t *fixture_builder_document(const tlv_document_builder_t *builder)
+opentlv_document_t *fixture_builder_document(const opentlv_document_builder_t *builder)
 {
     return builder->document;
 }
 
-const tlv_node_t *fixture_builder_open(const tlv_document_builder_t *builder)
+const opentlv_document_node_t *fixture_builder_open(const opentlv_document_builder_t *builder)
 {
     return builder->open;
 }

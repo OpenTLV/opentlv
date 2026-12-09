@@ -49,7 +49,7 @@ struct counter {
     size_t blocks = 0; // Outstanding blocks.
     size_t bytes = 0;  // Bytes requested by the outstanding blocks.
 
-    tlv_allocator_t allocator() { return {allocate, release, this}; }
+    opentlv_allocator_t allocator() { return {allocate, release, this}; }
     static void *allocate(void *context, size_t size) noexcept;
     static void release(void *context, void *block, size_t size) noexcept;
 };
@@ -58,7 +58,7 @@ struct counter {
 // found, encoded or removed. bytes sums the header and payload bytes it read
 // or wrote, and output points to the bytes that an encoding wrote.
 struct observation {
-    tlv_result_t result = TLV_ERR_INVALID_ARG;
+    opentlv_result_t result = OPENTLV_ERR_INVALID_ARG;
     size_t nodes = SIZE_MAX;
     size_t bytes = SIZE_MAX;
     const uint8_t *output = nullptr;
@@ -82,7 +82,7 @@ public:
     size_t document_blocks() const { return document_blocks_; }
 
     // An empty string means the run and the document it left match.
-    std::string validate(const tlv_document_t *document, const observation &seen) const;
+    std::string validate(const opentlv_document_t *document, const observation &seen) const;
 
 private:
     workload entry_;
@@ -100,28 +100,29 @@ private:
 // destroyed there too. A null allocator selects the document's default.
 class runner {
 public:
-    explicit runner(const fixture &data, const tlv_allocator_t *allocator = nullptr);
+    explicit runner(const fixture &data, const opentlv_allocator_t *allocator = nullptr);
     ~runner();
     runner(const runner &) = delete;
     runner &operator=(const runner &) = delete;
 
-    tlv_result_t reset();
+    opentlv_result_t reset();
     observation run();
-    const tlv_document_t *document() const { return document_; }
+    const opentlv_document_t *document() const { return document_; }
     // Release the document now, for allocation checks of destruction.
     void destroy();
 
 private:
-    tlv_result_t build(observation *seen);
+    opentlv_result_t build(observation *seen);
 
     const fixture &data_;
-    tlv_document_options_t options_;
-    tlv_element_t leaf_; // The stream's first primitive, which replace inserts.
-    tlv_document_t *document_ = nullptr;
-    std::vector<tlv_tag_t> probes_;           // The container and leaf tags that find seeks.
-    std::vector<const tlv_node_t *> parents_; // Searched by find: null, then each container.
-    std::vector<uint8_t> output_;             // Exactly the encoding, written by encode.
-    std::vector<tlv_frame_t> frames_;         // One frame per level of nesting.
+    opentlv_document_options_t options_;
+    opentlv_element_t leaf_; // The stream's first primitive, which replace inserts.
+    opentlv_document_t *document_ = nullptr;
+    std::vector<opentlv_tag_t> probes_; // The container and leaf tags that find seeks.
+    std::vector<const opentlv_document_node_t *>
+        parents_;                         // Searched by find: null, then each container.
+    std::vector<uint8_t> output_;         // Exactly the encoding, written by encode.
+    std::vector<opentlv_frame_t> frames_; // One frame per level of nesting.
     // The offset and encoded size of each root, whose span subtree inserts.
     std::vector<std::pair<size_t, size_t>> roots_;
 };

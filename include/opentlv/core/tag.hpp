@@ -8,7 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace opentlv::core {
+namespace opentlv {
 
 /** Tag bytes in wire order. Copies borrow the same unchanged storage. */
 struct tag_view {
@@ -16,16 +16,16 @@ struct tag_view {
     std::size_t size = 0;
 };
 
-[[nodiscard]] constexpr tlv_tag_t to_c(tag_view tag) noexcept
+[[nodiscard]] constexpr opentlv_tag_t to_c(tag_view tag) noexcept
 {
     return {tag.data, tag.size};
 }
 
-[[nodiscard]] constexpr tag_view from_c(tlv_tag_t tag) noexcept
+[[nodiscard]] constexpr tag_view from_c(opentlv_tag_t tag) noexcept
 {
     return {tag.data, tag.size};
 }
 
-} // namespace opentlv::core
+} // namespace opentlv
 
 #endif /* OPENTLV_CORE_TAG_HPP */

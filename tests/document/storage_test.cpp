@@ -21,41 +21,41 @@ using document_test::make_options;
 
 constexpr uint8_t container = 0x20;
 
-fixture_document_t inspect(const tlv_document_t *document)
+fixture_document_t inspect(const opentlv_document_t *document)
 {
     fixture_document_t state{};
     fixture_inspect_document(document, &state);
     return state;
 }
 
-fixture_node_t inspect(const tlv_document_t *document, const tlv_node_t *node)
+fixture_node_t inspect(const opentlv_document_t *document, const opentlv_document_node_t *node)
 {
     fixture_node_t state{};
     fixture_inspect_node(document, node, &state);
     return state;
 }
 
-bytes copy(const tlv_tag_t &tag)
+bytes copy(const opentlv_tag_t &tag)
 {
     return {tag.data, tag.data + tag.size};
 }
 
-bytes copy(const tlv_value_t &value)
+bytes copy(const opentlv_value_t &value)
 {
     return value.size == 0 ? bytes{} : bytes{value.data, value.data + value.size};
 }
 
 // A document whose allocator checks every block when the test ends.
 struct tree {
-    explicit tree(const tlv_fixed_format_t &format = document_test::one_byte)
+    explicit tree(const opentlv_fixed_format_t &format = document_test::one_byte)
     {
         const auto options = make_options(&allocator, &classified, format);
-        EXPECT_EQ(TLV_OK, tlv_document_create(&options, &document));
+        EXPECT_EQ(OPENTLV_OK, opentlv_document_create(&options, &document));
     }
 
     ~tree()
     {
-        tlv_document_destroy(document);
+        opentlv_document_destroy(document);
         EXPECT_TRUE(storage.live.empty());
         EXPECT_EQ(storage.requests - (storage.fail_at < storage.requests ? 1 : 0),
                   storage.releases);
@@ -65,26 +65,28 @@ struct tree {
     tree(const tree &) = delete;
     tree &operator=(const tree &) = delete;
 
-    const tlv_node_t *insert(const tlv_node_t *parent, const tlv_node_t *before, const bytes &tag,
-                             const bytes &payload = {}, tlv_kind_t kind = TLV_KIND_PRIMITIVE)
+    const opentlv_document_node_t *insert(const opentlv_document_node_t *parent,
+                                          const opentlv_document_node_t *before, const bytes &tag,
+                                          const bytes &payload = {},
+                                          opentlv_kind_t kind = OPENTLV_KIND_PRIMITIVE)
     {
-        const tlv_element_t element{{tag.data(), tag.size()},
-                                    {payload.empty() ? nullptr : payload.data(), payload.size()}};
-        const tlv_node_t *node = nullptr;
-        EXPECT_EQ(TLV_OK, fixture_insert(document, parent, before, &element, kind, &node));
+        const opentlv_element_t element{
+            {tag.data(), tag.size()}, {payload.empty() ? nullptr : payload.data(), payload.size()}};
+        const opentlv_document_node_t *node = nullptr;
+        EXPECT_EQ(OPENTLV_OK, fixture_insert(document, parent, before, &element, kind, &node));
         return node;
     }
 
-    const tlv_node_t *open(const tlv_node_t *parent, uint8_t tag)
+    const opentlv_document_node_t *open(const opentlv_document_node_t *parent, uint8_t tag)
     {
-        return insert(parent, nullptr, {tag}, {}, TLV_KIND_CONSTRUCTED);
+        return insert(parent, nullptr, {tag}, {}, OPENTLV_KIND_CONSTRUCTED);
     }
 
     // The first tag byte of each node, following next from the first node
     // and prev from the last node, which must agree.
-    bytes order(const tlv_node_t *parent)
+    bytes order(const opentlv_document_node_t *parent)
     {
-        const tlv_node_t *first = nullptr, *last = nullptr;
+        const opentlv_document_node_t *first = nullptr, *last = nullptr;
         if (parent) {
             const auto state = inspect(document, parent);
             first = state.first_child;
@@ -109,9 +111,9 @@ struct tree {
     }
 
     heap storage;
-    tlv_allocator_t allocator = storage.allocator();
+    opentlv_allocator_t allocator = storage.allocator();
     size_t classified = 0;
-    tlv_document_t *document = nullptr;
+    opentlv_document_t *document = nullptr;
 };
 
 TEST(DocumentStorage, CopiesTheOptionsAndStartsEmpty)
@@ -119,20 +121,20 @@ TEST(DocumentStorage, CopiesTheOptionsAndStartsEmpty)
     heap storage;
     size_t classified = 0;
     auto allocator = storage.allocator();
-    const tlv_fixed_format_t format{{2}, {3, TLV_BYTE_ORDER_LITTLE_ENDIAN}};
+    const opentlv_fixed_format_t format{{2}, {3, OPENTLV_BYTE_ORDER_LITTLE_ENDIAN}};
     auto options = make_options(&allocator, &classified, format);
     options.max_depth = 3;
     options.max_nodes = 5;
     options.max_size = 7;
-    tlv_document_t *document = nullptr;
-    ASSERT_EQ(TLV_OK, tlv_document_create(&options, &document));
+    opentlv_document_t *document = nullptr;
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_create(&options, &document));
     options = {};
     allocator = {};
 
     const auto state = inspect(document);
     EXPECT_EQ(2U, state.format.identifier.size);
     EXPECT_EQ(3U, state.format.length.size);
-    EXPECT_EQ(TLV_BYTE_ORDER_LITTLE_ENDIAN, state.format.length.byte_order);
+    EXPECT_EQ(OPENTLV_BYTE_ORDER_LITTLE_ENDIAN, state.format.length.byte_order);
     EXPECT_EQ(&document_test::count_classify, state.classifier.classify);
     EXPECT_EQ(&classified, state.classifier.context);
     EXPECT_EQ(&heap::allocate, state.allocator.allocate);
@@ -147,13 +149,13 @@ TEST(DocumentStorage, CopiesTheOptionsAndStartsEmpty)
     EXPECT_EQ(0U, state.nodes);
     EXPECT_EQ(0U, state.size);
     EXPECT_EQ(0U, state.revision);
-    tlv_document_destroy(document);
+    opentlv_document_destroy(document);
     EXPECT_TRUE(storage.live.empty());
 }
 
 TEST(DocumentStorage, CopiesTheTagAndPayloadIntoOneBlockPerNode)
 {
-    tree t({{2}, {1, TLV_BYTE_ORDER_BIG_ENDIAN}});
+    tree t({{2}, {1, OPENTLV_BYTE_ORDER_BIG_ENDIAN}});
     bytes tag{0x9F, 0x01}, payload{0xAA, 0xBB, 0xCC};
     const auto node = t.insert(nullptr, nullptr, tag, payload);
     ASSERT_NE(nullptr, node);
@@ -161,7 +163,7 @@ TEST(DocumentStorage, CopiesTheTagAndPayloadIntoOneBlockPerNode)
 
     const auto state = inspect(t.document, node);
     EXPECT_EQ(t.document, state.document);
-    EXPECT_EQ(TLV_KIND_PRIMITIVE, state.kind);
+    EXPECT_EQ(OPENTLV_KIND_PRIMITIVE, state.kind);
     EXPECT_EQ(3U, state.value_size);
     // The owned bytes follow the node in its single block.
     EXPECT_EQ(static_cast<const void *>(node), state.block);
@@ -186,12 +188,12 @@ TEST(DocumentStorage, StoresAnEmptyPayloadAndAConstructedNodeWithoutValueBytes)
     const auto parent = t.open(nullptr, container);
 
     const auto primitive = inspect(t.document, empty);
-    EXPECT_EQ(TLV_KIND_PRIMITIVE, primitive.kind);
+    EXPECT_EQ(OPENTLV_KIND_PRIMITIVE, primitive.kind);
     EXPECT_EQ(0U, primitive.element.value.size);
     EXPECT_EQ(primitive.element.tag.data + 1, primitive.element.value.data);
 
     const auto constructed = inspect(t.document, parent);
-    EXPECT_EQ(TLV_KIND_CONSTRUCTED, constructed.kind);
+    EXPECT_EQ(OPENTLV_KIND_CONSTRUCTED, constructed.kind);
     EXPECT_EQ((bytes{container}), copy(constructed.element.tag));
     EXPECT_EQ(nullptr, constructed.element.value.data);
     EXPECT_EQ(0U, constructed.element.value.size);
@@ -208,9 +210,9 @@ TEST(DocumentStorage, CopiesBytesBorrowedFromAnotherNode)
     tree t;
     const auto source = t.insert(nullptr, nullptr, {0x05}, {1, 2, 3, 4});
     const auto borrowed = inspect(t.document, source).element;
-    const tlv_node_t *node = nullptr;
-    ASSERT_EQ(TLV_OK,
-              fixture_insert(t.document, nullptr, nullptr, &borrowed, TLV_KIND_PRIMITIVE, &node));
+    const opentlv_document_node_t *node = nullptr;
+    ASSERT_EQ(OPENTLV_OK, fixture_insert(t.document, nullptr, nullptr, &borrowed,
+                                         OPENTLV_KIND_PRIMITIVE, &node));
 
     const auto state = inspect(t.document, node);
     EXPECT_NE(borrowed.tag.data, state.element.tag.data);
@@ -228,7 +230,7 @@ TEST(DocumentStorage, LinksRootsAndChildrenInTheRequestedOrder)
     t.insert(nullptr, b, {'A'});
     EXPECT_EQ((bytes{'A', 'B', 'C', 'D'}), t.order(nullptr));
 
-    const auto parent = t.insert(nullptr, b, {container}, {}, TLV_KIND_CONSTRUCTED);
+    const auto parent = t.insert(nullptr, b, {container}, {}, OPENTLV_KIND_CONSTRUCTED);
     EXPECT_EQ((bytes{'A', container, 'B', 'C', 'D'}), t.order(nullptr));
     EXPECT_EQ(bytes{}, t.order(parent));
     const auto y = t.insert(parent, nullptr, {'y'});
@@ -244,7 +246,7 @@ TEST(DocumentStorage, LinksRootsAndChildrenInTheRequestedOrder)
 TEST(DocumentAccounting, AddsEachNodesEncodedSizeToEveryAncestor)
 {
     // One tag byte and a two-byte length make a three-byte header.
-    tree t({{1}, {2, TLV_BYTE_ORDER_BIG_ENDIAN}});
+    tree t({{1}, {2, OPENTLV_BYTE_ORDER_BIG_ENDIAN}});
     const auto root = t.open(nullptr, container);
     EXPECT_EQ(3U, inspect(t.document).size);
     const auto middle = t.open(root, container);
@@ -275,10 +277,10 @@ TEST(DocumentStorage, AFailedNodeAllocationChangesNothing)
 
     t.storage.fail_at = t.storage.requests;
     const uint8_t tag = 0x02, payload = 0x07;
-    const tlv_element_t element{{&tag, 1}, {&payload, 1}};
-    const tlv_node_t *node = child;
-    EXPECT_EQ(TLV_ERR_ALLOCATION,
-              fixture_insert(t.document, root, nullptr, &element, TLV_KIND_PRIMITIVE, &node));
+    const opentlv_element_t element{{&tag, 1}, {&payload, 1}};
+    const opentlv_document_node_t *node = child;
+    EXPECT_EQ(OPENTLV_ERR_ALLOCATION,
+              fixture_insert(t.document, root, nullptr, &element, OPENTLV_KIND_PRIMITIVE, &node));
     EXPECT_EQ(child, node);
     EXPECT_EQ(t.storage.fail_at + 1, t.storage.requests);
     EXPECT_EQ(live, t.storage.live);
@@ -301,11 +303,11 @@ TEST(DocumentStorage, RejectsAnUnrepresentableBlockWithoutCallingTheAllocator)
     static const uint8_t unread = 0;
     {
         // The header is exactly SIZE_MAX bytes, so the tag alone overflows a block.
-        tree t({{SIZE_MAX - 8}, {8, TLV_BYTE_ORDER_BIG_ENDIAN}});
-        const tlv_element_t element{{&unread, SIZE_MAX - 8}, {nullptr, 0}};
-        for (const auto kind : {TLV_KIND_PRIMITIVE, TLV_KIND_CONSTRUCTED}) {
-            const tlv_node_t *node = nullptr;
-            EXPECT_EQ(TLV_ERR_ALLOCATION,
+        tree t({{SIZE_MAX - 8}, {8, OPENTLV_BYTE_ORDER_BIG_ENDIAN}});
+        const opentlv_element_t element{{&unread, SIZE_MAX - 8}, {nullptr, 0}};
+        for (const auto kind : {OPENTLV_KIND_PRIMITIVE, OPENTLV_KIND_CONSTRUCTED}) {
+            const opentlv_document_node_t *node = nullptr;
+            EXPECT_EQ(OPENTLV_ERR_ALLOCATION,
                       fixture_insert(t.document, nullptr, nullptr, &element, kind, &node));
             EXPECT_EQ(nullptr, node);
         }
@@ -313,17 +315,18 @@ TEST(DocumentStorage, RejectsAnUnrepresentableBlockWithoutCallingTheAllocator)
         EXPECT_EQ(0U, inspect(t.document).nodes);
     }
     tree t;
-    const tlv_element_t element{{&unread, 1}, {&unread, SIZE_MAX}};
-    const tlv_node_t *node = nullptr;
-    EXPECT_EQ(TLV_ERR_ALLOCATION,
-              fixture_insert(t.document, nullptr, nullptr, &element, TLV_KIND_PRIMITIVE, &node));
+    const opentlv_element_t element{{&unread, 1}, {&unread, SIZE_MAX}};
+    const opentlv_document_node_t *node = nullptr;
+    EXPECT_EQ(OPENTLV_ERR_ALLOCATION, fixture_insert(t.document, nullptr, nullptr, &element,
+                                                     OPENTLV_KIND_PRIMITIVE, &node));
     EXPECT_EQ(nullptr, node);
     EXPECT_EQ(1U, t.storage.requests);
     EXPECT_EQ(0U, inspect(t.document).size);
 }
 
 // Every block of node's subtree with its size, as the allocator recorded it.
-void subtree_blocks(const tree &t, const tlv_node_t *node, std::map<const void *, size_t> &blocks)
+void subtree_blocks(const tree &t, const opentlv_document_node_t *node,
+                    std::map<const void *, size_t> &blocks)
 {
     const auto state = inspect(t.document, node);
     blocks.emplace(state.block, t.storage.live.at(node));
@@ -333,7 +336,7 @@ void subtree_blocks(const tree &t, const tlv_node_t *node, std::map<const void *
 }
 
 // Release node's subtree and check that only its blocks were released, each once.
-void release(tree &t, const tlv_node_t *node)
+void release(tree &t, const opentlv_document_node_t *node)
 {
     std::map<const void *, size_t> released;
     subtree_blocks(t, node, released);
@@ -347,9 +350,10 @@ void release(tree &t, const tlv_node_t *node)
     EXPECT_EQ(releases + released.size(), t.storage.releases);
 }
 
-void expect_links(const tree &t, const tlv_node_t *node, const tlv_node_t *parent,
-                  const tlv_node_t *prev, const tlv_node_t *next, const tlv_node_t *first_child,
-                  const tlv_node_t *last_child)
+void expect_links(const tree &t, const opentlv_document_node_t *node,
+                  const opentlv_document_node_t *parent, const opentlv_document_node_t *prev,
+                  const opentlv_document_node_t *next, const opentlv_document_node_t *first_child,
+                  const opentlv_document_node_t *last_child)
 {
     const auto state = inspect(t.document, node);
     EXPECT_EQ(parent, state.parent);
@@ -402,7 +406,7 @@ TEST(DocumentDestroy, ReleasesEveryNodeOfDeepAndWideTreesExactlyOnce)
 {
     constexpr size_t count = 1000;
     tree t;
-    const tlv_node_t *parent = nullptr;
+    const opentlv_document_node_t *parent = nullptr;
     for (size_t depth = 0; depth < count; ++depth) {
         parent = t.open(parent, container);
     }
@@ -416,7 +420,7 @@ TEST(DocumentDestroy, ReleasesEveryNodeOfDeepAndWideTreesExactlyOnce)
     expect_accounting(t.document);
 
     const auto requests = t.storage.requests;
-    tlv_document_destroy(t.document);
+    opentlv_document_destroy(t.document);
     t.document = nullptr;
     EXPECT_EQ(requests, t.storage.releases);
     EXPECT_TRUE(t.storage.live.empty());
@@ -426,17 +430,18 @@ TEST(DocumentDestroy, ReleasesNodesThroughTheDefaultAllocator)
 {
     size_t classified = 0;
     const auto options = make_options(nullptr, &classified);
-    tlv_document_t *document = nullptr;
-    ASSERT_EQ(TLV_OK, tlv_document_create(&options, &document));
+    opentlv_document_t *document = nullptr;
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_create(&options, &document));
     const uint8_t tag = container, payload[] = {1, 2};
-    const tlv_element_t outer{{&tag, 1}, {nullptr, 0}}, inner{{&tag, 1}, {payload, 2}};
-    const tlv_node_t *root = nullptr, *leaf = nullptr;
-    ASSERT_EQ(TLV_OK,
-              fixture_insert(document, nullptr, nullptr, &outer, TLV_KIND_CONSTRUCTED, &root));
-    ASSERT_EQ(TLV_OK, fixture_insert(document, root, nullptr, &inner, TLV_KIND_PRIMITIVE, &leaf));
+    const opentlv_element_t outer{{&tag, 1}, {nullptr, 0}}, inner{{&tag, 1}, {payload, 2}};
+    const opentlv_document_node_t *root = nullptr, *leaf = nullptr;
+    ASSERT_EQ(OPENTLV_OK,
+              fixture_insert(document, nullptr, nullptr, &outer, OPENTLV_KIND_CONSTRUCTED, &root));
+    ASSERT_EQ(OPENTLV_OK,
+              fixture_insert(document, root, nullptr, &inner, OPENTLV_KIND_PRIMITIVE, &leaf));
     EXPECT_EQ(root, inspect(document, leaf).parent);
     // Sanitizers and Memcheck report any block that destruction leaves behind.
-    tlv_document_destroy(document);
+    opentlv_document_destroy(document);
     EXPECT_EQ(0U, classified);
 }
 

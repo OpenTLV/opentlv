@@ -1,6 +1,6 @@
 add_executable(opentlv_abi_layout
-    ../baselines/v0.1.0/abi_layout.cpp
-    ../baselines/v0.1.0/cpp_api.cpp
+    v0_1_0_abi_layout.cpp
+    v0_1_0_cpp_api.cpp
     ../baselines/v0.2.0/abi_layout.cpp
     ../baselines/v0.2.0/cpp_api.cpp
 )

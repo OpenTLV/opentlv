@@ -16,9 +16,9 @@ namespace document_test {
 // the sizes that the document maintains, and check each stored value and
 // the node count. The walk keeps its own stack, so a deep tree cannot
 // exhaust the thread's stack.
-inline void expect_accounting(const tlv_document_t *document)
+inline void expect_accounting(const opentlv_document_t *document)
 {
-    const auto inspect = [document](const tlv_node_t *node) {
+    const auto inspect = [document](const opentlv_document_node_t *node) {
         fixture_node_t state{};
         fixture_inspect_node(document, node, &state);
         return state;
@@ -26,7 +26,7 @@ inline void expect_accounting(const tlv_document_t *document)
     fixture_document_t state{};
     fixture_inspect_document(document, &state);
     struct open_node {
-        const tlv_node_t *node;
+        const opentlv_document_node_t *node;
         size_t value; // Encoded size of the children measured so far.
     };
     std::vector<open_node> open; // Constructed ancestors of the next node.
@@ -45,7 +45,7 @@ inline void expect_accounting(const tlv_document_t *document)
         }
         const auto current = inspect(node);
         ++nodes;
-        if (current.kind == TLV_KIND_CONSTRUCTED) {
+        if (current.kind == OPENTLV_KIND_CONSTRUCTED) {
             open.push_back({node, 0});
             node = current.first_child;
             continue;

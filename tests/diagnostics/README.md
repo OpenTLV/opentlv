@@ -39,7 +39,7 @@ executed instructions for this ABI and dataset. Elapsed time and
 cross-platform thresholds require separate measurements.
 
 - **Result classification.** The enum casts generate no instructions. The C
-  caller tail-jumps to `tlv_result_category`. The C++ caller reserves shadow
+  caller tail-jumps to `opentlv_result_category`. The C++ caller reserves shadow
   space, calls the same function, restores the stack and returns. The C++
   wrapper is `noexcept` and the C declaration has no C++ exception
   specification. In a separate `-O2 -fno-exceptions` assembly check, GCC
@@ -80,10 +80,10 @@ on Windows 10 build 19045 with WinLibs GCC/G++ 13.3.0 r1, MSVCRT and GDB 18.1.
 
 | Public operation | Cases | GCC `-O2` | GCC `-O3` |
 | --- | ---: | ---: | ---: |
-| `tlv_fixed_length_read` | 32 | −43 to −10 | +3 |
-| `tlv_fixed_length_write` | 32 | −56 to −6 | +2 |
-| `tlv_read` | 48 | −56 to −16 | −18 to −11 |
-| `tlv_write` | 48 | −70 to −13 | −31 to −8 |
+| `opentlv_fixed_length_read` | 32 | −43 to −10 | +3 |
+| `opentlv_fixed_length_write` | 32 | −56 to −6 | +2 |
+| `opentlv_element_read` | 48 | −56 to −16 | −18 to −11 |
+| `opentlv_element_write` | 48 | −70 to −13 | −31 to −8 |
 
 Accumulating with a fixed eight-bit shift and retaining the per-octet wire
 index took an eight-byte big-endian field read from 124 to 122 instructions at `-O2`.
@@ -123,13 +123,13 @@ described below gave identical results.
 | C++ write | 278 → 216 | 150 → 127 | 290 → 227 | 162 → 139 |
 | C++ append | 298 → 227 | 170 → 138 | 309 → 237 | 185 → 153 |
 
-- **Measurement.** The first complete write calls `tlv_fixed_element_size`
+- **Measurement.** The first complete write calls `opentlv_fixed_format_element_size`
   for a two-byte tag, a two-byte length and a three-byte value. That call
   dropped from **73 to 45 instructions**. The element already contains its
   value descriptor. Checking its data pointer and logical size directly avoids
   rechecking the descriptor address and writing a native-size temporary.
   Native representability still precedes wire fit and header arithmetic.
-- **Read.** The call to `tlv_fixed_length_read` repeated the width, byte-order
+- **Read.** The call to `opentlv_fixed_length_read` repeated the width, byte-order
   and buffer checks. Header measurement validates the layout and checks for
   native overflow. Once the entire header is available, the private decoder
   can read exactly the selected width. The reader still compares the decoded
@@ -137,7 +137,7 @@ described below gave identical results.
   the view. A short header returns before decoding. The one-shot short path
   costs four more instructions in this build to forward arguments to the
   shared reader.
-- **Write.** The call to `tlv_fixed_length_write` rechecked the field settings,
+- **Write.** The call to `opentlv_fixed_length_write` rechecked the field settings,
   wire fit and space for the length. Element measurement validates the tag,
   value, wire fit and total size before the capacity check for the whole
   element. The private encoder therefore needs only the

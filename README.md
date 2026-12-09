@@ -21,8 +21,8 @@ is parsed from Fixed TLV input or built from structural events, and the
 and encoded.
 
 The C++17 umbrella exposes typed views, Fixed TLV configuration and
-structural events in `opentlv::core`, and the flat and tree readers and
-writers in `opentlv::io`. The [C++ API guide](docs/cpp-api.md) covers buffer
+structural events in `opentlv`, and the flat and tree readers and
+writers in `opentlv`. The [C++ API guide](docs/cpp-api.md) covers buffer
 lifetimes, reading and writing streams, nested elements, and using
 diagnostics to locate a partial field or size a write.
 

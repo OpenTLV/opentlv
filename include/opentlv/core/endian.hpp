@@ -6,32 +6,32 @@
 
 #include "opentlv/core/endian.h"
 
-namespace opentlv::core {
+namespace opentlv {
 
 enum class byte_order {
-    unknown = TLV_BYTE_ORDER_UNKNOWN,
-    big_endian = TLV_BYTE_ORDER_BIG_ENDIAN,
-    little_endian = TLV_BYTE_ORDER_LITTLE_ENDIAN
+    unknown = OPENTLV_BYTE_ORDER_UNKNOWN,
+    big_endian = OPENTLV_BYTE_ORDER_BIG_ENDIAN,
+    little_endian = OPENTLV_BYTE_ORDER_LITTLE_ENDIAN
 };
 
 /** Pass unsupported orders to the C format validator as unknown. */
-[[nodiscard]] constexpr tlv_byte_order_t to_c(byte_order order) noexcept
+[[nodiscard]] constexpr opentlv_byte_order_t to_c(byte_order order) noexcept
 {
     switch (order) {
     case byte_order::big_endian:
-        return TLV_BYTE_ORDER_BIG_ENDIAN;
+        return OPENTLV_BYTE_ORDER_BIG_ENDIAN;
     case byte_order::little_endian:
-        return TLV_BYTE_ORDER_LITTLE_ENDIAN;
+        return OPENTLV_BYTE_ORDER_LITTLE_ENDIAN;
     default:
-        return TLV_BYTE_ORDER_UNKNOWN;
+        return OPENTLV_BYTE_ORDER_UNKNOWN;
     }
 }
 
-[[nodiscard]] constexpr byte_order from_c(tlv_byte_order_t order) noexcept
+[[nodiscard]] constexpr byte_order from_c(opentlv_byte_order_t order) noexcept
 {
     return static_cast<byte_order>(order);
 }
 
-} // namespace opentlv::core
+} // namespace opentlv
 
 #endif /* OPENTLV_CORE_ENDIAN_HPP */
