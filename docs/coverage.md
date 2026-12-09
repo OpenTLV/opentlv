@@ -50,10 +50,8 @@ output.
 Each row names one representative CTest case. The gate compares the table
 with the public Core, IO and [Document](document.md) header declarations,
 checks that each function executed, and requires the named case to pass in
-the same coverage run. The [wire import](document-import.md) declarations
-join the gate with their implementation in
-[#148](https://github.com/OpenTLV/opentlv/issues/148). Function execution
-counts cover the entire suite.
+the same coverage run, including the [wire import](document-import.md)
+functions. Function execution counts cover the entire suite.
 Reviewers verify that the named test exercises the mapped function and
 asserts its expected behavior.
 
@@ -102,6 +100,11 @@ asserts its expected behavior.
 | `tlv_document_insert` | `DocumentInsert.AppendsAndInsertsBeforeRootsAndChildrenInTheRequestedOrder` |
 | `tlv_document_erase` | `DocumentErase.RemovesANodeWithItsDescendantsAndReleasesTheirBlocks` |
 | `tlv_document_replace` | `DocumentReplace.PutsTheNewNodeInTheOldPositionAndCanChangeItsKind` |
+| `tlv_document_parse` | `DocumentParse.ParsesTheDocumentedExampleInWireOrder` |
+| `tlv_document_builder_create` | `DocumentBuilderCreate.ValidatesLikeDocumentCreateAndLeavesNothingOnFailure` |
+| `tlv_document_builder_destroy` | `DocumentBuilder.DestroyReleasesTheUnfinishedDocumentWithoutClassifying` |
+| `tlv_document_builder_add` | `DocumentBuilder.BuildsTheDocumentedTreeAndIgnoresTheReaderOutputs` |
+| `tlv_document_builder_finish` | `DocumentBuilder.FinishesOnlyWhenNoNodeIsOpenAndOnlyOnce` |
 
 The coverage build runs the inline C++17 interfaces against the same inputs
 as their C counterparts. The CTest runner requires the equivalence cases to

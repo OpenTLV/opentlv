@@ -18,6 +18,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -187,6 +188,44 @@ inline std::vector<tlv_event_t> events(const document_model::model &tree)
             } else {
                 visit(children[next]);
             }
+        }
+    }
+    return out;
+}
+
+inline std::string hex(const uint8_t *data, size_t size)
+{
+    static const char digits[] = "0123456789ABCDEF";
+    std::string out;
+    for (size_t i = 0; i < size; ++i) {
+        out += digits[data[i] >> 4];
+        out += digits[data[i] & 0x0F];
+    }
+    return out;
+}
+
+// Depth-first events in wire order: a primitive is tag=payload and a
+// constructed element lists its children in brackets, so the documented
+// input is "20[01=AA 21[]] 02=".
+inline std::string describe(const std::vector<tlv_event_t> &events)
+{
+    std::string out;
+    bool separate = false;
+    for (const tlv_event_t &event : events) {
+        if (event.kind == TLV_EVENT_END) {
+            out += ']';
+            separate = true;
+            continue;
+        }
+        const tlv_element_t &element = event.element;
+        out += separate ? " " : "";
+        out += hex(element.tag.data, element.tag.size);
+        if (event.kind == TLV_EVENT_BEGIN) {
+            out += '[';
+            separate = false;
+        } else {
+            out += '=' + hex(element.value.data, static_cast<size_t>(element.value.size));
+            separate = true;
         }
     }
     return out;

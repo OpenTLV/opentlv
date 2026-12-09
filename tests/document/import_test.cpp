@@ -1,0 +1,867 @@
+#include "accounting.hpp"
+#include "fixture.h"
+#include "heap.hpp"
+
+#include <opentlv/document/document.h>
+#include <opentlv/document/import.h>
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace {
+
+using bytes = std::vector<uint8_t>;
+using document_test::expect_accounting;
+using document_test::heap;
+
+// Tags 20 to 2F are constructed and F0 to F2 make the classifier misbehave.
+// Every other tag is primitive.
+constexpr uint8_t rejected = 0xF0;     // The classifier returns TLV_ERR_NESTING.
+constexpr uint8_t ends = 0xF1;         // The classifier returns TLV_END.
+constexpr uint8_t unclassified = 0xF2; // The classifier stores no kind.
+
+tlv_result_t classify(void *context, const tlv_tag_t *tag, tlv_kind_t *kind)
+{
+    ++*static_cast<size_t *>(context);
+    switch (tag->data[0]) {
+    case rejected:
+        return TLV_ERR_NESTING;
+    case ends:
+        return TLV_END;
+    case unclassified:
+        return TLV_OK;
+    default:
+        *kind = (tag->data[0] & 0xF0) == 0x20 ? TLV_KIND_CONSTRUCTED : TLV_KIND_PRIMITIVE;
+        return TLV_OK;
+    }
+}
+
+constexpr tlv_fixed_format_t one_byte = document_test::one_byte;
+// One tag byte and a two-byte length, for deep chains.
+constexpr tlv_fixed_format_t two_byte{{1}, {2, TLV_BYTE_ORDER_BIG_ENDIAN}};
+// One tag byte and an eight-byte length, for sizes near SIZE_MAX.
+constexpr tlv_fixed_format_t widest{{1}, {8, TLV_BYTE_ORDER_BIG_ENDIAN}};
+
+// Root 20 holds 01 = AA and an empty 21, and root 02 is empty.
+const bytes documented{0x20, 0x05, 0x01, 0x01, 0xAA, 0x21, 0x00, 0x02, 0x00};
+
+struct limits {
+    size_t depth = SIZE_MAX;
+    size_t nodes = SIZE_MAX;
+    size_t size = SIZE_MAX;
+};
+
+// A document output that a failed call must leave unchanged. It is never
+// dereferenced.
+tlv_document_t *unchanged_document()
+{
+    static int marker;
+    return reinterpret_cast<tlv_document_t *>(&marker);
+}
+
+tlv_document_builder_t *unchanged_builder()
+{
+    static int marker;
+    return reinterpret_cast<tlv_document_builder_t *>(&marker);
+}
+
+std::string hex(const uint8_t *data, size_t size)
+{
+    static const char digits[] = "0123456789ABCDEF";
+    std::string out;
+    for (size_t i = 0; i < size; ++i) {
+        out += digits[data[i] >> 4];
+        out += digits[data[i] & 0x0F];
+    }
+    return out;
+}
+
+const tlv_node_t *first(const tlv_document_t *document, const tlv_node_t *parent)
+{
+    const tlv_node_t *child = nullptr;
+    EXPECT_EQ(TLV_OK, tlv_document_first_child(document, parent, &child));
+    return child;
+}
+
+const tlv_node_t *next(const tlv_document_t *document, const tlv_node_t *node)
+{
+    const tlv_node_t *sibling = nullptr;
+    EXPECT_EQ(TLV_OK, tlv_document_next_sibling(document, node, &sibling));
+    return sibling;
+}
+
+const tlv_node_t *parent_of(const tlv_document_t *document, const tlv_node_t *node)
+{
+    const tlv_node_t *parent = nullptr;
+    EXPECT_EQ(TLV_OK, tlv_document_parent(document, node, &parent));
+    return parent;
+}
+
+tlv_kind_t kind_of(const tlv_document_t *document, const tlv_node_t *node)
+{
+    tlv_kind_t kind = TLV_KIND_PRIMITIVE;
+    EXPECT_EQ(TLV_OK, tlv_document_kind(document, node, &kind));
+    return kind;
+}
+
+tlv_element_t view(const tlv_document_t *document, const tlv_node_t *node)
+{
+    tlv_element_t element{};
+    EXPECT_EQ(TLV_OK, tlv_document_element(document, node, &element));
+    return element;
+}
+
+// The tree in wire order through the public reads: a primitive is
+// tag=payload and a constructed node lists its children in brackets, so the
+// documented input is "20[01=AA 21[]] 02=". The walk does not recurse.
+std::string describe(const tlv_document_t *document)
+{
+    std::string out;
+    bool separate = false;
+    for (auto node = first(document, nullptr); node;) {
+        out += separate ? " " : "";
+        const auto element = view(document, node);
+        out += hex(element.tag.data, element.tag.size);
+        if (kind_of(document, node) == TLV_KIND_CONSTRUCTED) {
+            out += '[';
+            separate = false;
+            if (const auto child = first(document, node)) {
+                node = child;
+                continue;
+            }
+            out += ']';
+        } else {
+            out += '=' + hex(element.value.data, static_cast<size_t>(element.value.size));
+        }
+        separate = true;
+        // Close each ancestor whose children are done, up to one with a sibling.
+        auto sibling = next(document, node);
+        while (!sibling && (node = parent_of(document, node)) != nullptr) {
+            out += ']';
+            sibling = next(document, node);
+        }
+        node = sibling;
+    }
+    return out;
+}
+
+uint64_t revision_of(const tlv_document_t *document)
+{
+    uint64_t revision = UINT64_MAX;
+    EXPECT_EQ(TLV_OK, tlv_document_revision(document, &revision));
+    return revision;
+}
+
+// A caller's allocator, a counting classifier and the options that use them.
+// When the test ends, every block must have been released exactly once.
+struct context {
+    context() = default;
+    context(const context &) = delete;
+    context &operator=(const context &) = delete;
+
+    ~context()
+    {
+        EXPECT_TRUE(storage.live.empty());
+        EXPECT_EQ(storage.requests - storage.failures, storage.releases);
+    }
+
+    tlv_document_options_t options(const tlv_fixed_format_t &format = one_byte,
+                                   const limits &limit = {})
+    {
+        return {format, {classify, &classified}, &allocator, limit.depth, limit.nodes, limit.size};
+    }
+
+    heap storage;
+    tlv_allocator_t allocator = storage.allocator();
+    size_t classified = 0;
+};
+
+// Parse input with a workspace of capacity frames. Null pointers stand for an
+// empty input and an empty workspace.
+tlv_result_t parse(const tlv_document_options_t &options, const bytes &input, size_t capacity,
+                   tlv_document_t **document)
+{
+    std::vector<tlv_frame_t> frames(capacity);
+    return tlv_document_parse(&options, input.empty() ? nullptr : input.data(), input.size(),
+                              frames.empty() ? nullptr : frames.data(), capacity, document);
+}
+
+// Expect a parse to fail with result, publishing nothing and releasing every
+// block it allocated. calls is how often it may call the classifier.
+void expect_parse_error(tlv_result_t result, const bytes &input, size_t capacity,
+                        const tlv_fixed_format_t &format, const limits &limit, size_t calls)
+{
+    context c;
+    const auto options = c.options(format, limit);
+    tlv_document_t *document = unchanged_document();
+    EXPECT_EQ(result, parse(options, input, capacity, &document));
+    EXPECT_EQ(unchanged_document(), document);
+    EXPECT_TRUE(c.storage.live.empty());
+    EXPECT_EQ(calls, c.classified);
+}
+
+// Events whose tag and payload borrow the given bytes, which must outlive
+// each call that receives them.
+tlv_event_t begin(const bytes &tag)
+{
+    return {TLV_EVENT_BEGIN, 0, 0, {{tag.data(), tag.size()}, {nullptr, 0}}};
+}
+
+tlv_event_t element(const bytes &tag, const bytes &payload = {})
+{
+    return {
+        TLV_EVENT_ELEMENT,
+        0,
+        0,
+        {{tag.data(), tag.size()}, {payload.empty() ? nullptr : payload.data(), payload.size()}}};
+}
+
+tlv_event_t end()
+{
+    return {TLV_EVENT_END, 0, 0, {{nullptr, 0}, {nullptr, 0}}};
+}
+
+const bytes t01{0x01}, t02{0x02}, t20{0x20}, t21{0x21}, aa{0xAA};
+
+// The events of the documented input.
+std::vector<tlv_event_t> documented_events()
+{
+    return {begin(t20), element(t01, aa), begin(t21), end(), end(), element(t02)};
+}
+
+// A builder whose allocator checks every block when the test ends.
+struct build {
+    explicit build(const tlv_fixed_format_t &format = one_byte, const limits &limit = {})
+    {
+        const auto options = c.options(format, limit);
+        EXPECT_EQ(TLV_OK, tlv_document_builder_create(&options, &builder));
+    }
+
+    ~build()
+    {
+        tlv_document_builder_destroy(builder);
+        tlv_document_destroy(published);
+    }
+
+    build(const build &) = delete;
+    build &operator=(const build &) = delete;
+
+    tlv_result_t add(const tlv_event_t &event) { return tlv_document_builder_add(builder, &event); }
+
+    tlv_document_t *unfinished() const { return fixture_builder_document(builder); }
+    const tlv_node_t *open() const { return fixture_builder_open(builder); }
+
+    tlv_document_t *finish()
+    {
+        EXPECT_EQ(TLV_OK, tlv_document_builder_finish(builder, &published));
+        return published;
+    }
+
+    context c;
+    tlv_document_builder_t *builder = nullptr;
+    tlv_document_t *published = nullptr;
+};
+
+// Everything that a failed add must preserve.
+struct builder_state {
+    std::string tree;
+    size_t nodes, size;
+    uint64_t revision;
+    const tlv_node_t *open;
+    std::map<const void *, size_t> live;
+
+    bool operator==(const builder_state &other) const
+    {
+        return tree == other.tree && nodes == other.nodes && size == other.size &&
+               revision == other.revision && open == other.open && live == other.live;
+    }
+};
+
+builder_state take(const build &b)
+{
+    fixture_document_t state{};
+    fixture_inspect_document(b.unfinished(), &state);
+    return {describe(b.unfinished()), state.nodes, state.size,
+            state.revision,           b.open(),    b.c.storage.live};
+}
+
+// Expect an add to fail with result and change nothing. calls is how often
+// it may call the classifier, and requests how often the allocator.
+void expect_add_error(build &b, tlv_result_t result, const tlv_event_t &event, size_t calls,
+                      size_t requests = 0)
+{
+    const auto before = take(b);
+    const auto requested = b.c.storage.requests;
+    const auto classified = b.c.classified;
+    EXPECT_EQ(result, b.add(event));
+    EXPECT_TRUE(before == take(b));
+    EXPECT_EQ(requested + requests, b.c.storage.requests);
+    EXPECT_EQ(classified + calls, b.c.classified);
+}
+
+TEST(DocumentParse, ParsesTheDocumentedExampleInWireOrder)
+{
+    context c;
+    const auto options = c.options(one_byte, {2, 64, 255});
+    bytes input = documented;
+    std::vector<tlv_frame_t> frames(2);
+    tlv_document_t *document = nullptr;
+    ASSERT_EQ(TLV_OK, tlv_document_parse(&options, input.data(), input.size(), frames.data(),
+                                         frames.size(), &document));
+    EXPECT_EQ("20[01=AA 21[]] 02=", describe(document));
+    // The classifier sees each element once, and only the record and the
+    // four nodes are allocated.
+    EXPECT_EQ(4U, c.classified);
+    EXPECT_EQ(5U, c.storage.requests);
+    EXPECT_EQ(5U, c.storage.live.size());
+    EXPECT_EQ(0U, revision_of(document));
+    expect_accounting(document);
+
+    // No node points into the input, which may change once the call returns.
+    for (auto node = first(document, nullptr); node; node = next(document, node)) {
+        const auto element = view(document, node);
+        EXPECT_FALSE(element.tag.data >= input.data() && element.tag.data < input.data() + 9);
+    }
+    std::fill(input.begin(), input.end(), 0xEE);
+    std::fill(frames.begin(), frames.end(), tlv_frame_t{SIZE_MAX, SIZE_MAX});
+    EXPECT_EQ("20[01=AA 21[]] 02=", describe(document));
+    const auto root = first(document, nullptr);
+    EXPECT_EQ(TLV_KIND_CONSTRUCTED, kind_of(document, root));
+    EXPECT_EQ(TLV_KIND_PRIMITIVE, kind_of(document, first(document, root)));
+    EXPECT_EQ(nullptr, view(document, root).value.data);
+
+    // The parsed document is edited like any other.
+    const uint8_t tag = 0x03;
+    const tlv_element_t added{{&tag, 1}, {nullptr, 0}};
+    EXPECT_EQ(TLV_OK, tlv_document_insert(document, nullptr, nullptr, &added, nullptr));
+    EXPECT_EQ(1U, revision_of(document));
+    tlv_document_destroy(document);
+}
+
+TEST(DocumentParse, ParsesEmptyInputWithoutAWorkspaceEvenWithZeroLimits)
+{
+    context c;
+    const auto options = c.options(one_byte, {0, 0, 0});
+    tlv_document_t *document = nullptr;
+    ASSERT_EQ(TLV_OK, tlv_document_parse(&options, nullptr, 0, nullptr, 0, &document));
+    EXPECT_EQ("", describe(document));
+    EXPECT_EQ(0U, revision_of(document));
+    EXPECT_EQ(0U, c.classified);
+    EXPECT_EQ(1U, c.storage.requests);
+    tlv_document_destroy(document);
+
+    // An empty input may have a pointer, and the workspace may go unused.
+    const uint8_t unread = 0xEE;
+    tlv_frame_t frame{};
+    ASSERT_EQ(TLV_OK, tlv_document_parse(&options, &unread, 0, &frame, 1, &document));
+    EXPECT_EQ("", describe(document));
+    tlv_document_destroy(document);
+}
+
+TEST(DocumentParse, KeepsRootsChildrenAndDuplicateTagsInWireOrder)
+{
+    context c;
+    const auto options = c.options();
+    tlv_document_t *document = nullptr;
+    const bytes input{0x01, 0x01, 0xAA, 0x20, 0x07, 0x01, 0x00, 0x01,
+                      0x01, 0xBB, 0x22, 0x00, 0x01, 0x01, 0xCC};
+    ASSERT_EQ(TLV_OK, parse(options, input, 2, &document));
+    EXPECT_EQ("01=AA 20[01= 01=BB 22[]] 01=CC", describe(document));
+    expect_accounting(document);
+    tlv_document_destroy(document);
+
+    // A primitive payload stays opaque, even when it looks like elements.
+    ASSERT_EQ(TLV_OK, parse(options, {0x01, 0x04, 0x20, 0x02, 0x02, 0x00}, 0, &document));
+    EXPECT_EQ("01=20020200", describe(document));
+    tlv_document_destroy(document);
+
+    // Wider tags and lengths in little-endian order.
+    const auto little = c.options({{2}, {2, TLV_BYTE_ORDER_LITTLE_ENDIAN}});
+    ASSERT_EQ(TLV_OK, parse(little, {0x20, 0x00, 0x06, 0x00, 0x01, 0x02, 0x02, 0x00, 0xAB, 0xCD}, 1,
+                            &document));
+    EXPECT_EQ("2000[0102=ABCD]", describe(document));
+    expect_accounting(document);
+    tlv_document_destroy(document);
+}
+
+TEST(DocumentParse, RejectsArgumentsInTheDocumentedOrderWithoutAllocating)
+{
+    context c;
+    const auto options = c.options();
+    const uint8_t input[] = {0x01, 0x00};
+    tlv_frame_t frame{};
+    tlv_document_t *document = unchanged_document();
+    const auto rejects = [&](tlv_result_t result, const tlv_document_options_t *with,
+                             const uint8_t *data, size_t size, tlv_frame_t *frames,
+                             size_t capacity) {
+        EXPECT_EQ(result, tlv_document_parse(with, data, size, frames, capacity, &document));
+        EXPECT_EQ(unchanged_document(), document);
+    };
+    rejects(TLV_ERR_NULL_ARG, nullptr, input, 2, &frame, 1);
+    EXPECT_EQ(TLV_ERR_NULL_ARG, tlv_document_parse(&options, input, 2, &frame, 1, nullptr));
+    rejects(TLV_ERR_NULL_ARG, &options, nullptr, 2, &frame, 1);
+    rejects(TLV_ERR_NULL_ARG, &options, input, 2, nullptr, 1);
+    auto missing = options;
+    missing.classifier.classify = nullptr;
+    rejects(TLV_ERR_NULL_ARG, &missing, input, 2, &frame, 1);
+    tlv_allocator_t incomplete{heap::allocate, nullptr, &c.storage};
+    missing = options;
+    missing.allocator = &incomplete;
+    rejects(TLV_ERR_NULL_ARG, &missing, input, 2, &frame, 1);
+    incomplete = {nullptr, heap::release, &c.storage};
+    rejects(TLV_ERR_NULL_ARG, &missing, input, 2, &frame, 1);
+
+    // Missing arguments precede the format, and the format the allocation.
+    auto invalid = options;
+    invalid.format.identifier.size = 0;
+    rejects(TLV_ERR_NULL_ARG, &invalid, nullptr, 2, &frame, 1);
+    rejects(TLV_ERR_INVALID_ARG, &invalid, input, 2, &frame, 1);
+    auto overflowing = options;
+    overflowing.format = {{SIZE_MAX - 7}, {8, TLV_BYTE_ORDER_BIG_ENDIAN}};
+    rejects(TLV_ERR_OVERFLOW, &overflowing, input, 2, &frame, 1);
+    EXPECT_EQ(0U, c.storage.requests);
+
+    // The record is allocated before any input is read.
+    c.storage.fail_at = 0;
+    rejects(TLV_ERR_ALLOCATION, &options, input, 2, &frame, 1);
+    EXPECT_EQ(1U, c.storage.requests);
+    EXPECT_EQ(0U, c.classified);
+}
+
+TEST(DocumentParse, PublishesNothingForMalformedInputAndReleasesEveryBlock)
+{
+    struct failure {
+        const char *name;
+        bytes input;
+        size_t capacity;
+        limits limit;
+        tlv_result_t result;
+        size_t calls; // Elements classified before the parse stops.
+    };
+    const failure failures[] = {
+        // Root 02 is complete, but root 20 declares five bytes and three follow.
+        {"truncated root", {0x02, 0x00, 0x20, 0x05, 0x01, 0x01, 0xAA}, 2, {}, TLV_ERR_TRUNCATED, 1},
+        {"header cut after the tag", {0x02}, 2, {}, TLV_ERR_TRUNCATED, 0},
+        // Child 01 declares two bytes, but its parent holds one more.
+        {"child beyond its parent",
+         {0x20, 0x03, 0x01, 0x02, 0xAA, 0xBB},
+         2,
+         {},
+         TLV_ERR_NESTING,
+         1},
+        {"classifier error", {0x01, 0x00, 0x20, 0x02, rejected, 0x00}, 2, {}, TLV_ERR_NESTING, 3},
+        {"classifier end", {0x20, 0x02, ends, 0x00}, 2, {}, TLV_ERR_INVALID_ARG, 2},
+        {"no kind", {unclassified, 0x00}, 2, {}, TLV_ERR_INVALID_ARG, 1},
+        // Constructed 20, 21 and 22 at depths 0, 1 and 2.
+        {"workspace depth", {0x20, 0x04, 0x21, 0x02, 0x22, 0x00}, 2, {}, TLV_ERR_DEPTH, 3},
+        {"max_depth",
+         {0x20, 0x04, 0x21, 0x02, 0x22, 0x00},
+         3,
+         {2, SIZE_MAX, SIZE_MAX},
+         TLV_ERR_DEPTH,
+         3},
+        {"flat input without frames", {0x01, 0x00, 0x20, 0x00}, 0, {}, TLV_ERR_DEPTH, 2},
+        {"node limit", documented, 2, {SIZE_MAX, 3, SIZE_MAX}, TLV_ERR_LIMIT, 4},
+        // 20 and 01 = AA end at byte 5, and 21 at byte 7.
+        {"size limit", documented, 2, {SIZE_MAX, SIZE_MAX, 6}, TLV_ERR_LIMIT, 3},
+        // Depth precedes the node limit of the same element.
+        {"depth before limits", {0x20, 0x02, 0x21, 0x00}, 2, {1, 1, SIZE_MAX}, TLV_ERR_DEPTH, 2},
+    };
+    for (const auto &expected : failures) {
+        SCOPED_TRACE(expected.name);
+        expect_parse_error(expected.result, expected.input, expected.capacity, one_byte,
+                           expected.limit, expected.calls);
+    }
+}
+
+TEST(DocumentParse, FailsEachAllocationOnceAndThenPublishesTheDocument)
+{
+    // The record is request 0 and the node of element k is request k + 1.
+    for (size_t point = 0;; ++point) {
+        SCOPED_TRACE(point);
+        context c;
+        c.storage.fail_at = point;
+        const auto options = c.options();
+        tlv_document_t *document = unchanged_document();
+        const auto result = parse(options, documented, 2, &document);
+        if (result == TLV_OK) {
+            EXPECT_EQ(5U, point);
+            EXPECT_EQ(5U, c.storage.requests);
+            EXPECT_EQ("20[01=AA 21[]] 02=", describe(document));
+            tlv_document_destroy(document);
+            break;
+        }
+        EXPECT_EQ(TLV_ERR_ALLOCATION, result);
+        EXPECT_EQ(unchanged_document(), document);
+        EXPECT_EQ(point + 1, c.storage.requests);
+        EXPECT_TRUE(c.storage.live.empty());
+        // The refused element was classified, and nothing after it.
+        EXPECT_EQ(point, c.classified);
+        ASSERT_LT(point, 5U);
+    }
+}
+
+TEST(DocumentParse, ParsesAThousandLevelsWithoutRecursion)
+{
+    constexpr size_t levels = 1000;
+    // Constructed nodes alternate 20 and 21 around the primitive 01.
+    bytes input;
+    for (size_t i = 0; i < levels; ++i) {
+        const size_t length = 3 * (levels - i);
+        input.insert(input.end(),
+                     {static_cast<uint8_t>(0x20 | (i & 1)), static_cast<uint8_t>(length >> 8),
+                      static_cast<uint8_t>(length)});
+    }
+    input.insert(input.end(), {0x01, 0x00, 0x00});
+
+    context c;
+    const auto options = c.options(two_byte, {levels, SIZE_MAX, SIZE_MAX});
+    tlv_document_t *document = nullptr;
+    ASSERT_EQ(TLV_OK, parse(options, input, levels, &document));
+    auto node = first(document, nullptr);
+    for (size_t i = 1; i < levels; ++i) {
+        node = first(document, node);
+    }
+    const auto leaf = first(document, node);
+    ASSERT_NE(nullptr, leaf);
+    EXPECT_EQ(TLV_KIND_PRIMITIVE, kind_of(document, leaf));
+    EXPECT_EQ(nullptr, first(document, leaf));
+    EXPECT_EQ(levels + 1, c.classified);
+    expect_accounting(document);
+    tlv_document_destroy(document);
+
+    // One frame or one level fewer stops at the deepest constructed element.
+    expect_parse_error(TLV_ERR_DEPTH, input, levels - 1, two_byte, {levels, SIZE_MAX, SIZE_MAX},
+                       levels);
+    expect_parse_error(TLV_ERR_DEPTH, input, levels, two_byte, {levels - 1, SIZE_MAX, SIZE_MAX},
+                       levels);
+}
+
+TEST(DocumentBuilderCreate, ValidatesLikeDocumentCreateAndLeavesNothingOnFailure)
+{
+    context c;
+    const auto options = c.options();
+    tlv_document_builder_t *builder = unchanged_builder();
+    EXPECT_EQ(TLV_ERR_NULL_ARG, tlv_document_builder_create(nullptr, &builder));
+    EXPECT_EQ(TLV_ERR_NULL_ARG, tlv_document_builder_create(&options, nullptr));
+    auto invalid = options;
+    invalid.classifier.classify = nullptr;
+    EXPECT_EQ(TLV_ERR_NULL_ARG, tlv_document_builder_create(&invalid, &builder));
+    invalid = options;
+    invalid.format.length.size = 9;
+    EXPECT_EQ(TLV_ERR_INVALID_ARG, tlv_document_builder_create(&invalid, &builder));
+    EXPECT_EQ(TLV_ERR_NULL_ARG, tlv_document_builder_create(&invalid, nullptr));
+    EXPECT_EQ(0U, c.storage.requests);
+
+    // A refused document record or builder record leaves no block.
+    for (size_t point = 0; point < 2; ++point) {
+        c.storage.fail_at = c.storage.requests + point;
+        EXPECT_EQ(TLV_ERR_ALLOCATION, tlv_document_builder_create(&options, &builder));
+        EXPECT_TRUE(c.storage.live.empty());
+    }
+    EXPECT_EQ(unchanged_builder(), builder);
+    EXPECT_EQ(3U, c.storage.requests);
+    c.storage.fail_at = SIZE_MAX;
+
+    // Creation never classifies, and the options may expire afterwards.
+    auto expiring = options;
+    ASSERT_EQ(TLV_OK, tlv_document_builder_create(&expiring, &builder));
+    expiring = {};
+    EXPECT_EQ(0U, c.classified);
+    const bytes tag{0x01};
+    const auto added = element(tag);
+    EXPECT_EQ(TLV_OK, tlv_document_builder_add(builder, &added));
+    EXPECT_EQ(1U, c.classified);
+    tlv_document_t *document = nullptr;
+    EXPECT_EQ(TLV_OK, tlv_document_builder_finish(builder, &document));
+    EXPECT_EQ("01=", describe(document));
+    tlv_document_builder_destroy(builder);
+    tlv_document_destroy(document);
+}
+
+TEST(DocumentBuilder, BuildsTheDocumentedTreeAndIgnoresTheReaderOutputs)
+{
+    build b(one_byte, {2, SIZE_MAX, SIZE_MAX});
+    const uint8_t stray = 0x7E;
+    auto events = documented_events();
+    for (auto &event : events) {
+        event.depth = 99;
+        event.offset = 1234;
+        if (event.kind == TLV_EVENT_BEGIN) {
+            event.element.value = {nullptr, 77};
+        } else if (event.kind == TLV_EVENT_END) {
+            event.element = {{&stray, 5}, {nullptr, 3}};
+        }
+    }
+    // The tag of the innermost open node after each event, or 0 for none.
+    const uint8_t open[] = {0x20, 0x20, 0x21, 0x20, 0, 0};
+    for (size_t i = 0; i < events.size(); ++i) {
+        SCOPED_TRACE(i);
+        ASSERT_EQ(TLV_OK, b.add(events[i]));
+        const auto node = b.open();
+        EXPECT_EQ(open[i], node ? view(b.unfinished(), node).tag.data[0] : 0);
+    }
+    EXPECT_EQ(4U, b.c.classified);
+    expect_accounting(b.unfinished());
+    const auto unfinished = b.unfinished();
+    const auto document = b.finish();
+    EXPECT_EQ(unfinished, document);
+    EXPECT_EQ("20[01=AA 21[]] 02=", describe(document));
+    EXPECT_EQ(0U, revision_of(document));
+    EXPECT_EQ(4U, b.c.classified);
+}
+
+TEST(DocumentBuilder, CopiesEachEventsBytesBeforeReturning)
+{
+    build b;
+    bytes tag{0x01}, payload{1, 2, 3};
+    ASSERT_EQ(TLV_OK, b.add(element(tag, payload)));
+    tag[0] = 0x02;
+    std::fill(payload.begin(), payload.end(), 0xEE);
+    // Bytes borrowed from another node of the same document are copied too.
+    const auto source = view(b.unfinished(), first(b.unfinished(), nullptr));
+    const tlv_event_t borrowed{TLV_EVENT_ELEMENT, 0, 0, source};
+    ASSERT_EQ(TLV_OK, b.add(borrowed));
+    EXPECT_EQ("01=010203 01=010203", describe(b.finish()));
+}
+
+TEST(DocumentBuilder, RejectsEventsInTheDocumentedOrderWithoutChanges)
+{
+    const bytes wide{0x01, 0x02}, too_long(256, 0xEE), large(254, 0xEE);
+    const bytes misbehaving[] = {{rejected}, {ends}, {unclassified}};
+    const uint8_t loose = 0x01;
+    tlv_event_t unknown = element(t01);
+    unknown.kind = static_cast<tlv_event_kind_t>(0);
+    struct failure {
+        const char *name;
+        tlv_event_t added;
+        tlv_result_t result;
+        size_t calls;
+    };
+    const failure failures[] = {
+        {"unknown kind", unknown, TLV_ERR_INVALID_ARG, 0},
+        {"null tag", {TLV_EVENT_ELEMENT, 0, 0, {{nullptr, 1}, {nullptr, 0}}}, TLV_ERR_NULL_ARG, 0},
+        {"wide tag", element(wide), TLV_ERR_INVALID_TAG_SIZE, 0},
+        {"wide BEGIN tag", begin(wide), TLV_ERR_INVALID_TAG_SIZE, 0},
+        {"null payload",
+         {TLV_EVENT_ELEMENT, 0, 0, {{&loose, 1}, {nullptr, 1}}},
+         TLV_ERR_NULL_ARG,
+         0},
+        {"payload beyond the length field", element(t01, too_long), TLV_ERR_INVALID_LENGTH, 0},
+        {"rejected tag", element(misbehaving[0]), TLV_ERR_NESTING, 1},
+        {"classifier end", element(misbehaving[1]), TLV_ERR_INVALID_ARG, 1},
+        {"no kind", begin(misbehaving[2]), TLV_ERR_INVALID_ARG, 1},
+        {"primitive BEGIN", begin(t01), TLV_ERR_INVALID_ARG, 1},
+        // An empty payload does not make a constructed tag an ELEMENT.
+        {"constructed ELEMENT", element(t21), TLV_ERR_INVALID_ARG, 1},
+        {"BEGIN at max_depth", begin(t21), TLV_ERR_DEPTH, 1},
+        // 254 payload bytes need 256 bytes in the open root's one-byte length.
+        {"open root beyond the length field", element(t01, large), TLV_ERR_INVALID_LENGTH, 1},
+    };
+    for (const auto &expected : failures) {
+        SCOPED_TRACE(expected.name);
+        // One open root at max_depth 1, so a nested BEGIN exceeds the depth.
+        build b(one_byte, {1, SIZE_MAX, SIZE_MAX});
+        ASSERT_EQ(TLV_OK, b.add(begin(t20)));
+        ASSERT_EQ(TLV_OK, b.add(element(t01, aa)));
+        expect_add_error(b, expected.result, expected.added, expected.calls);
+        // The builder stays usable after a failure.
+        EXPECT_EQ(TLV_OK, b.add(end()));
+        EXPECT_EQ("20[01=AA]", describe(b.finish()));
+    }
+
+    // Null arguments, and an END with nothing open, which never classifies.
+    build b;
+    const auto added = element(t01);
+    EXPECT_EQ(TLV_ERR_NULL_ARG, tlv_document_builder_add(nullptr, &added));
+    expect_add_error(b, TLV_ERR_INVALID_ARG, end(), 0);
+    EXPECT_EQ(TLV_ERR_NULL_ARG, tlv_document_builder_add(b.builder, nullptr));
+    EXPECT_EQ(0U, b.c.classified);
+}
+
+TEST(DocumentBuilder, KeepsTheOpenRootWithinTheLengthFieldAndSIZE_MAX)
+{
+    // The open root holds 200 payload bytes, so 60 more do not fit its length.
+    build b;
+    const bytes two_hundred(200, 0xAA), sixty(60, 0xBB), fifty(50, 0xCC);
+    ASSERT_EQ(TLV_OK, b.add(begin(t20)));
+    ASSERT_EQ(TLV_OK, b.add(element(t01, two_hundred)));
+    expect_add_error(b, TLV_ERR_INVALID_LENGTH, element(t02, sixty), 1);
+    // A nested element counts toward the outermost length too.
+    ASSERT_EQ(TLV_OK, b.add(begin(t21)));
+    expect_add_error(b, TLV_ERR_INVALID_LENGTH, element(t02, fifty), 1);
+    ASSERT_EQ(TLV_OK, b.add(element(t02, bytes(49, 0xCC))));
+    ASSERT_EQ(TLV_OK, b.add(end()));
+    ASSERT_EQ(TLV_OK, b.add(end()));
+    expect_accounting(b.unfinished());
+
+    // An eight-byte length leaves only size_t to bound the open root.
+    build huge(widest);
+    ASSERT_EQ(TLV_OK, huge.add(begin(t20)));
+    // 9 header bytes plus the value make the root's encoding SIZE_MAX - 10.
+    fixture_grow(huge.unfinished(), huge.open(), SIZE_MAX - 19);
+    // A 10-byte child makes the root's encoding exactly SIZE_MAX.
+    ASSERT_EQ(TLV_OK, huge.add(element(t01, {1})));
+    expect_add_error(huge, TLV_ERR_OVERFLOW, element(t02), 1);
+}
+
+TEST(DocumentBuilder, LimitsTheLiveNodesAndTheEncodedSize)
+{
+    {
+        build b(one_byte, {SIZE_MAX, 2, SIZE_MAX});
+        ASSERT_EQ(TLV_OK, b.add(begin(t20)));
+        ASSERT_EQ(TLV_OK, b.add(element(t01)));
+        // The limit precedes the allocation, and an END needs no node.
+        expect_add_error(b, TLV_ERR_LIMIT, element(t02), 1);
+        EXPECT_EQ(TLV_OK, b.add(end()));
+    }
+    {
+        // An element larger than max_size, then one past the remaining room.
+        build b(one_byte, {SIZE_MAX, SIZE_MAX, 4});
+        expect_add_error(b, TLV_ERR_LIMIT, element(t01, {1, 2, 3}), 1);
+        ASSERT_EQ(TLV_OK, b.add(element(t01)));
+        expect_add_error(b, TLV_ERR_LIMIT, element(t02, {1}), 1);
+        ASSERT_EQ(TLV_OK, b.add(element(t02)));
+        EXPECT_EQ("01= 02=", describe(b.finish()));
+    }
+}
+
+TEST(DocumentBuilder, RejectsAnUnrepresentableBlockWithoutCallingTheAllocator)
+{
+    // The bytes are never read past the first tag byte, because the size
+    // check precedes allocation.
+    static const uint8_t unread = 0x01;
+    {
+        // The header is exactly SIZE_MAX bytes, so the tag alone overflows a block.
+        build b({{SIZE_MAX - 8}, {8, TLV_BYTE_ORDER_BIG_ENDIAN}});
+        const tlv_event_t tagged{TLV_EVENT_ELEMENT, 0, 0, {{&unread, SIZE_MAX - 8}, {nullptr, 0}}};
+        expect_add_error(b, TLV_ERR_ALLOCATION, tagged, 1);
+    }
+    // The encoding is exactly SIZE_MAX bytes, but the block adds the node's record.
+    build b(widest);
+    const tlv_event_t payload{TLV_EVENT_ELEMENT, 0, 0, {{&unread, 1}, {&unread, SIZE_MAX - 9}}};
+    expect_add_error(b, TLV_ERR_ALLOCATION, payload, 1);
+}
+
+TEST(DocumentBuilder, FailsEachAllocationOnceAndThenAcceptsTheEvent)
+{
+    build b;
+    for (const auto &event : documented_events()) {
+        if (event.kind != TLV_EVENT_END) {
+            b.c.storage.fail_at = b.c.storage.requests;
+            expect_add_error(b, TLV_ERR_ALLOCATION, event, 1, 1);
+            b.c.storage.fail_at = SIZE_MAX;
+        }
+        const auto requests = b.c.storage.requests;
+        ASSERT_EQ(TLV_OK, b.add(event));
+        EXPECT_EQ(requests + (event.kind == TLV_EVENT_END ? 0 : 1), b.c.storage.requests);
+    }
+    EXPECT_EQ(8U, b.c.classified);
+    EXPECT_EQ("20[01=AA 21[]] 02=", describe(b.finish()));
+}
+
+TEST(DocumentBuilder, FinishesOnlyWhenNoNodeIsOpenAndOnlyOnce)
+{
+    // A builder without events publishes an empty document.
+    {
+        build empty(one_byte, {0, 0, 0});
+        EXPECT_EQ("", describe(empty.finish()));
+        EXPECT_EQ(0U, revision_of(empty.published));
+    }
+
+    build b;
+    tlv_document_t *document = unchanged_document();
+    EXPECT_EQ(TLV_ERR_NULL_ARG, tlv_document_builder_finish(nullptr, &document));
+    EXPECT_EQ(TLV_ERR_NULL_ARG, tlv_document_builder_finish(b.builder, nullptr));
+    ASSERT_EQ(TLV_OK, b.add(begin(t20)));
+    ASSERT_EQ(TLV_OK, b.add(begin(t21)));
+    EXPECT_EQ(TLV_ERR_INVALID_ARG, tlv_document_builder_finish(b.builder, &document));
+    ASSERT_EQ(TLV_OK, b.add(end()));
+    EXPECT_EQ(TLV_ERR_INVALID_ARG, tlv_document_builder_finish(b.builder, &document));
+    EXPECT_EQ(unchanged_document(), document);
+    ASSERT_EQ(TLV_OK, b.add(end()));
+    const auto published = b.finish();
+    EXPECT_EQ(nullptr, b.unfinished());
+
+    // A finished builder holds no document and accepts nothing more.
+    const auto requests = b.c.storage.requests;
+    EXPECT_EQ(TLV_ERR_INVALID_ARG, b.add(element(t01)));
+    EXPECT_EQ(TLV_ERR_INVALID_ARG, b.add(end()));
+    EXPECT_EQ(TLV_ERR_INVALID_ARG, tlv_document_builder_finish(b.builder, &document));
+    EXPECT_EQ(unchanged_document(), document);
+    EXPECT_EQ(requests, b.c.storage.requests);
+    EXPECT_EQ(2U, b.c.classified);
+
+    // The published document outlives its builder.
+    tlv_document_builder_destroy(b.builder);
+    b.builder = nullptr;
+    EXPECT_EQ("20[21[]]", describe(published));
+    EXPECT_EQ(1U, b.c.storage.live.count(published));
+}
+
+TEST(DocumentBuilder, DestroyReleasesTheUnfinishedDocumentWithoutClassifying)
+{
+    tlv_document_builder_destroy(nullptr);
+    context c;
+    const auto options = c.options();
+    tlv_document_builder_t *builder = nullptr;
+    ASSERT_EQ(TLV_OK, tlv_document_builder_create(&options, &builder));
+    for (const auto &event : documented_events()) {
+        ASSERT_EQ(TLV_OK, tlv_document_builder_add(builder, &event));
+    }
+    const auto reopened = begin(t20);
+    ASSERT_EQ(TLV_OK, tlv_document_builder_add(builder, &reopened));
+    const auto classified = c.classified;
+    const auto requests = c.storage.requests;
+    tlv_document_builder_destroy(builder);
+    EXPECT_EQ(classified, c.classified);
+    EXPECT_EQ(requests, c.storage.requests);
+    EXPECT_TRUE(c.storage.live.empty());
+
+    // A document published before the builder is destroyed stays live.
+    ASSERT_EQ(TLV_OK, tlv_document_builder_create(&options, &builder));
+    tlv_document_t *document = nullptr;
+    ASSERT_EQ(TLV_OK, tlv_document_builder_finish(builder, &document));
+    tlv_document_destroy(document);
+    EXPECT_EQ(1U, c.storage.live.size());
+    tlv_document_builder_destroy(builder);
+}
+
+TEST(DocumentBuilder, BuildsAndCancelsAThousandLevelsWithoutRecursion)
+{
+    constexpr size_t levels = 1000;
+    {
+        // Cancelling releases every open level.
+        build b(two_byte);
+        for (size_t i = 0; i < levels; ++i) {
+            ASSERT_EQ(TLV_OK, b.add(begin(i % 2 ? t21 : t20)));
+        }
+        ASSERT_EQ(TLV_OK, b.add(element(t01, aa)));
+        EXPECT_EQ(levels + 1, b.c.storage.live.size() - 2);
+        expect_accounting(b.unfinished());
+    }
+    build b(two_byte);
+    for (size_t i = 0; i < levels; ++i) {
+        ASSERT_EQ(TLV_OK, b.add(begin(t20)));
+    }
+    for (size_t i = 0; i < levels; ++i) {
+        ASSERT_EQ(TLV_OK, b.add(end()));
+    }
+    const auto document = b.finish();
+    auto node = first(document, nullptr);
+    size_t depth = 1;
+    while (const auto child = first(document, node)) {
+        node = child;
+        ++depth;
+    }
+    EXPECT_EQ(levels, depth);
+    expect_accounting(document);
+}
+
+} // namespace

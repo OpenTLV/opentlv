@@ -9,10 +9,10 @@ element with the [Tree Reader](structural-io.md#reading-nested-elements),
 and the builder only links nodes. Neither is a second TLV parser.
 
 `<opentlv/document/import.h>` declares the C99 interface described here.
-This page is the contract for the implementation in
-[#148](https://github.com/OpenTLV/opentlv/issues/148). Until then the
-functions are declared but not defined, so a program that calls them does
-not link. The other issues of
+This page is the contract, and the `OpenTLV::document` target of the source
+build defines the functions, as implemented in
+[#148](https://github.com/OpenTLV/opentlv/issues/148).
+The other issues of
 [Document Parsing, Builder and Serialization](https://github.com/OpenTLV/opentlv/issues/124)
 build on this contract, as described under [later work](#later-work).
 
@@ -25,8 +25,8 @@ build on this contract, as described under [later work](#later-work).
 The import header includes `opentlv/document/document.h` and Core headers
 only. Events, frames and classifiers are Core types, so a consumer compiles
 the header without IO. Parsing calls the Tree Reader, so the
-`OpenTLV::document` library will link `OpenTLV::io` once it defines these
-functions. Core and IO still never include or link Document. The C umbrella
+`OpenTLV::document` library links `OpenTLV::io`. Core and IO still never
+include or link Document. The C umbrella
 `<opentlv/tlv.h>` does not include the import header. The installed package
 adds Document in [#125](https://github.com/OpenTLV/opentlv/issues/125).
 
@@ -310,7 +310,8 @@ classifier used this way must reject tags with a different result.
 
 The buffer must hold the largest root, because the reader frames a root
 only when it is complete. The header of an incomplete root is framed again
-with each new chunk, but no element is classified or added twice. The
+with each new chunk, but the readers classify each element once, and the
+builder adds and classifies each event once. The
 builder never keeps input bytes, so the caller can reuse the buffer and the
 workspace as soon as the reader is done with them.
 
@@ -420,7 +421,7 @@ the [chunked example](#resuming-across-buffers) with the IO headers. It
 checks the five signatures against the
 [Document inventory](../tests/baselines/v0.2.0/document.h), as `abi-layout`
 does on x86 and x64. The [coverage gate](coverage.md#public-api-behavior)
-adds the import functions with their implementation in #148.
+maps each import function to a behavioral test.
 
 The `ImportModel` integration tests check an executable statement of this
 contract, the [import model](../tests/integration/import_model.hpp). Its
@@ -439,4 +440,24 @@ also check which builder events classify, builder event sequences and
 finishing, and the chunked recipe
 with the real Tree Reader at every split of a stream into two and three
 chunks, including streams that end inside a root or hold a nesting error.
-The implementation in #148 must reproduce the model's results and trees.
+
+The `DocumentImport` integration tests hold the implementation to the
+model. They parse the model's vectors and seeded random inputs in four
+formats, including cut, changed and extended inputs, with workspaces and
+limits from zero to unlimited. Each parse must return the model's result,
+classify the same tags in the same order and publish the model's tree at
+revision 0, which encodes back to its input. Each parse is repeated with a
+failure at every allocation request, and a failed parse must leave the
+output and no block behind. Seeded random events, some malformed and some
+with a refused allocation, must give the builder model's result for every
+add and finish. The chunked recipe with the Tree Reader must publish the
+whole-input document at every split.
+
+The [Document unit tests](../tests/document/import_test.cpp) check the
+copies of tags and payloads, which outlive the input and the workspace, and
+the argument, limit, length-field and `SIZE_MAX` checks in the documented
+order. They check unrepresentable node blocks, a failure at each allocation
+of a parse or a build, finishing, and cancelling with open nodes. Every
+failed add leaves the tree, counts, open node and blocks unchanged. Parsing
+and building 1,000 levels deep, and cancelling a build that deep, do not
+recurse.
