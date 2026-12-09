@@ -22,25 +22,25 @@
  * The element and kind of a BEGIN or ELEMENT. A BEGIN's value is a reader
  * output that the node does not copy, so its element has an empty value.
  */
-static tlv_kind_t event_element(const tlv_event_t *event, tlv_element_t *element)
+static opentlv_kind_t event_element(const opentlv_event_t *event, opentlv_element_t *element)
 {
     *element = event->element;
-    if (event->kind != TLV_EVENT_BEGIN) {
-        return TLV_KIND_PRIMITIVE;
+    if (event->kind != OPENTLV_EVENT_KIND_BEGIN) {
+        return OPENTLV_KIND_PRIMITIVE;
     }
     element->value.data = NULL;
     element->value.size = 0;
-    return TLV_KIND_CONSTRUCTED;
+    return OPENTLV_KIND_CONSTRUCTED;
 }
 
 /* Close the innermost open node, if there is one. */
-static tlv_result_t close_node(tlv_node_t **open)
+static opentlv_result_t close_node(opentlv_document_node_t **open)
 {
     if (!*open) {
-        return TLV_ERR_INVALID_ARG;
+        return OPENTLV_ERR_INVALID_ARG;
     }
     *open = (*open)->parent;
-    return TLV_OK;
+    return OPENTLV_OK;
 }
 
 /*
@@ -48,24 +48,26 @@ static tlv_result_t close_node(tlv_node_t **open)
  * For an edit, tree holds only the detached subtree. A constructed node
  * becomes the innermost open node. added is the node's initial encoded size.
  */
-static tlv_result_t append(tlv_document_t *document, tlv_document_t *tree, tlv_node_t **open,
-                           const tlv_element_t *element, tlv_kind_t kind, size_t added,
-                           const tlv_source_location_t *location)
+static opentlv_result_t append(opentlv_document_t *document, opentlv_document_t *tree,
+                               opentlv_document_node_t **open, const opentlv_element_t *element,
+                               opentlv_kind_t kind, size_t added,
+                               const opentlv_document_source_location_t *location)
 {
-    tlv_result_t result = check_limits(tree, *open, kind, added, 0, tree->nodes);
-    if (result != TLV_OK) {
+    opentlv_result_t result =
+        opentlv_document_check_limits(tree, *open, kind, added, 0, tree->nodes);
+    if (result != OPENTLV_OK) {
         return result;
     }
-    tlv_node_t *node;
-    result = node_create(document, element, kind, location, &node);
-    if (result != TLV_OK) {
+    opentlv_document_node_t *node;
+    result = opentlv_document_node_create(document, element, kind, location, &node);
+    if (result != OPENTLV_OK) {
         return result;
     }
-    node_append(tree, *open, node, 1);
-    if (kind == TLV_KIND_CONSTRUCTED) {
+    opentlv_document_node_append(tree, *open, node, 1);
+    if (kind == OPENTLV_KIND_CONSTRUCTED) {
         *open = node;
     }
-    return TLV_OK;
+    return OPENTLV_OK;
 }
 
 /*
@@ -73,52 +75,53 @@ static tlv_result_t append(tlv_document_t *document, tlv_document_t *tree, tlv_n
  * the position of the reader's input within the input of the import. The
  * reader's input ends within that input, so no location sum wraps.
  */
-static tlv_result_t read_events(tlv_document_t *document, tlv_document_t *tree,
-                                tlv_tree_reader_t *reader, tlv_node_t **open, size_t base,
-                                tlv_result_t result)
+static opentlv_result_t read_events(opentlv_document_t *document, opentlv_document_t *tree,
+                                    opentlv_tree_reader_t *reader, opentlv_document_node_t **open,
+                                    size_t base, opentlv_result_t result)
 {
-    tlv_event_t event;
-    while (result == TLV_OK && (result = tlv_tree_reader_next(reader, &event)) == TLV_OK) {
-        if (event.kind == TLV_EVENT_END) {
+    opentlv_event_t event;
+    while (result == OPENTLV_OK &&
+           (result = opentlv_tree_reader_next(reader, &event)) == OPENTLV_OK) {
+        if (event.kind == OPENTLV_EVENT_KIND_END) {
             result = close_node(open);
         } else {
-            tlv_element_t element;
-            const tlv_kind_t kind = event_element(&event, &element);
+            opentlv_element_t element;
+            const opentlv_kind_t kind = event_element(&event, &element);
             /* The element lies within the input, so its encoding fits size_t.
              * A BEGIN adds only its header until its children arrive. */
-            const tlv_source_location_t location = {
+            const opentlv_document_source_location_t location = {
                 base + event.offset, tree->header_size + (size_t)event.element.value.size};
             const size_t added = tree->header_size + (size_t)element.value.size;
             result = append(document, tree, open, &element, kind, added, &location);
         }
     }
-    return result == TLV_END ? TLV_OK : result;
+    return result == OPENTLV_END ? OPENTLV_OK : result;
 }
 
-tlv_result_t tlv_document_parse(const tlv_document_options_t *options, const uint8_t *data,
-                                size_t size, tlv_frame_t *frames, size_t capacity,
-                                tlv_document_t **document)
+opentlv_result_t opentlv_document_parse(const opentlv_document_options_t *options,
+                                        const uint8_t *data, size_t size, opentlv_frame_t *frames,
+                                        size_t capacity, opentlv_document_t **document)
 {
     if (!options || !document || (!data && size != 0) || (!frames && capacity != 0)) {
-        return TLV_ERR_NULL_ARG;
+        return OPENTLV_ERR_NULL_ARG;
     }
-    tlv_document_t *created;
-    tlv_result_t result = tlv_document_create(options, &created);
-    if (result != TLV_OK) {
+    opentlv_document_t *created;
+    opentlv_result_t result = opentlv_document_create(options, &created);
+    if (result != OPENTLV_OK) {
         return result;
     }
     /* The document has validated every argument that initialization checks. */
-    tlv_tree_reader_t reader;
-    result = tlv_tree_reader_init(&reader, data, size, &created->format, &created->classifier,
-                                  frames, capacity);
-    tlv_node_t *open = NULL;
+    opentlv_tree_reader_t reader;
+    result = opentlv_tree_reader_init(&reader, data, size, &created->format, &created->classifier,
+                                      frames, capacity);
+    opentlv_document_node_t *open = NULL;
     result = read_events(created, created, &reader, &open, 0, result);
-    if (result != TLV_OK) {
-        tlv_document_destroy(created);
+    if (result != OPENTLV_OK) {
+        opentlv_document_destroy(created);
         return result;
     }
     *document = created;
-    return TLV_OK;
+    return OPENTLV_OK;
 }
 
 /*
@@ -127,16 +130,18 @@ tlv_result_t tlv_document_parse(const tlv_document_options_t *options, const uin
  * The root lies at offset 0 of the import's input, and the reader's input
  * starts at base within it.
  */
-static tlv_result_t import_subtree(tlv_document_t *document, tlv_node_t *parent, tlv_node_t *before,
-                                   tlv_node_t *target, tlv_tree_reader_t *reader, size_t base,
-                                   const tlv_element_t *root, tlv_kind_t kind,
-                                   const tlv_node_t **output)
+static opentlv_result_t
+import_subtree(opentlv_document_t *document, opentlv_document_node_t *parent,
+               opentlv_document_node_t *before, opentlv_document_node_t *target,
+               opentlv_tree_reader_t *reader, size_t base, const opentlv_element_t *root,
+               opentlv_kind_t kind, const opentlv_document_node_t **output)
 {
-    const size_t removed = target ? node_encoded_size(document, target) : 0;
-    const size_t retained = document->nodes - (target ? subtree_nodes(target) : 0);
+    const size_t removed = target ? opentlv_document_node_encoded_size(document, target) : 0;
+    const size_t retained = document->nodes - (target ? opentlv_document_subtree_nodes(target) : 0);
     const size_t added = document->header_size + (size_t)root->value.size;
-    tlv_result_t result = check_limits(document, parent, kind, added, removed, retained);
-    if (result != TLV_OK) {
+    opentlv_result_t result =
+        opentlv_document_check_limits(document, parent, kind, added, removed, retained);
+    if (result != OPENTLV_OK) {
         return result;
     }
 
@@ -146,251 +151,266 @@ static tlv_result_t import_subtree(tlv_document_t *document, tlv_node_t *parent,
      * the bytes of its value, so the staged size grows to the full extent
      * already checked against the destination's size limit.
      */
-    tlv_document_t staged = *document;
+    opentlv_document_t staged = *document;
     staged.first = NULL;
     staged.last = NULL;
     staged.nodes = 0;
     staged.size = 0;
     staged.max_size = added;
     staged.max_nodes -= retained;
-    for (const tlv_node_t *ancestor = parent; ancestor; ancestor = ancestor->parent) {
+    for (const opentlv_document_node_t *ancestor = parent; ancestor; ancestor = ancestor->parent) {
         --staged.max_depth;
     }
 
-    tlv_node_t *open = NULL;
-    const size_t initial = kind == TLV_KIND_CONSTRUCTED ? staged.header_size : added;
-    const tlv_source_location_t location = {0, added};
+    opentlv_document_node_t *open = NULL;
+    const size_t initial = kind == OPENTLV_KIND_CONSTRUCTED ? staged.header_size : added;
+    const opentlv_document_source_location_t location = {0, added};
     result = append(document, &staged, &open, root, kind, initial, &location);
-    if (result != TLV_OK) {
+    if (result != OPENTLV_OK) {
         return result;
     }
-    result = read_events(document, &staged, reader, &open, base, TLV_OK);
-    if (result != TLV_OK) {
-        release_subtree(document, staged.first);
+    result = read_events(document, &staged, reader, &open, base, OPENTLV_OK);
+    if (result != OPENTLV_OK) {
+        opentlv_document_release_subtree(document, staged.first);
         return result;
     }
 
     if (target) {
-        node_replace(document, target, staged.first, staged.nodes);
+        opentlv_document_node_replace(document, target, staged.first, staged.nodes);
     } else {
-        node_link(document, parent, before, staged.first, staged.nodes);
+        opentlv_document_node_link(document, parent, before, staged.first, staged.nodes);
     }
     ++document->revision;
     if (output) {
         *output = staged.first;
     }
-    return TLV_OK;
+    return OPENTLV_OK;
 }
 
-static tlv_result_t import_constructed(tlv_document_t *document, tlv_node_t *parent,
-                                       tlv_node_t *before, tlv_node_t *target,
-                                       const tlv_element_t *element, tlv_frame_t *frames,
-                                       size_t capacity, const tlv_node_t **output)
+static opentlv_result_t
+import_constructed(opentlv_document_t *document, opentlv_document_node_t *parent,
+                   opentlv_document_node_t *before, opentlv_document_node_t *target,
+                   const opentlv_element_t *element, opentlv_frame_t *frames, size_t capacity,
+                   const opentlv_document_node_t **output)
 {
     size_t encoded;
-    tlv_result_t result = tlv_fixed_element_size(&document->format, element, &encoded);
-    if (result != TLV_OK) {
+    opentlv_result_t result =
+        opentlv_fixed_format_element_size(&document->format, element, &encoded);
+    if (result != OPENTLV_OK) {
         return result;
     }
-    tlv_tree_reader_t reader;
-    result = tlv_tree_reader_init(&reader, element->value.data, encoded - document->header_size,
-                                  &document->format, &document->classifier, frames, capacity);
-    if (result != TLV_OK) {
+    opentlv_tree_reader_t reader;
+    result = opentlv_tree_reader_init(&reader, element->value.data, encoded - document->header_size,
+                                      &document->format, &document->classifier, frames, capacity);
+    if (result != OPENTLV_OK) {
         return result;
     }
-    tlv_kind_t kind;
-    result = tlv_classify(&document->classifier, &element->tag, &kind);
-    if (result != TLV_OK) {
+    opentlv_kind_t kind;
+    result = opentlv_classifier_classify(&document->classifier, &element->tag, &kind);
+    if (result != OPENTLV_OK) {
         return result;
     }
-    if (kind != TLV_KIND_CONSTRUCTED) {
-        return TLV_ERR_INVALID_ARG;
+    if (kind != OPENTLV_KIND_CONSTRUCTED) {
+        return OPENTLV_ERR_INVALID_ARG;
     }
     /* The reader's input is the value, which follows the root's header. */
     return import_subtree(document, parent, before, target, &reader, document->header_size, element,
                           kind, output);
 }
 
-tlv_result_t tlv_document_insert_constructed(tlv_document_t *document, const tlv_node_t *parent,
-                                             const tlv_node_t *before, const tlv_element_t *element,
-                                             tlv_frame_t *frames, size_t capacity,
-                                             const tlv_node_t **node)
+opentlv_result_t opentlv_document_insert_constructed(opentlv_document_t *document,
+                                                     const opentlv_document_node_t *parent,
+                                                     const opentlv_document_node_t *before,
+                                                     const opentlv_element_t *element,
+                                                     opentlv_frame_t *frames, size_t capacity,
+                                                     const opentlv_document_node_t **node)
 {
     if (!document || !element) {
-        return TLV_ERR_NULL_ARG;
+        return OPENTLV_ERR_NULL_ARG;
     }
-    if (invalid_position(document, parent, before)) {
-        return TLV_ERR_INVALID_ARG;
+    if (opentlv_document_invalid_position(document, parent, before)) {
+        return OPENTLV_ERR_INVALID_ARG;
     }
-    return import_constructed(document, (tlv_node_t *)parent, (tlv_node_t *)before, NULL, element,
-                              frames, capacity, node);
+    return import_constructed(document, (opentlv_document_node_t *)parent,
+                              (opentlv_document_node_t *)before, NULL, element, frames, capacity,
+                              node);
 }
 
-tlv_result_t tlv_document_replace_constructed(tlv_document_t *document, const tlv_node_t *node,
-                                              const tlv_element_t *element, tlv_frame_t *frames,
-                                              size_t capacity, const tlv_node_t **replacement)
+opentlv_result_t opentlv_document_replace_constructed(opentlv_document_t *document,
+                                                      const opentlv_document_node_t *node,
+                                                      const opentlv_element_t *element,
+                                                      opentlv_frame_t *frames, size_t capacity,
+                                                      const opentlv_document_node_t **replacement)
 {
     if (!document || !node || !element) {
-        return TLV_ERR_NULL_ARG;
+        return OPENTLV_ERR_NULL_ARG;
     }
-    if (node_foreign(document, node)) {
-        return TLV_ERR_INVALID_ARG;
+    if (opentlv_document_node_foreign(document, node)) {
+        return OPENTLV_ERR_INVALID_ARG;
     }
-    return import_constructed(document, node->parent, NULL, (tlv_node_t *)node, element, frames,
-                              capacity, replacement);
+    return import_constructed(document, node->parent, NULL, (opentlv_document_node_t *)node,
+                              element, frames, capacity, replacement);
 }
 
-tlv_result_t tlv_document_insert_subtree(tlv_document_t *document, const tlv_node_t *parent,
-                                         const tlv_node_t *before, const uint8_t *data, size_t size,
-                                         tlv_frame_t *frames, size_t capacity,
-                                         const tlv_node_t **node)
+opentlv_result_t opentlv_document_insert_subtree(opentlv_document_t *document,
+                                                 const opentlv_document_node_t *parent,
+                                                 const opentlv_document_node_t *before,
+                                                 const uint8_t *data, size_t size,
+                                                 opentlv_frame_t *frames, size_t capacity,
+                                                 const opentlv_document_node_t **node)
 {
     if (!document) {
-        return TLV_ERR_NULL_ARG;
+        return OPENTLV_ERR_NULL_ARG;
     }
-    tlv_tree_reader_t reader;
-    tlv_result_t result = tlv_tree_reader_init(&reader, data, size, &document->format,
-                                               &document->classifier, frames, capacity);
-    if (result != TLV_OK) {
+    opentlv_tree_reader_t reader;
+    opentlv_result_t result = opentlv_tree_reader_init(&reader, data, size, &document->format,
+                                                       &document->classifier, frames, capacity);
+    if (result != OPENTLV_OK) {
         return result;
     }
-    if (invalid_position(document, parent, before)) {
-        return TLV_ERR_INVALID_ARG;
+    if (opentlv_document_invalid_position(document, parent, before)) {
+        return OPENTLV_ERR_INVALID_ARG;
     }
-    tlv_event_t root;
-    result = tlv_tree_reader_next(&reader, &root);
-    if (result != TLV_OK) {
-        return result == TLV_END ? TLV_ERR_INVALID_ARG : result;
+    opentlv_event_t root;
+    result = opentlv_tree_reader_next(&reader, &root);
+    if (result != OPENTLV_OK) {
+        return result == OPENTLV_END ? OPENTLV_ERR_INVALID_ARG : result;
     }
     if (root.element.value.size != size - document->header_size) {
-        return TLV_ERR_INVALID_ARG;
+        return OPENTLV_ERR_INVALID_ARG;
     }
-    const tlv_kind_t kind =
-        root.kind == TLV_EVENT_BEGIN ? TLV_KIND_CONSTRUCTED : TLV_KIND_PRIMITIVE;
-    return import_subtree(document, (tlv_node_t *)parent, (tlv_node_t *)before, NULL, &reader, 0,
-                          &root.element, kind, node);
+    const opentlv_kind_t kind =
+        root.kind == OPENTLV_EVENT_KIND_BEGIN ? OPENTLV_KIND_CONSTRUCTED : OPENTLV_KIND_PRIMITIVE;
+    return import_subtree(document, (opentlv_document_node_t *)parent,
+                          (opentlv_document_node_t *)before, NULL, &reader, 0, &root.element, kind,
+                          node);
 }
 
 /*
  * The location of a caller's BEGIN or ELEMENT: its offset, over the header
  * and the declared value size. The element has passed
- * tlv_fixed_element_size, so an ELEMENT's encoding fits size_t, but a
+ * opentlv_fixed_format_element_size, so an ELEMENT's encoding fits size_t, but a
  * BEGIN's declared value size has not been checked.
  */
-static tlv_result_t event_location(const tlv_document_t *document, const tlv_event_t *event,
-                                   tlv_source_location_t *location)
+static opentlv_result_t event_location(const opentlv_document_t *document,
+                                       const opentlv_event_t *event,
+                                       opentlv_document_source_location_t *location)
 {
-    const tlv_size_t declared = event->element.value.size;
+    const opentlv_size_t declared = event->element.value.size;
     if (declared > SIZE_MAX - document->header_size) {
-        return TLV_ERR_OVERFLOW;
+        return OPENTLV_ERR_OVERFLOW;
     }
     const size_t size = document->header_size + (size_t)declared;
     if (event->offset > SIZE_MAX - size) {
-        return TLV_ERR_OVERFLOW;
+        return OPENTLV_ERR_OVERFLOW;
     }
     location->offset = event->offset;
     location->size = size;
-    return TLV_OK;
+    return OPENTLV_OK;
 }
 
-tlv_result_t tlv_document_builder_create(const tlv_document_options_t *options,
-                                         tlv_document_builder_t **builder)
+opentlv_result_t opentlv_document_builder_create(const opentlv_document_options_t *options,
+                                                 opentlv_document_builder_t **builder)
 {
     if (!builder) {
-        return TLV_ERR_NULL_ARG;
+        return OPENTLV_ERR_NULL_ARG;
     }
-    tlv_document_t *document;
-    const tlv_result_t result = tlv_document_create(options, &document);
-    if (result != TLV_OK) {
+    opentlv_document_t *document;
+    const opentlv_result_t result = opentlv_document_create(options, &document);
+    if (result != OPENTLV_OK) {
         return result;
     }
-    tlv_document_builder_t *created =
-        (tlv_document_builder_t *)document_allocate(document, sizeof *created);
+    opentlv_document_builder_t *created =
+        (opentlv_document_builder_t *)opentlv_document_allocate(document, sizeof *created);
     if (!created) {
-        tlv_document_destroy(document);
-        return TLV_ERR_ALLOCATION;
+        opentlv_document_destroy(document);
+        return OPENTLV_ERR_ALLOCATION;
     }
     created->document = document;
     created->open = NULL;
     created->allocator = document->allocator;
     *builder = created;
-    return TLV_OK;
+    return OPENTLV_OK;
 }
 
-void tlv_document_builder_destroy(tlv_document_builder_t *builder)
+void opentlv_document_builder_destroy(opentlv_document_builder_t *builder)
 {
     if (!builder) {
         return;
     }
     /* Releasing the builder ends its record, so copy the allocator first. */
-    const tlv_allocator_t allocator = builder->allocator;
-    tlv_document_destroy(builder->document);
+    const opentlv_allocator_t allocator = builder->allocator;
+    opentlv_document_destroy(builder->document);
     allocator.release(allocator.context, builder, sizeof *builder);
 }
 
-tlv_result_t tlv_document_builder_add(tlv_document_builder_t *builder, const tlv_event_t *event)
+opentlv_result_t opentlv_document_builder_add(opentlv_document_builder_t *builder,
+                                              const opentlv_event_t *event)
 {
     if (!builder || !event) {
-        return TLV_ERR_NULL_ARG;
+        return OPENTLV_ERR_NULL_ARG;
     }
-    tlv_document_t *document = builder->document;
+    opentlv_document_t *document = builder->document;
     if (!document) {
-        return TLV_ERR_INVALID_ARG;
+        return OPENTLV_ERR_INVALID_ARG;
     }
-    if (event->kind == TLV_EVENT_END) {
+    if (event->kind == OPENTLV_EVENT_KIND_END) {
         return close_node(&builder->open);
     }
-    if (event->kind != TLV_EVENT_BEGIN && event->kind != TLV_EVENT_ELEMENT) {
-        return TLV_ERR_INVALID_ARG;
+    if (event->kind != OPENTLV_EVENT_KIND_BEGIN && event->kind != OPENTLV_EVENT_KIND_ELEMENT) {
+        return OPENTLV_ERR_INVALID_ARG;
     }
-    tlv_element_t element;
-    const tlv_kind_t expected = event_element(event, &element);
+    opentlv_element_t element;
+    const opentlv_kind_t expected = event_element(event, &element);
     size_t added;
-    tlv_result_t result = tlv_fixed_element_size(&document->format, &element, &added);
-    if (result != TLV_OK) {
+    opentlv_result_t result =
+        opentlv_fixed_format_element_size(&document->format, &element, &added);
+    if (result != OPENTLV_OK) {
         return result;
     }
-    tlv_source_location_t location = {0, 0};
+    opentlv_document_source_location_t location = {0, 0};
     if (document->location_size != 0) {
         result = event_location(document, event, &location);
-        if (result != TLV_OK) {
+        if (result != OPENTLV_OK) {
             return result;
         }
     }
-    tlv_kind_t kind;
-    result = tlv_classify(&document->classifier, &element.tag, &kind);
-    if (result != TLV_OK) {
+    opentlv_kind_t kind;
+    result = opentlv_classifier_classify(&document->classifier, &element.tag, &kind);
+    if (result != OPENTLV_OK) {
         return result;
     }
     /* A BEGIN needs a constructed tag, and an ELEMENT a primitive one. */
     if (kind != expected) {
-        return TLV_ERR_INVALID_ARG;
+        return OPENTLV_ERR_INVALID_ARG;
     }
     return append(document, document, &builder->open, &element, kind, added, &location);
 }
 
-tlv_result_t tlv_document_builder_finish(tlv_document_builder_t *builder, tlv_document_t **document)
+opentlv_result_t opentlv_document_builder_finish(opentlv_document_builder_t *builder,
+                                                 opentlv_document_t **document)
 {
     if (!builder || !document) {
-        return TLV_ERR_NULL_ARG;
+        return OPENTLV_ERR_NULL_ARG;
     }
     if (!builder->document || builder->open) {
-        return TLV_ERR_INVALID_ARG;
+        return OPENTLV_ERR_INVALID_ARG;
     }
     *document = builder->document;
     builder->document = NULL;
-    return TLV_OK;
+    return OPENTLV_OK;
 }
 
-tlv_result_t tlv_document_source_location(const tlv_document_t *document, const tlv_node_t *node,
-                                          tlv_source_location_t *location)
+opentlv_result_t opentlv_document_source_location(const opentlv_document_t *document,
+                                                  const opentlv_document_node_t *node,
+                                                  opentlv_document_source_location_t *location)
 {
     if (!document || !node || !location) {
-        return TLV_ERR_NULL_ARG;
+        return OPENTLV_ERR_NULL_ARG;
     }
-    if (node_foreign(document, node)) {
-        return TLV_ERR_INVALID_ARG;
+    if (opentlv_document_node_foreign(document, node)) {
+        return OPENTLV_ERR_INVALID_ARG;
     }
-    *location = node_location(document, node);
-    return TLV_OK;
+    *location = opentlv_document_node_location(document, node);
+    return OPENTLV_OK;
 }

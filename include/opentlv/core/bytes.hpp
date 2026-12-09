@@ -7,7 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace opentlv::core {
+namespace opentlv {
 
 /** Borrowed input buffer. Keep its bytes alive and unchanged while in use. */
 struct byte_view {
@@ -21,6 +21,6 @@ struct mutable_byte_view {
     std::size_t size = 0;
 };
 
-} // namespace opentlv::core
+} // namespace opentlv
 
 #endif /* OPENTLV_CORE_BYTES_HPP */

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Marek Cingel
 
-#ifndef OPENTLV_TAG_H
-#define OPENTLV_TAG_H
+#ifndef OPENTLV_CORE_TAG_H
+#define OPENTLV_CORE_TAG_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -19,6 +19,6 @@
 typedef struct {
     const uint8_t *data; /**< First tag byte. May be null when size is zero. */
     size_t size;         /**< Number of readable identifier bytes. */
-} tlv_tag_t;
+} opentlv_tag_t;
 
-#endif /* OPENTLV_TAG_H */
+#endif /* OPENTLV_CORE_TAG_H */

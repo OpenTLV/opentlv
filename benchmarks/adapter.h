@@ -22,22 +22,22 @@ typedef enum bench_operation {
 } bench_operation;
 
 typedef struct bench_input {
-    tlv_fixed_format_t format;
-    tlv_element_t source;
+    opentlv_fixed_format_t format;
+    opentlv_element_t source;
     const uint8_t *data;
     size_t available;
-    tlv_size_t length;
+    opentlv_size_t length;
     int diagnostic;
 } bench_input;
 
 /* The caller seeds each output so validation can check preservation on error. */
 typedef struct bench_output {
-    tlv_result_t result;
+    opentlv_result_t result;
     size_t count;
-    tlv_size_t length;
-    tlv_element_t view;
+    opentlv_size_t length;
+    opentlv_element_t view;
     size_t position;
-    tlv_diagnostic_t diagnostic;
+    opentlv_diagnostic_t diagnostic;
 } bench_output;
 
 /* Prepared C99 arguments. The selected step performs one public API call. */
@@ -45,12 +45,12 @@ typedef struct bench_c_state {
     bench_input input;
     bench_output output;
     uint8_t *destination;
-    tlv_diagnostic_t *details;
-    tlv_reader_t reader;
-    tlv_writer_t writer;
+    opentlv_diagnostic_t *details;
+    opentlv_reader_t reader;
+    opentlv_writer_t writer;
 } bench_c_state;
 
-typedef tlv_result_t (*bench_c_step)(bench_c_state *);
+typedef opentlv_result_t (*bench_c_step)(bench_c_state *);
 bench_c_step bench_select_c(bench_operation op);
 
 void bench_run_c(bench_operation op, const bench_input *in, uint8_t *destination,

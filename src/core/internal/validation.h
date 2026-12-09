@@ -6,17 +6,17 @@
 
 #include "opentlv/core/size.h"
 
-static inline tlv_result_t validate_value_view(const uint8_t *data, tlv_size_t size)
+static inline opentlv_result_t opentlv_value_check(const uint8_t *data, opentlv_size_t size)
 {
     if (!data && size != 0) {
-        return TLV_ERR_NULL_ARG;
+        return OPENTLV_ERR_NULL_ARG;
     }
-#if SIZE_MAX < TLV_SIZE_MAX
+#if SIZE_MAX < OPENTLV_SIZE_MAX
     if (size > SIZE_MAX) {
-        return TLV_ERR_NATIVE_SIZE;
+        return OPENTLV_ERR_NATIVE_SIZE;
     }
 #endif
-    return TLV_OK;
+    return OPENTLV_OK;
 }
 
 #endif /* OPENTLV_CORE_INTERNAL_VALIDATION_H */

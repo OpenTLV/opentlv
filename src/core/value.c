@@ -4,22 +4,22 @@
 #include "opentlv/core/value.h"
 #include "internal/validation.h"
 
-tlv_result_t tlv_value_init(const uint8_t *data, tlv_size_t size, tlv_value_t *out)
+opentlv_result_t opentlv_value_init(const uint8_t *data, opentlv_size_t size, opentlv_value_t *out)
 {
     if (out == NULL) {
-        return TLV_ERR_NULL_ARG;
+        return OPENTLV_ERR_NULL_ARG;
     }
-    tlv_result_t result = validate_value_view(data, size);
-    if (result == TLV_OK) {
-        *out = (tlv_value_t){data, size};
+    opentlv_result_t result = opentlv_value_check(data, size);
+    if (result == OPENTLV_OK) {
+        *out = (opentlv_value_t){data, size};
     }
     return result;
 }
 
-tlv_result_t tlv_value_validate(const tlv_value_t *value)
+opentlv_result_t opentlv_value_validate(const opentlv_value_t *value)
 {
     if (value == NULL) {
-        return TLV_ERR_NULL_ARG;
+        return OPENTLV_ERR_NULL_ARG;
     }
-    return validate_value_view(value->data, value->size);
+    return opentlv_value_check(value->data, value->size);
 }

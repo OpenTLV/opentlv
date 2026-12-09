@@ -16,23 +16,23 @@ constexpr size_t max_input = 1024;
 constexpr size_t max_frames = 7;
 constexpr size_t max_output = 2048;
 constexpr uint8_t guard = 0xA5;
-constexpr tlv_result_t unassigned = static_cast<tlv_result_t>(2);
+constexpr opentlv_result_t unassigned = static_cast<opentlv_result_t>(2);
 
 // Bit 0x80 of the first tag byte marks a constructed tag. With rejection
 // enabled, a first byte of 0xFF fails with a code OpenTLV does not assign.
-tlv_result_t classify(void *context, const tlv_tag_t *tag, tlv_kind_t *kind)
+opentlv_result_t classify(void *context, const opentlv_tag_t *tag, opentlv_kind_t *kind)
 {
     if (*static_cast<const bool *>(context) && tag->data[0] == 0xFF) {
         return unassigned;
     }
-    *kind = (tag->data[0] & 0x80) ? TLV_KIND_CONSTRUCTED : TLV_KIND_PRIMITIVE;
-    return TLV_OK;
+    *kind = (tag->data[0] & 0x80) ? OPENTLV_KIND_CONSTRUCTED : OPENTLV_KIND_PRIMITIVE;
+    return OPENTLV_OK;
 }
 
 struct script {
-    tlv_fixed_format_t format{};
+    opentlv_fixed_format_t format{};
     std::deque<std::vector<uint8_t>> storage;
-    std::vector<tlv_event_t> events;
+    std::vector<opentlv_event_t> events;
 };
 
 class input {
@@ -65,33 +65,33 @@ void parse_events(input &in, script &out)
     const uint64_t limit = structure_model::length_limit(out.format.length);
     while (!in.empty() && out.events.size() < 256) {
         const uint8_t op = in.byte();
-        tlv_event_t event{TLV_EVENT_END, op, 3u * op, {{nullptr, 99}, {nullptr, 77}}};
+        opentlv_event_t event{OPENTLV_EVENT_KIND_END, op, 3u * op, {{nullptr, 99}, {nullptr, 77}}};
         switch (op & 3) {
         case 0:
-            event.kind = TLV_EVENT_BEGIN;
+            event.kind = OPENTLV_EVENT_KIND_BEGIN;
             break;
         case 1:
-            event.kind = TLV_EVENT_ELEMENT;
+            event.kind = OPENTLV_EVENT_KIND_ELEMENT;
             break;
         case 2:
-            event.kind = TLV_EVENT_END;
+            event.kind = OPENTLV_EVENT_KIND_END;
             break;
         default:
-            event.kind = static_cast<tlv_event_kind_t>(0);
+            event.kind = static_cast<opentlv_event_kind_t>(0);
             break;
         }
-        if (event.kind == TLV_EVENT_BEGIN || event.kind == TLV_EVENT_ELEMENT) {
+        if (event.kind == OPENTLV_EVENT_KIND_BEGIN || event.kind == OPENTLV_EVENT_KIND_ELEMENT) {
             const size_t size = tag_size + ((op & 0x40) ? 1 : 0);
             if (in.remaining() < size) {
                 return;
             }
             const uint8_t *bytes = in.take(size);
             auto &tag = out.storage.emplace_back(bytes, bytes + size);
-            const bool constructed = (event.kind == TLV_EVENT_BEGIN) != ((op & 0x20) != 0);
+            const bool constructed = (event.kind == OPENTLV_EVENT_KIND_BEGIN) != ((op & 0x20) != 0);
             tag[0] = constructed ? (tag[0] | 0x80) : (tag[0] & 0x7F);
             event.element.tag = {tag.data(), tag.size()};
         }
-        if (event.kind == TLV_EVENT_ELEMENT) {
+        if (event.kind == OPENTLV_EVENT_KIND_ELEMENT) {
             if (in.empty()) {
                 return;
             }
@@ -107,43 +107,44 @@ void parse_events(input &in, script &out)
     }
 }
 
-size_t append_size(const tlv_fixed_format_t &format, const tlv_event_t &event)
+size_t append_size(const opentlv_fixed_format_t &format, const opentlv_event_t &event)
 {
     const size_t header = structure_model::header_size(format);
-    if (event.kind == TLV_EVENT_BEGIN) {
+    if (event.kind == OPENTLV_EVENT_KIND_BEGIN) {
         return header;
     }
-    return event.kind == TLV_EVENT_ELEMENT ? header + static_cast<size_t>(event.element.value.size)
-                                           : 0;
+    return event.kind == OPENTLV_EVENT_KIND_ELEMENT
+               ? header + static_cast<size_t>(event.element.value.size)
+               : 0;
 }
 
 // Read the encoded stream back and compare each event with the written one.
 void check_read_back(const uint8_t *data, size_t size, const script &in,
-                     const tlv_classifier_t &classifier, size_t capacity)
+                     const opentlv_classifier_t &classifier, size_t capacity)
 {
-    tlv_frame_t frames[max_frames];
-    tlv_tree_reader_t reader;
-    CHECK(tlv_tree_reader_init(&reader, data, size, &in.format, &classifier, frames, capacity) ==
-          TLV_OK);
-    tlv_event_t event;
+    opentlv_frame_t frames[max_frames];
+    opentlv_tree_reader_t reader;
+    CHECK(opentlv_tree_reader_init(&reader, data, size, &in.format, &classifier, frames,
+                                   capacity) == OPENTLV_OK);
+    opentlv_event_t event;
     size_t index = 0;
-    tlv_result_t result;
-    while ((result = tlv_tree_reader_next(&reader, &event)) == TLV_OK) {
+    opentlv_result_t result;
+    while ((result = opentlv_tree_reader_next(&reader, &event)) == OPENTLV_OK) {
         CHECK(index < in.events.size());
-        const tlv_event_t &written = in.events[index++];
+        const opentlv_event_t &written = in.events[index++];
         CHECK(event.kind == written.kind);
-        if (event.kind != TLV_EVENT_END) {
+        if (event.kind != OPENTLV_EVENT_KIND_END) {
             CHECK(std::memcmp(event.element.tag.data, written.element.tag.data,
                               written.element.tag.size) == 0);
         }
-        if (event.kind == TLV_EVENT_ELEMENT) {
+        if (event.kind == OPENTLV_EVENT_KIND_ELEMENT) {
             const auto count = static_cast<size_t>(written.element.value.size);
             CHECK(event.element.value.size == count);
             CHECK(count == 0 ||
                   std::memcmp(event.element.value.data, written.element.value.data, count) == 0);
         }
     }
-    CHECK(result == TLV_END && index == in.events.size());
+    CHECK(result == OPENTLV_END && index == in.events.size());
 }
 
 } // namespace
@@ -159,11 +160,11 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         return 0;
     }
     script in;
-    const tlv_byte_order_t order =
-        (data[2] & 1) ? TLV_BYTE_ORDER_LITTLE_ENDIAN : TLV_BYTE_ORDER_BIG_ENDIAN;
+    const opentlv_byte_order_t order =
+        (data[2] & 1) ? OPENTLV_BYTE_ORDER_LITTLE_ENDIAN : OPENTLV_BYTE_ORDER_BIG_ENDIAN;
     in.format = {{1 + data[0] % 3u}, {1 + data[1] % 8u, order}};
     bool reject = (data[2] & 2) != 0;
-    const tlv_classifier_t classifier{classify, &reject};
+    const opentlv_classifier_t classifier{classify, &reject};
     const size_t frame_capacity = data[3] % (max_frames + 1);
     input source(data + 5, size - 5);
     parse_events(source, in);
@@ -186,69 +187,69 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     capacity = std::min(capacity, max_output);
 
     std::vector<uint8_t> output(max_output + 16, guard);
-    tlv_frame_t frames[max_frames + 1];
+    opentlv_frame_t frames[max_frames + 1];
     for (auto &frame : frames) {
         frame = {SIZE_MAX, SIZE_MAX};
     }
-    tlv_tree_writer_t writer;
-    CHECK(tlv_tree_writer_init(&writer, output.data(), capacity, &in.format, &classifier, frames,
-                               frame_capacity) == TLV_OK);
+    opentlv_tree_writer_t writer;
+    CHECK(opentlv_tree_writer_init(&writer, output.data(), capacity, &in.format, &classifier,
+                                   frames, frame_capacity) == OPENTLV_OK);
     // The C++17 writer receives every event that the C writer accepts.
-    namespace core = opentlv::core;
     std::vector<uint8_t> cpp_output(output.size(), guard);
-    core::frame cpp_frames[max_frames];
-    opentlv::io::tree_writer cpp;
-    CHECK(cpp.init(core::from_c(in.format), {cpp_output.data(), capacity}, core::from_c(classifier),
-                   {cpp_frames, frame_capacity}) == core::result::ok);
+    opentlv::frame cpp_frames[max_frames];
+    opentlv::tree_writer cpp;
+    CHECK(cpp.init(opentlv::from_c(in.format), {cpp_output.data(), capacity},
+                   opentlv::from_c(classifier),
+                   {cpp_frames, frame_capacity}) == opentlv::result::ok);
 
     std::vector<size_t> open;
     size_t pos = 0;
     bool stopped = false;
     for (size_t i = 0; i < in.events.size() && !stopped; ++i) {
-        const tlv_event_t &event = in.events[i];
+        const opentlv_event_t &event = in.events[i];
         const size_t step = append_size(in.format, event);
-        tlv_result_t expected = TLV_OK;
-        tlv_diagnostic_t want{TLV_OK, TLV_FIELD_NONE, 0, 0, 0};
+        opentlv_result_t expected = OPENTLV_OK;
+        opentlv_diagnostic_t want{OPENTLV_OK, OPENTLV_DIAGNOSTIC_FIELD_NONE, 0, 0, 0};
         if (i == model.failed) {
             expected = model.result;
             want.result = expected;
         } else if (step > capacity - pos) {
-            expected = TLV_ERR_BUFFER_TOO_SHORT;
-            want = {expected, TLV_FIELD_ELEMENT, pos, step, capacity - pos};
+            expected = OPENTLV_ERR_BUFFER_TOO_SHORT;
+            want = {expected, OPENTLV_DIAGNOSTIC_FIELD_ELEMENT, pos, step, capacity - pos};
         }
 
-        const tlv_tree_writer_t before = writer;
+        const opentlv_tree_writer_t before = writer;
         const std::vector<uint8_t> bytes = output;
-        tlv_frame_t saved[max_frames];
+        opentlv_frame_t saved[max_frames];
         std::memcpy(saved, frames, sizeof saved);
-        tlv_diagnostic_t diagnostic{};
-        const tlv_result_t result =
-            tlv_tree_writer_write_with_diagnostic(&writer, &event, &diagnostic);
+        opentlv_diagnostic_t diagnostic{};
+        const opentlv_result_t result =
+            opentlv_tree_writer_write_with_diagnostic(&writer, &event, &diagnostic);
         CHECK(result == expected);
         CHECK(diagnostic.result == want.result && diagnostic.field == want.field);
         CHECK(diagnostic.offset == want.offset && diagnostic.required == want.required);
         CHECK(diagnostic.available == want.available);
-        const core::result cpp_result = cpp.write(core::from_c(event));
-        CHECK(core::to_c(cpp_result) == result && cpp.position() == writer.pos);
-        if (result != TLV_OK) {
+        const opentlv::result cpp_result = cpp.write(opentlv::from_c(event));
+        CHECK(opentlv::to_c(cpp_result) == result && cpp.position() == writer.pos);
+        if (result != OPENTLV_OK) {
             CHECK(writer.pos == before.pos && writer.depth == before.depth);
             CHECK(output == bytes && std::memcmp(frames, saved, sizeof saved) == 0);
-            CHECK(tlv_tree_writer_write(&writer, &event) == result && output == bytes);
+            CHECK(opentlv_tree_writer_write(&writer, &event) == result && output == bytes);
             stopped = true;
             break;
         }
-        if (event.kind == TLV_EVENT_BEGIN) {
+        if (event.kind == OPENTLV_EVENT_KIND_BEGIN) {
             open.push_back(pos);
-        } else if (event.kind == TLV_EVENT_END) {
+        } else if (event.kind == OPENTLV_EVENT_KIND_END) {
             open.pop_back();
         }
         pos += step;
         CHECK(writer.pos == pos && writer.depth == open.size());
     }
 
-    const tlv_result_t finished = tlv_tree_writer_finish(&writer);
-    CHECK(finished == (open.empty() ? TLV_OK : TLV_ERR_INVALID_ARG));
-    CHECK(core::to_c(cpp.finish()) == finished);
+    const opentlv_result_t finished = opentlv_tree_writer_finish(&writer);
+    CHECK(finished == (open.empty() ? OPENTLV_OK : OPENTLV_ERR_INVALID_ARG));
+    CHECK(opentlv::to_c(cpp.finish()) == finished);
     if (!stopped) {
         CHECK(model.failed == in.events.size() && finished == model.result);
     }
@@ -268,7 +269,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         CHECK(output[i] == guard && cpp_output[i] == guard);
     }
     CHECK(frames[frame_capacity].start == SIZE_MAX);
-    if (!stopped && finished == TLV_OK) {
+    if (!stopped && finished == OPENTLV_OK) {
         check_read_back(output.data(), pos, in, classifier, frame_capacity);
     }
     return 0;

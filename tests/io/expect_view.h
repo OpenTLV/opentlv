@@ -6,7 +6,7 @@
 
 namespace opentlv_test {
 
-inline void ExpectView(const tlv_element_t &expected, const tlv_element_t &actual)
+inline void ExpectView(const opentlv_element_t &expected, const opentlv_element_t &actual)
 {
     EXPECT_EQ(expected.tag.data, actual.tag.data);
     EXPECT_EQ(expected.tag.size, actual.tag.size);

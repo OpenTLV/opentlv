@@ -4,7 +4,6 @@
 #include "timing.hpp"
 
 namespace opentlv_bench {
-namespace core = opentlv::core;
 
 c_timing::c_timing(bench_operation op, const bench_input &in, uint8_t *destination,
                    const bench_output &initial)
@@ -15,19 +14,19 @@ c_timing::c_timing(bench_operation op, const bench_input &in, uint8_t *destinati
     }
 }
 
-tlv_result_t c_timing::reset_cursor()
+opentlv_result_t c_timing::reset_cursor()
 {
     const auto &in = state_.input;
     if (operation_ == BENCH_NEXT) {
-        return tlv_reader_init(&state_.reader, in.data, in.available, &in.format);
+        return opentlv_reader_init(&state_.reader, in.data, in.available, &in.format);
     }
     if (operation_ == BENCH_APPEND) {
-        return tlv_writer_init(&state_.writer, state_.destination, in.available, &in.format);
+        return opentlv_writer_init(&state_.writer, state_.destination, in.available, &in.format);
     }
-    return TLV_OK;
+    return OPENTLV_OK;
 }
 
-bench_output c_timing::output(tlv_result_t result) const
+bench_output c_timing::output(opentlv_result_t result) const
 {
     auto observed = state_.output;
     observed.result = result;
@@ -41,35 +40,36 @@ bench_output c_timing::output(tlv_result_t result) const
 
 cpp_timing::cpp_timing(bench_operation op, const bench_input &in, uint8_t *destination,
                        const bench_output &initial)
-    : operation_(op), step_(nullptr), format_(core::from_c(in.format)),
-      source_(core::from_c(in.source)), input_{in.data, in.available},
+    : operation_(op), step_(nullptr), format_(opentlv::from_c(in.format)),
+      source_(opentlv::from_c(in.source)), input_{in.data, in.available},
       destination_{destination, in.available}, length_(in.length), output_(initial),
-      view_(core::from_c(initial.view)), diagnostic_(core::from_c(initial.diagnostic)),
+      view_(opentlv::from_c(initial.view)), diagnostic_(opentlv::from_c(initial.diagnostic)),
       details_(in.diagnostic ? &diagnostic_ : nullptr)
 {
     switch (op) {
     case BENCH_FIELD_READ:
         step_ = [](cpp_timing &s) {
-            return core::read_length(s.format_.length, {s.input_.data, s.input_.size},
-                                     s.output_.length, s.output_.count);
+            return opentlv::read_length(s.format_.length, {s.input_.data, s.input_.size},
+                                        s.output_.length, s.output_.count);
         };
         break;
     case BENCH_FIELD_WRITE:
         step_ = [](cpp_timing &s) {
-            return core::write_length(s.format_.length, s.length_, s.destination_, s.output_.count);
+            return opentlv::write_length(s.format_.length, s.length_, s.destination_,
+                                         s.output_.count);
         };
         break;
     case BENCH_HEADER_SIZE:
-        step_ = [](cpp_timing &s) { return core::header_size(s.format_, s.output_.count); };
+        step_ = [](cpp_timing &s) { return opentlv::header_size(s.format_, s.output_.count); };
         break;
     case BENCH_ELEMENT_SIZE:
         step_ = [](cpp_timing &s) {
-            return core::element_size(s.format_, s.source_, s.output_.count);
+            return opentlv::element_size(s.format_, s.source_, s.output_.count);
         };
         break;
     case BENCH_READ:
         step_ = [](cpp_timing &s) {
-            return opentlv::io::read(s.format_, s.input_, s.view_, s.output_.count, s.details_);
+            return opentlv::read(s.format_, s.input_, s.view_, s.output_.count, s.details_);
         };
         break;
     case BENCH_NEXT:
@@ -77,8 +77,8 @@ cpp_timing::cpp_timing(bench_operation op, const bench_input &in, uint8_t *desti
         break;
     case BENCH_WRITE:
         step_ = [](cpp_timing &s) {
-            return opentlv::io::write(s.format_, s.destination_, s.source_, s.output_.count,
-                                      s.details_);
+            return opentlv::write(s.format_, s.destination_, s.source_, s.output_.count,
+                                  s.details_);
         };
         break;
     case BENCH_APPEND:
@@ -87,23 +87,23 @@ cpp_timing::cpp_timing(bench_operation op, const bench_input &in, uint8_t *desti
     }
 }
 
-tlv_result_t cpp_timing::reset_cursor()
+opentlv_result_t cpp_timing::reset_cursor()
 {
     if (operation_ == BENCH_NEXT) {
-        return core::to_c(reader_.init(format_, input_));
+        return opentlv::to_c(reader_.init(format_, input_));
     }
     if (operation_ == BENCH_APPEND) {
-        return core::to_c(writer_.init(format_, destination_));
+        return opentlv::to_c(writer_.init(format_, destination_));
     }
-    return TLV_OK;
+    return OPENTLV_OK;
 }
 
-bench_output cpp_timing::output(tlv_result_t result) const
+bench_output cpp_timing::output(opentlv_result_t result) const
 {
     auto observed = output_;
     observed.result = result;
-    observed.view = core::to_c(view_);
-    observed.diagnostic = core::to_c(diagnostic_);
+    observed.view = opentlv::to_c(view_);
+    observed.diagnostic = opentlv::to_c(diagnostic_);
     if (operation_ == BENCH_NEXT) {
         observed.position = reader_.position();
     } else if (operation_ == BENCH_APPEND) {
@@ -118,7 +118,7 @@ static void run_fixture(bench_operation op, const bench_input &in, uint8_t *dest
 {
     Timing prepared(op, in, destination, out);
     out.result = prepared.reset_cursor();
-    if (out.result == TLV_OK) {
+    if (out.result == OPENTLV_OK) {
         out = prepared.output(prepared.run());
     }
 }

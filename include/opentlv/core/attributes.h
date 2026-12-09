@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Marek Cingel
 
-#ifndef OPENTLV_ATTRIBUTES_H
-#define OPENTLV_ATTRIBUTES_H
+#ifndef OPENTLV_CORE_ATTRIBUTES_H
+#define OPENTLV_CORE_ATTRIBUTES_H
 
 #include "opentlv/core/compiler.h"
 
@@ -11,7 +11,7 @@
  * @ingroup core
  * @brief Portable declaration attributes built on opentlv/core/compiler.h.
  *
- * OpenTLV supplies TLV_NODISCARD, TLV_MAYBE_UNUSED and TLV_FALLTHROUGH.
+ * OpenTLV supplies OPENTLV_NODISCARD, OPENTLV_MAYBE_UNUSED and OPENTLV_FALLTHROUGH.
  * Defining any of them before the first inclusion of this header is an error.
  * Each expands to a standard attribute in C23 and C++17 or later, a compiler
  * attribute in earlier modes when supported, or an empty replacement otherwise.
@@ -21,17 +21,17 @@
  * @{
  */
 
-#if defined(TLV_NODISCARD) || defined(TLV_MAYBE_UNUSED) || defined(TLV_FALLTHROUGH)
-#error "OpenTLV reserves TLV_NODISCARD, TLV_MAYBE_UNUSED and TLV_FALLTHROUGH"
+#if defined(OPENTLV_NODISCARD) || defined(OPENTLV_MAYBE_UNUSED) || defined(OPENTLV_FALLTHROUGH)
+#error "OpenTLV reserves OPENTLV_NODISCARD, OPENTLV_MAYBE_UNUSED and OPENTLV_FALLTHROUGH"
 #endif
 
 /* MSVC reports the selected C++ standard in _MSVC_LANG even when
  * __cplusplus retains its default value. */
-#if TLV_HAS_C23 || (defined(__cplusplus) && __cplusplus >= 201703L) ||                             \
+#if OPENTLV_HAS_C23 || (defined(__cplusplus) && __cplusplus >= 201703L) ||                         \
     (defined(_MSVC_LANG) && _MSVC_LANG >= 201703L)
-#define TLV_ATTRIBUTES_HAS_STD_ATTR 1
+#define OPENTLV_DETAIL_HAS_STD_ATTR 1
 #else
-#define TLV_ATTRIBUTES_HAS_STD_ATTR 0
+#define OPENTLV_DETAIL_HAS_STD_ATTR 0
 #endif
 
 /**
@@ -41,12 +41,12 @@
  * C23, to `__attribute__((warn_unused_result))` on compilers that recognize
  * it (GCC, Clang), and to nothing otherwise.
  */
-#if TLV_ATTRIBUTES_HAS_STD_ATTR
-#define TLV_NODISCARD [[nodiscard]]
-#elif TLV_HAS_ATTRIBUTE(warn_unused_result)
-#define TLV_NODISCARD __attribute__((warn_unused_result))
+#if OPENTLV_DETAIL_HAS_STD_ATTR
+#define OPENTLV_NODISCARD [[nodiscard]]
+#elif OPENTLV_HAS_ATTRIBUTE(warn_unused_result)
+#define OPENTLV_NODISCARD __attribute__((warn_unused_result))
 #else
-#define TLV_NODISCARD
+#define OPENTLV_NODISCARD
 #endif
 
 /**
@@ -56,34 +56,34 @@
  * in C23, to `__attribute__((unused))` on compilers that recognize it (GCC,
  * Clang), and to nothing otherwise, including the C99 baseline.
  */
-#if TLV_ATTRIBUTES_HAS_STD_ATTR
-#define TLV_MAYBE_UNUSED [[maybe_unused]]
-#elif TLV_HAS_ATTRIBUTE(unused)
-#define TLV_MAYBE_UNUSED __attribute__((unused))
+#if OPENTLV_DETAIL_HAS_STD_ATTR
+#define OPENTLV_MAYBE_UNUSED [[maybe_unused]]
+#elif OPENTLV_HAS_ATTRIBUTE(unused)
+#define OPENTLV_MAYBE_UNUSED __attribute__((unused))
 #else
-#define TLV_MAYBE_UNUSED
+#define OPENTLV_MAYBE_UNUSED
 #endif
 
 /**
  * @brief Marks an intentional fall-through between adjacent `switch` cases.
  *
- * Used as a standalone statement, `TLV_FALLTHROUGH;`, as the last statement
+ * Used as a standalone statement, `OPENTLV_FALLTHROUGH;`, as the last statement
  * of a `case` that intentionally falls into the next one. Expands to the
  * standard `[[fallthrough]]` attribute in C++17 or newer or in C23, to
  * `__attribute__((fallthrough))` on compilers that recognize it (GCC,
  * Clang), and to nothing otherwise, including the C99 baseline, where the
  * caller-supplied `;` alone forms a valid empty statement.
  */
-#if TLV_ATTRIBUTES_HAS_STD_ATTR
-#define TLV_FALLTHROUGH [[fallthrough]]
-#elif TLV_HAS_ATTRIBUTE(fallthrough)
-#define TLV_FALLTHROUGH __attribute__((fallthrough))
+#if OPENTLV_DETAIL_HAS_STD_ATTR
+#define OPENTLV_FALLTHROUGH [[fallthrough]]
+#elif OPENTLV_HAS_ATTRIBUTE(fallthrough)
+#define OPENTLV_FALLTHROUGH __attribute__((fallthrough))
 #else
-#define TLV_FALLTHROUGH
+#define OPENTLV_FALLTHROUGH
 #endif
 
-#undef TLV_ATTRIBUTES_HAS_STD_ATTR
+#undef OPENTLV_DETAIL_HAS_STD_ATTR
 
 /** @} */
 
-#endif /* OPENTLV_ATTRIBUTES_H */
+#endif /* OPENTLV_CORE_ATTRIBUTES_H */

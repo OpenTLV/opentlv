@@ -89,16 +89,16 @@ struct heap {
 };
 
 // Outputs that a failed call must leave unchanged. They are never dereferenced.
-const tlv_node_t *marker()
+const opentlv_document_node_t *marker()
 {
     static int storage;
-    return reinterpret_cast<const tlv_node_t *>(&storage);
+    return reinterpret_cast<const opentlv_document_node_t *>(&storage);
 }
 
-tlv_document_t *marker_document()
+opentlv_document_t *marker_document()
 {
     static int storage;
-    return reinterpret_cast<tlv_document_t *>(&storage);
+    return reinterpret_cast<opentlv_document_t *>(&storage);
 }
 
 bytes copy(const uint8_t *data, size_t size)
@@ -115,24 +115,24 @@ struct limits {
 // A document edited through the public functions beside the model that
 // predicts it. handles and views are indexed by model id.
 struct subject {
-    subject(const tlv_fixed_format_t &format, const limits &limit)
+    subject(const opentlv_fixed_format_t &format, const limits &limit)
         : model(format, limit.depth, limit.nodes, limit.size)
     {
-        const tlv_document_options_t options{format,
-                                             {document_model::classify, &classified},
-                                             &allocator,
-                                             limit.depth,
-                                             limit.nodes,
-                                             limit.size,
-                                             0};
+        const opentlv_document_options_t options{format,
+                                                 {document_model::classify, &classified},
+                                                 &allocator,
+                                                 limit.depth,
+                                                 limit.nodes,
+                                                 limit.size,
+                                                 0};
         // A failed creation leaves no block and preserves the output.
         storage.fail_at = 0;
-        tlv_document_t *failed = marker_document();
-        EXPECT_EQ(TLV_ERR_ALLOCATION, tlv_document_create(&options, &failed));
+        opentlv_document_t *failed = marker_document();
+        EXPECT_EQ(OPENTLV_ERR_ALLOCATION, opentlv_document_create(&options, &failed));
         EXPECT_EQ(marker_document(), failed);
         EXPECT_TRUE(storage.live.empty());
         storage.fail_at = SIZE_MAX;
-        EXPECT_EQ(TLV_OK, tlv_document_create(&options, &document));
+        EXPECT_EQ(OPENTLV_OK, opentlv_document_create(&options, &document));
         own_storage = storage.live;
         EXPECT_FALSE(own_storage.empty());
         EXPECT_EQ(0U, classified);
@@ -152,7 +152,7 @@ struct subject {
 
     ~subject()
     {
-        tlv_document_destroy(document);
+        opentlv_document_destroy(document);
         EXPECT_TRUE(storage.live.empty());
         EXPECT_EQ(storage.requests - storage.failures, storage.releases);
     }
@@ -160,16 +160,19 @@ struct subject {
     subject(const subject &) = delete;
     subject &operator=(const subject &) = delete;
 
-    const tlv_node_t *handle(size_t id) const { return id == none ? nullptr : handles[id]; }
+    const opentlv_document_node_t *handle(size_t id) const
+    {
+        return id == none ? nullptr : handles[id];
+    }
 
     // Record the handle of a node that the model has just added, with the
     // views that must stay unchanged until the node is invalidated.
-    void adopt(size_t id, const tlv_node_t *node)
+    void adopt(size_t id, const opentlv_document_node_t *node)
     {
         handles.resize(model.count(), nullptr);
-        views.resize(model.count(), tlv_element_t{});
+        views.resize(model.count(), opentlv_element_t{});
         handles[id] = node;
-        EXPECT_EQ(TLV_OK, tlv_document_element(document, node, &views[id]));
+        EXPECT_EQ(OPENTLV_OK, opentlv_document_element(document, node, &views[id]));
     }
 
     // Forget the handles that an erasure or replacement invalidates.
@@ -181,33 +184,36 @@ struct subject {
     }
 
     heap storage;
-    tlv_allocator_t allocator{heap::allocate, heap::release, &storage};
+    opentlv_allocator_t allocator{heap::allocate, heap::release, &storage};
     size_t classified = 0;
     document_model::model model;
-    tlv_document_t *document = nullptr;
+    opentlv_document_t *document = nullptr;
     std::map<const void *, heap::block> own_storage; // Blocks of an empty document.
     std::vector<bytes> tags;
-    std::vector<const tlv_node_t *> handles;
-    std::vector<tlv_element_t> views;
+    std::vector<const opentlv_document_node_t *> handles;
+    std::vector<opentlv_element_t> views;
     bool thorough = true; // Compare the whole tree after every failed attempt.
 };
 
-using step_fn = tlv_result_t (*)(const tlv_document_t *, const tlv_node_t *, const tlv_node_t **);
+using step_fn = opentlv_result_t (*)(const opentlv_document_t *, const opentlv_document_node_t *,
+                                     const opentlv_document_node_t **);
 
 // One navigation step, or null after a failure, which the expectation reports.
-const tlv_node_t *step(step_fn fn, const tlv_document_t *document, const tlv_node_t *node)
+const opentlv_document_node_t *step(step_fn fn, const opentlv_document_t *document,
+                                    const opentlv_document_node_t *node)
 {
-    const tlv_node_t *result = nullptr;
-    EXPECT_EQ(TLV_OK, fn(document, node, &result));
+    const opentlv_document_node_t *result = nullptr;
+    EXPECT_EQ(OPENTLV_OK, fn(document, node, &result));
     return result;
 }
 
 // Walk one sibling sequence in the given direction, stopping after one more
 // node than expected so that a cycle cannot hang the test.
-std::vector<const tlv_node_t *> walk(const subject &s, const tlv_node_t *parent, step_fn start,
-                                     step_fn advance, size_t expected)
+std::vector<const opentlv_document_node_t *> walk(const subject &s,
+                                                  const opentlv_document_node_t *parent,
+                                                  step_fn start, step_fn advance, size_t expected)
 {
-    std::vector<const tlv_node_t *> found;
+    std::vector<const opentlv_document_node_t *> found;
     for (auto node = step(start, s.document, parent); node && found.size() <= expected;
          node = step(advance, s.document, node)) {
         found.push_back(node);
@@ -226,50 +232,51 @@ void expect_same_tree(const subject &s)
     const auto releases = s.storage.releases;
     const auto classified = s.classified;
     uint64_t revision = UINT64_MAX;
-    EXPECT_EQ(TLV_OK, tlv_document_revision(s.document, &revision));
+    EXPECT_EQ(OPENTLV_OK, opentlv_document_revision(s.document, &revision));
     EXPECT_EQ(s.model.revision(), revision);
 
     std::vector<size_t> parents{none};
     const auto ids = s.model.live_ids();
     parents.insert(parents.end(), ids.begin(), ids.end());
-    std::set<const tlv_node_t *> distinct;
+    std::set<const opentlv_document_node_t *> distinct;
     size_t visited = 0;
     for (const size_t parent : parents) {
         const auto parent_handle = s.handle(parent);
         const auto &children = s.model.children(parent);
-        std::vector<const tlv_node_t *> expected;
+        std::vector<const opentlv_document_node_t *> expected;
         for (const size_t child : children) {
             expected.push_back(s.handle(child));
         }
-        EXPECT_EQ(expected, walk(s, parent_handle, tlv_document_first_child,
-                                 tlv_document_next_sibling, expected.size()));
-        const std::vector<const tlv_node_t *> reversed(expected.rbegin(), expected.rend());
-        EXPECT_EQ(reversed, walk(s, parent_handle, tlv_document_last_child,
-                                 tlv_document_prev_sibling, expected.size()));
+        EXPECT_EQ(expected, walk(s, parent_handle, opentlv_document_first_child,
+                                 opentlv_document_next_sibling, expected.size()));
+        const std::vector<const opentlv_document_node_t *> reversed(expected.rbegin(),
+                                                                    expected.rend());
+        EXPECT_EQ(reversed, walk(s, parent_handle, opentlv_document_last_child,
+                                 opentlv_document_prev_sibling, expected.size()));
         for (const size_t child : children) {
             const auto node = s.handle(child);
             const auto &state = s.model.at(child);
             distinct.insert(node);
             ++visited;
-            EXPECT_EQ(parent_handle, step(tlv_document_parent, s.document, node));
-            tlv_kind_t kind = TLV_KIND_PRIMITIVE;
-            EXPECT_EQ(TLV_OK, tlv_document_kind(s.document, node, &kind));
+            EXPECT_EQ(parent_handle, step(opentlv_document_parent, s.document, node));
+            opentlv_kind_t kind = OPENTLV_KIND_PRIMITIVE;
+            EXPECT_EQ(OPENTLV_OK, opentlv_document_kind(s.document, node, &kind));
             EXPECT_EQ(state.kind, kind);
-            tlv_element_t view{};
-            EXPECT_EQ(TLV_OK, tlv_document_element(s.document, node, &view));
+            opentlv_element_t view{};
+            EXPECT_EQ(OPENTLV_OK, opentlv_document_element(s.document, node, &view));
             const auto &recorded = s.views[child];
             EXPECT_EQ(recorded.tag.data, view.tag.data);
             EXPECT_EQ(recorded.value.data, view.value.data);
             EXPECT_EQ(state.tag, copy(view.tag.data, view.tag.size));
             EXPECT_EQ(state.payload, copy(view.value.data, static_cast<size_t>(view.value.size)));
-            if (state.kind == TLV_KIND_CONSTRUCTED) {
+            if (state.kind == OPENTLV_KIND_CONSTRUCTED) {
                 EXPECT_EQ(nullptr, view.value.data);
                 EXPECT_EQ(0U, view.value.size);
             }
         }
         for (const auto &probe : s.tags) {
             // The children with the probe's tag, in order, then the end.
-            std::vector<const tlv_node_t *> matches;
+            std::vector<const opentlv_document_node_t *> matches;
             for (const size_t child : children) {
                 if (s.model.at(child).tag == probe) {
                     matches.push_back(s.handle(child));
@@ -278,12 +285,12 @@ void expect_same_tree(const subject &s)
             matches.push_back(nullptr);
             // Repeat the lookup after each match. Only a valid handle that
             // the model expects is passed back as after.
-            const tlv_tag_t tag{probe.data(), probe.size()};
-            const tlv_node_t *after = nullptr;
+            const opentlv_tag_t tag{probe.data(), probe.size()};
+            const opentlv_document_node_t *after = nullptr;
             for (const auto wanted : matches) {
-                const tlv_node_t *match = marker();
-                EXPECT_EQ(TLV_OK,
-                          tlv_document_find_child(s.document, parent_handle, after, &tag, &match));
+                const opentlv_document_node_t *match = marker();
+                EXPECT_EQ(OPENTLV_OK, opentlv_document_find_child(s.document, parent_handle, after,
+                                                                  &tag, &match));
                 EXPECT_EQ(wanted, match);
                 if (!wanted || match != wanted) {
                     break;
@@ -306,7 +313,7 @@ template<class Call> void expect_rejected(subject &s, const prediction &expected
 {
     const auto blocks = s.storage.mark();
     const auto classified = s.classified;
-    const tlv_node_t *output = marker();
+    const opentlv_document_node_t *output = marker();
     EXPECT_EQ(expected.result, call(&output));
     EXPECT_EQ(marker(), output);
     EXPECT_EQ(classified + (expected.classified ? 1 : 0), s.classified);
@@ -316,13 +323,13 @@ template<class Call> void expect_rejected(subject &s, const prediction &expected
 
 // Run an edit that the model accepts, first failing its first allocation
 // request, then its second, and so on, until it makes no request that fails
-// and completes. Each failed attempt must return TLV_ERR_ALLOCATION and
+// and completes. Each failed attempt must return OPENTLV_ERR_ALLOCATION and
 // leave the document, its blocks and the output as they were.
 //
 // Each failed attempt must reach the request that fails, so an edit that
 // makes N requests completes at attempt N, having failed each request once.
 // The completed edit must make exactly that many requests.
-template<class Call> const tlv_node_t *expect_completed(subject &s, Call call)
+template<class Call> const opentlv_document_node_t *expect_completed(subject &s, Call call)
 {
     for (size_t point = 0;; ++point) {
         const auto blocks = s.storage.mark();
@@ -330,11 +337,11 @@ template<class Call> const tlv_node_t *expect_completed(subject &s, Call call)
         const auto failures = s.storage.failures;
         const auto requests = s.storage.requests;
         s.storage.fail_at = requests + point;
-        const tlv_node_t *output = marker();
+        const opentlv_document_node_t *output = marker();
         const auto result = call(&output);
         s.storage.fail_at = SIZE_MAX;
         EXPECT_EQ(classified + 1, s.classified);
-        if (result == TLV_OK) {
+        if (result == OPENTLV_OK) {
             // A new node needs storage, so at least one request was made.
             EXPECT_NE(0U, point);
             EXPECT_EQ(point, s.storage.requests - requests);
@@ -342,7 +349,7 @@ template<class Call> const tlv_node_t *expect_completed(subject &s, Call call)
             EXPECT_NE(nullptr, output);
             return output;
         }
-        EXPECT_EQ(TLV_ERR_ALLOCATION, result);
+        EXPECT_EQ(OPENTLV_ERR_ALLOCATION, result);
         EXPECT_EQ(failures + 1, s.storage.failures);
         EXPECT_EQ(marker(), output);
         EXPECT_TRUE(s.storage.kept(blocks));
@@ -350,7 +357,7 @@ template<class Call> const tlv_node_t *expect_completed(subject &s, Call call)
             expect_same_tree(s);
         } else {
             uint64_t revision = UINT64_MAX;
-            EXPECT_EQ(TLV_OK, tlv_document_revision(s.document, &revision));
+            EXPECT_EQ(OPENTLV_OK, opentlv_document_revision(s.document, &revision));
             EXPECT_EQ(s.model.revision(), revision);
         }
         if (::testing::Test::HasFailure()) {
@@ -361,15 +368,15 @@ template<class Call> const tlv_node_t *expect_completed(subject &s, Call call)
 
 // Insert element into parent before before, as the model predicts. Store the
 // new node's id in *id when the insertion succeeds.
-tlv_result_t insert(subject &s, size_t parent, size_t before, const tlv_element_t &element,
-                    size_t *id = nullptr)
+opentlv_result_t insert(subject &s, size_t parent, size_t before, const opentlv_element_t &element,
+                        size_t *id = nullptr)
 {
     const auto expected = s.model.insert_result(parent, before, element);
-    const auto call = [&](const tlv_node_t **output) {
-        return tlv_document_insert(s.document, s.handle(parent), s.handle(before), &element,
-                                   output);
+    const auto call = [&](const opentlv_document_node_t **output) {
+        return opentlv_document_insert(s.document, s.handle(parent), s.handle(before), &element,
+                                       output);
     };
-    if (expected.result != TLV_OK) {
+    if (expected.result != OPENTLV_OK) {
         expect_rejected(s, expected, call);
         return expected.result;
     }
@@ -377,32 +384,33 @@ tlv_result_t insert(subject &s, size_t parent, size_t before, const tlv_element_
     const auto payload = copy(element.value.data, static_cast<size_t>(element.value.size));
     const auto node = expect_completed(s, call);
     if (!node) {
-        return TLV_ERR_ALLOCATION;
+        return OPENTLV_ERR_ALLOCATION;
     }
     const size_t created = s.model.insert(parent, before, tag, payload);
     s.adopt(created, node);
     if (id) {
         *id = created;
     }
-    return TLV_OK;
+    return OPENTLV_OK;
 }
 
-tlv_result_t insert(subject &s, size_t parent, size_t before, const bytes &tag,
-                    const bytes &payload = {}, size_t *id = nullptr)
+opentlv_result_t insert(subject &s, size_t parent, size_t before, const bytes &tag,
+                        const bytes &payload = {}, size_t *id = nullptr)
 {
-    const tlv_element_t element{{tag.data(), tag.size()},
-                                {payload.empty() ? nullptr : payload.data(), payload.size()}};
+    const opentlv_element_t element{{tag.data(), tag.size()},
+                                    {payload.empty() ? nullptr : payload.data(), payload.size()}};
     return insert(s, parent, before, element, id);
 }
 
 // Replace target with element, which may borrow target's own bytes.
-tlv_result_t replace(subject &s, size_t target, const tlv_element_t &element, size_t *id = nullptr)
+opentlv_result_t replace(subject &s, size_t target, const opentlv_element_t &element,
+                         size_t *id = nullptr)
 {
     const auto expected = s.model.replace_result(target, element);
-    const auto call = [&](const tlv_node_t **output) {
-        return tlv_document_replace(s.document, s.handle(target), &element, output);
+    const auto call = [&](const opentlv_document_node_t **output) {
+        return opentlv_document_replace(s.document, s.handle(target), &element, output);
     };
-    if (expected.result != TLV_OK) {
+    if (expected.result != OPENTLV_OK) {
         expect_rejected(s, expected, call);
         return expected.result;
     }
@@ -412,7 +420,7 @@ tlv_result_t replace(subject &s, size_t target, const tlv_element_t &element, si
     const auto removed = s.model.subtree(target);
     const auto node = expect_completed(s, call);
     if (!node) {
-        return TLV_ERR_ALLOCATION;
+        return OPENTLV_ERR_ALLOCATION;
     }
     const size_t created = s.model.replace(target, tag, payload);
     s.invalidate(removed);
@@ -420,7 +428,7 @@ tlv_result_t replace(subject &s, size_t target, const tlv_element_t &element, si
     if (id) {
         *id = created;
     }
-    return TLV_OK;
+    return OPENTLV_OK;
 }
 
 // Erase target. Erasing releases storage without allocating or classifying.
@@ -429,7 +437,7 @@ void erase(subject &s, size_t target)
     const auto requests = s.storage.requests;
     const auto classified = s.classified;
     const auto blocks = s.storage.live.size();
-    EXPECT_EQ(TLV_OK, tlv_document_erase(s.document, s.handle(target)));
+    EXPECT_EQ(OPENTLV_OK, opentlv_document_erase(s.document, s.handle(target)));
     EXPECT_EQ(requests, s.storage.requests);
     EXPECT_EQ(classified, s.classified);
     EXPECT_LT(s.storage.live.size(), blocks);
@@ -442,7 +450,7 @@ void erase(subject &s, size_t target)
 // live node, and is sometimes malformed.
 struct element_case {
     bytes tag, payload;
-    tlv_element_t view{};
+    opentlv_element_t view{};
 };
 
 // Bytes that a new primitive under parent can add before reaching the
@@ -527,7 +535,7 @@ size_t pick(const subject &s, generator &g, size_t none_percent)
     return ids.empty() || g.chance(none_percent) ? none : ids[g.below(ids.size())];
 }
 
-tlv_result_t random_insert(subject &s, generator &g)
+opentlv_result_t random_insert(subject &s, generator &g)
 {
     const size_t parent = pick(s, g, 30); // Sometimes primitive.
     size_t before = none;
@@ -541,7 +549,7 @@ tlv_result_t random_insert(subject &s, generator &g)
     return insert(s, parent, before, e.view);
 }
 
-tlv_result_t random_replace(subject &s, generator &g)
+opentlv_result_t random_replace(subject &s, generator &g)
 {
     const size_t target = pick(s, g, 0);
     if (target == none) {
@@ -559,16 +567,16 @@ void random_lookup_error(const subject &s, generator &g)
     const size_t after = pick(s, g, 0);
     const uint8_t tag_bytes[] = {0x01, 0x00, 0x00, 0x00};
     const size_t width = s.model.tag_width();
-    const tlv_tag_t tag{tag_bytes, g.chance(50) ? width : width + 1};
+    const opentlv_tag_t tag{tag_bytes, g.chance(50) ? width : width + 1};
     size_t expected = none;
     const auto result = s.model.find_result(parent, after, tag, expected);
-    const tlv_node_t *match = marker();
-    EXPECT_EQ(result,
-              tlv_document_find_child(s.document, s.handle(parent), s.handle(after), &tag, &match));
-    EXPECT_EQ(result == TLV_OK ? s.handle(expected) : marker(), match);
+    const opentlv_document_node_t *match = marker();
+    EXPECT_EQ(result, opentlv_document_find_child(s.document, s.handle(parent), s.handle(after),
+                                                  &tag, &match));
+    EXPECT_EQ(result == OPENTLV_OK ? s.handle(expected) : marker(), match);
 }
 
-// Calls that name a node of other return TLV_ERR_INVALID_ARG before checking
+// Calls that name a node of other return OPENTLV_ERR_INVALID_ARG before checking
 // the element, and change neither document.
 void foreign_calls(subject &s, const subject &other, generator &g)
 {
@@ -581,34 +589,35 @@ void foreign_calls(subject &s, const subject &other, generator &g)
     const auto other_classified = other.classified;
     element_case e;
     make_element(s, g, none, none, e);
-    const tlv_node_t *output = marker();
-    const tlv_document_t *document = s.document;
-    EXPECT_EQ(TLV_ERR_INVALID_ARG,
-              tlv_document_insert(s.document, foreign, nullptr, &e.view, &output));
-    EXPECT_EQ(TLV_ERR_INVALID_ARG,
-              tlv_document_insert(s.document, nullptr, foreign, &e.view, &output));
-    EXPECT_EQ(TLV_ERR_INVALID_ARG, tlv_document_replace(s.document, foreign, &e.view, &output));
-    EXPECT_EQ(TLV_ERR_INVALID_ARG, tlv_document_erase(s.document, foreign));
+    const opentlv_document_node_t *output = marker();
+    const opentlv_document_t *document = s.document;
+    EXPECT_EQ(OPENTLV_ERR_INVALID_ARG,
+              opentlv_document_insert(s.document, foreign, nullptr, &e.view, &output));
+    EXPECT_EQ(OPENTLV_ERR_INVALID_ARG,
+              opentlv_document_insert(s.document, nullptr, foreign, &e.view, &output));
+    EXPECT_EQ(OPENTLV_ERR_INVALID_ARG,
+              opentlv_document_replace(s.document, foreign, &e.view, &output));
+    EXPECT_EQ(OPENTLV_ERR_INVALID_ARG, opentlv_document_erase(s.document, foreign));
     for (const step_fn read :
-         {tlv_document_first_child, tlv_document_last_child, tlv_document_next_sibling,
-          tlv_document_prev_sibling, tlv_document_parent}) {
-        EXPECT_EQ(TLV_ERR_INVALID_ARG, read(document, foreign, &output));
+         {opentlv_document_first_child, opentlv_document_last_child, opentlv_document_next_sibling,
+          opentlv_document_prev_sibling, opentlv_document_parent}) {
+        EXPECT_EQ(OPENTLV_ERR_INVALID_ARG, read(document, foreign, &output));
     }
-    const tlv_tag_t tag{s.tags[0].data(), s.tags[0].size()};
-    EXPECT_EQ(TLV_ERR_INVALID_ARG,
-              tlv_document_find_child(document, foreign, nullptr, &tag, &output));
-    EXPECT_EQ(TLV_ERR_INVALID_ARG,
-              tlv_document_find_child(document, nullptr, foreign, &tag, &output));
+    const opentlv_tag_t tag{s.tags[0].data(), s.tags[0].size()};
+    EXPECT_EQ(OPENTLV_ERR_INVALID_ARG,
+              opentlv_document_find_child(document, foreign, nullptr, &tag, &output));
+    EXPECT_EQ(OPENTLV_ERR_INVALID_ARG,
+              opentlv_document_find_child(document, nullptr, foreign, &tag, &output));
     EXPECT_EQ(marker(), output);
     // Start from the kind that the foreign node does not have.
-    const auto unchanged = other.model.at(foreign_id).kind == TLV_KIND_PRIMITIVE
-                               ? TLV_KIND_CONSTRUCTED
-                               : TLV_KIND_PRIMITIVE;
-    tlv_kind_t kind = unchanged;
-    EXPECT_EQ(TLV_ERR_INVALID_ARG, tlv_document_kind(document, foreign, &kind));
+    const auto unchanged = other.model.at(foreign_id).kind == OPENTLV_KIND_PRIMITIVE
+                               ? OPENTLV_KIND_CONSTRUCTED
+                               : OPENTLV_KIND_PRIMITIVE;
+    opentlv_kind_t kind = unchanged;
+    EXPECT_EQ(OPENTLV_ERR_INVALID_ARG, opentlv_document_kind(document, foreign, &kind));
     EXPECT_EQ(unchanged, kind);
-    tlv_element_t view{{tag.data, 1}, {tag.data, 1}};
-    EXPECT_EQ(TLV_ERR_INVALID_ARG, tlv_document_element(document, foreign, &view));
+    opentlv_element_t view{{tag.data, 1}, {tag.data, 1}};
+    EXPECT_EQ(OPENTLV_ERR_INVALID_ARG, opentlv_document_element(document, foreign, &view));
     EXPECT_EQ(tag.data, view.tag.data);
     EXPECT_EQ(tag.data, view.value.data);
     EXPECT_EQ(classified, s.classified);
@@ -632,16 +641,16 @@ void expect_emptied(subject &s)
 
 // Formats with one-, two- and three-byte tags, length fields of one, two and
 // four bytes, and both byte orders.
-const tlv_fixed_format_t formats[] = {
-    {{1}, {1, TLV_BYTE_ORDER_BIG_ENDIAN}},
-    {{2}, {2, TLV_BYTE_ORDER_LITTLE_ENDIAN}},
-    {{1}, {4, TLV_BYTE_ORDER_BIG_ENDIAN}},
-    {{3}, {1, TLV_BYTE_ORDER_LITTLE_ENDIAN}},
+const opentlv_fixed_format_t formats[] = {
+    {{1}, {1, OPENTLV_BYTE_ORDER_BIG_ENDIAN}},
+    {{2}, {2, OPENTLV_BYTE_ORDER_LITTLE_ENDIAN}},
+    {{1}, {4, OPENTLV_BYTE_ORDER_BIG_ENDIAN}},
+    {{3}, {1, OPENTLV_BYTE_ORDER_LITTLE_ENDIAN}},
 };
 
 // Run the 200 random calls of one seed. Count the result of each insertion
 // and replacement in seen, and the injected allocation failures in injected.
-void check_sequence(uint64_t seed, std::map<tlv_result_t, size_t> &seen, size_t &injected)
+void check_sequence(uint64_t seed, std::map<opentlv_result_t, size_t> &seen, size_t &injected)
 {
     // Limits from zero to unlimited, so that each boundary is reached.
     const size_t depths[] = {0, 1, 2, 4, SIZE_MAX};
@@ -653,9 +662,9 @@ void check_sequence(uint64_t seed, std::map<tlv_result_t, size_t> &seen, size_t 
     subject s(format, limit);
     subject other(format, {});
     size_t container = none;
-    ASSERT_EQ(TLV_OK, insert(other, none, none, other.tags.back(), {}, &container));
-    ASSERT_EQ(TLV_OK, insert(other, container, none, other.tags.front(), {1}));
-    ASSERT_EQ(TLV_OK, insert(other, none, none, other.tags.front(), {}));
+    ASSERT_EQ(OPENTLV_OK, insert(other, none, none, other.tags.back(), {}, &container));
+    ASSERT_EQ(OPENTLV_OK, insert(other, container, none, other.tags.front(), {1}));
+    ASSERT_EQ(OPENTLV_OK, insert(other, none, none, other.tags.front(), {}));
     for (size_t i = 0; i < 200 && !::testing::Test::HasFailure(); ++i) {
         const size_t roll = g.below(20);
         if (roll < 10) {
@@ -680,7 +689,7 @@ void check_sequence(uint64_t seed, std::map<tlv_result_t, size_t> &seen, size_t 
 
 TEST(DocumentModel, MatchesRandomEditsWithAnAllocationFailureAtEveryRequest)
 {
-    std::map<tlv_result_t, size_t> seen;
+    std::map<opentlv_result_t, size_t> seen;
     size_t injected = 0;
     for (uint64_t seed = 1; seed <= 64 && !HasFailure(); ++seed) {
         check_sequence(seed, seen, injected);
@@ -690,9 +699,9 @@ TEST(DocumentModel, MatchesRandomEditsWithAnAllocationFailureAtEveryRequest)
     }
     // The sequences reach every documented outcome of an edit.
     for (const auto result :
-         {TLV_OK, TLV_ERR_NULL_ARG, TLV_ERR_INVALID_ARG, TLV_ERR_INVALID_TAG_SIZE,
-          TLV_ERR_INVALID_LENGTH, TLV_ERR_NESTING, TLV_ERR_DEPTH, TLV_ERR_LIMIT}) {
-        EXPECT_NE(0U, seen[result]) << tlv_result_string(result);
+         {OPENTLV_OK, OPENTLV_ERR_NULL_ARG, OPENTLV_ERR_INVALID_ARG, OPENTLV_ERR_INVALID_TAG_SIZE,
+          OPENTLV_ERR_INVALID_LENGTH, OPENTLV_ERR_NESTING, OPENTLV_ERR_DEPTH, OPENTLV_ERR_LIMIT}) {
+        EXPECT_NE(0U, seen[result]) << opentlv_result_string(result);
     }
     EXPECT_LT(500U, injected);
 }
@@ -701,21 +710,21 @@ TEST(DocumentModel, MatchesAChainTwoThousandConstructedNodesDeep)
 {
     constexpr size_t levels = 2000;
     // A two-byte length holds the outermost value of 3 * 2,000 header bytes.
-    subject s({{1}, {2, TLV_BYTE_ORDER_BIG_ENDIAN}}, {levels, SIZE_MAX, SIZE_MAX});
+    subject s({{1}, {2, OPENTLV_BYTE_ORDER_BIG_ENDIAN}}, {levels, SIZE_MAX, SIZE_MAX});
     s.thorough = false;
     std::vector<size_t> chain;
     size_t parent = none;
     for (size_t i = 0; i < levels && !HasFailure(); ++i) {
-        ASSERT_EQ(TLV_OK, insert(s, parent, none, bytes{static_cast<uint8_t>(0x20 | (i & 1))}, {},
-                                 &parent));
+        ASSERT_EQ(OPENTLV_OK, insert(s, parent, none, bytes{static_cast<uint8_t>(0x20 | (i & 1))},
+                                     {}, &parent));
         chain.push_back(parent);
     }
     // The deepest constructed node is at depth 1,999. The depth limit applies
     // only to constructed nodes: a primitive node can be a child of any
     // constructed node (docs/document.md, Limits and checked arithmetic).
-    EXPECT_EQ(TLV_ERR_DEPTH, insert(s, parent, none, bytes{0x20}));
+    EXPECT_EQ(OPENTLV_ERR_DEPTH, insert(s, parent, none, bytes{0x20}));
     for (uint8_t i = 0; i < 8; ++i) {
-        ASSERT_EQ(TLV_OK, insert(s, parent, none, bytes{0x01}, {i}));
+        ASSERT_EQ(OPENTLV_OK, insert(s, parent, none, bytes{0x01}, {i}));
     }
     s.thorough = true;
     expect_same_tree(s);
@@ -723,7 +732,7 @@ TEST(DocumentModel, MatchesAChainTwoThousandConstructedNodesDeep)
     expect_same_tree(s);
     // Replacing the outermost node releases the rest of the chain.
     const uint8_t payload[] = {0xAA};
-    ASSERT_EQ(TLV_OK, replace(s, chain.front(), {{payload, 1}, {payload, 1}}));
+    ASSERT_EQ(OPENTLV_OK, replace(s, chain.front(), {{payload, 1}, {payload, 1}}));
     expect_same_tree(s);
     expect_emptied(s);
 }
@@ -731,17 +740,17 @@ TEST(DocumentModel, MatchesAChainTwoThousandConstructedNodesDeep)
 TEST(DocumentModel, MatchesTwoThousandSiblingsWithDuplicateTags)
 {
     constexpr size_t width = 2000;
-    subject s({{1}, {2, TLV_BYTE_ORDER_BIG_ENDIAN}}, {});
+    subject s({{1}, {2, OPENTLV_BYTE_ORDER_BIG_ENDIAN}}, {});
     s.thorough = false;
     generator g(0x141);
     size_t root = none;
-    ASSERT_EQ(TLV_OK, insert(s, none, none, bytes{0x20}, {}, &root));
+    ASSERT_EQ(OPENTLV_OK, insert(s, none, none, bytes{0x20}, {}, &root));
     for (size_t i = 0; i < width && !HasFailure(); ++i) {
         const auto &children = s.model.children(root);
         const size_t before =
             children.empty() || g.chance(50) ? none : children[g.below(children.size())];
         const bytes tag{static_cast<uint8_t>(0x01 + g.below(2))};
-        ASSERT_EQ(TLV_OK, insert(s, root, before, tag, {static_cast<uint8_t>(i)}));
+        ASSERT_EQ(OPENTLV_OK, insert(s, root, before, tag, {static_cast<uint8_t>(i)}));
     }
     s.thorough = true;
     expect_same_tree(s);
@@ -751,7 +760,8 @@ TEST(DocumentModel, MatchesTwoThousandSiblingsWithDuplicateTags)
         if (i % 3 == 0) {
             erase(s, children[i]);
         } else if (i % 5 == 0) {
-            ASSERT_EQ(TLV_OK, replace(s, children[i], {{s.tags.back().data(), 1}, {nullptr, 0}}));
+            ASSERT_EQ(OPENTLV_OK,
+                      replace(s, children[i], {{s.tags.back().data(), 1}, {nullptr, 0}}));
         }
     }
     s.thorough = true;

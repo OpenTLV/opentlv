@@ -18,9 +18,9 @@ public:
     c_timing(const c_timing &) = delete;
     c_timing &operator=(const c_timing &) = delete;
 
-    tlv_result_t reset_cursor();
-    tlv_result_t run() { return step_(&state_); }
-    bench_output output(tlv_result_t result) const;
+    opentlv_result_t reset_cursor();
+    opentlv_result_t run() { return step_(&state_); }
+    bench_output output(opentlv_result_t result) const;
 
 private:
     bench_operation operation_;
@@ -35,24 +35,24 @@ public:
     cpp_timing(const cpp_timing &) = delete;
     cpp_timing &operator=(const cpp_timing &) = delete;
 
-    tlv_result_t reset_cursor();
-    tlv_result_t run() { return opentlv::core::to_c(step_(*this)); }
-    bench_output output(tlv_result_t result) const;
+    opentlv_result_t reset_cursor();
+    opentlv_result_t run() { return opentlv::to_c(step_(*this)); }
+    bench_output output(opentlv_result_t result) const;
 
 private:
     bench_operation operation_;
-    opentlv::core::result (*step_)(cpp_timing &);
-    opentlv::core::fixed_format format_;
-    opentlv::core::element_view source_;
-    opentlv::core::byte_view input_;
-    opentlv::core::mutable_byte_view destination_;
-    tlv_size_t length_;
+    opentlv::result (*step_)(cpp_timing &);
+    opentlv::fixed_format format_;
+    opentlv::element_view source_;
+    opentlv::byte_view input_;
+    opentlv::mutable_byte_view destination_;
+    opentlv_size_t length_;
     bench_output output_;
-    opentlv::core::element_view view_;
-    opentlv::core::diagnostic diagnostic_;
-    opentlv::core::diagnostic *details_;
-    opentlv::io::reader reader_;
-    opentlv::io::writer writer_;
+    opentlv::element_view view_;
+    opentlv::diagnostic diagnostic_;
+    opentlv::diagnostic *details_;
+    opentlv::reader reader_;
+    opentlv::writer writer_;
 };
 
 } // namespace opentlv_bench

@@ -51,48 +51,48 @@ encodes as `20 04 01 02 AA BB`.
 #include <opentlv/document/document.h>
 
 /* Tag 20 is constructed. Every other one-byte tag is primitive. */
-static tlv_result_t classify(void *context, const tlv_tag_t *tag, tlv_kind_t *kind)
+static opentlv_result_t classify(void *context, const opentlv_tag_t *tag, opentlv_kind_t *kind)
 {
     (void)context;
-    *kind = tag->data[0] == 0x20 ? TLV_KIND_CONSTRUCTED : TLV_KIND_PRIMITIVE;
-    return TLV_OK;
+    *kind = tag->data[0] == 0x20 ? OPENTLV_KIND_CONSTRUCTED : OPENTLV_KIND_PRIMITIVE;
+    return OPENTLV_OK;
 }
 
 int main(void)
 {
     /* Format, classifier, default allocator, depth, node and size limits, flags. */
-    const tlv_document_options_t options = {
-        {{1}, {1, TLV_BYTE_ORDER_BIG_ENDIAN}}, {classify, NULL}, NULL, 4, 64, 255, 0};
+    const opentlv_document_options_t options = {
+        {{1}, {1, OPENTLV_BYTE_ORDER_BIG_ENDIAN}}, {classify, NULL}, NULL, 4, 64, 255, 0};
     const uint8_t container = 0x20, child = 0x01, payload[] = {0xAA, 0xBB};
-    tlv_element_t element = {{&container, 1}, {NULL, 0}};
-    tlv_document_t *document = NULL;
-    const tlv_node_t *parent = NULL, *found = NULL;
-    tlv_result_t result = tlv_document_create(&options, &document);
-    if (result == TLV_OK) {
-        result = tlv_document_insert(document, NULL, NULL, &element, &parent);
+    opentlv_element_t element = {{&container, 1}, {NULL, 0}};
+    opentlv_document_t *document = NULL;
+    const opentlv_document_node_t *parent = NULL, *found = NULL;
+    opentlv_result_t result = opentlv_document_create(&options, &document);
+    if (result == OPENTLV_OK) {
+        result = opentlv_document_insert(document, NULL, NULL, &element, &parent);
     }
     element.tag.data = &child;
     element.value.data = payload;
     element.value.size = sizeof payload;
-    if (result == TLV_OK) {
+    if (result == OPENTLV_OK) {
         /* The document copies the tag and payload during the call. */
-        result = tlv_document_insert(document, parent, NULL, &element, NULL);
+        result = opentlv_document_insert(document, parent, NULL, &element, NULL);
     }
-    if (result == TLV_OK) {
-        result = tlv_document_find_child(document, parent, NULL, &element.tag, &found);
+    if (result == OPENTLV_OK) {
+        result = opentlv_document_find_child(document, parent, NULL, &element.tag, &found);
     }
-    if (result == TLV_OK && found != NULL) {
+    if (result == OPENTLV_OK && found != NULL) {
         /* The views now point into the document, not into payload. */
-        result = tlv_document_element(document, found, &element);
+        result = opentlv_document_element(document, found, &element);
     }
-    tlv_document_destroy(document);
-    return result == TLV_OK && found != NULL ? 0 : 1;
+    opentlv_document_destroy(document);
+    return result == OPENTLV_OK && found != NULL ? 0 : 1;
 }
 ```
 
 ## Creating a document
 
-`tlv_document_create` validates `tlv_document_options_t`, copies it and
+`opentlv_document_create` validates `opentlv_document_options_t`, copies it and
 stores a new, empty document in `*document`. Every member is required.
 There are no hidden defaults apart from the allocator.
 
@@ -104,34 +104,34 @@ There are no hidden defaults apart from the allocator.
 | `max_depth` | Most constructed nodes on any path from a root, the number of frames a Tree Reader or Tree Writer needs for the document. |
 | `max_nodes` | Most live nodes, counting primitive and constructed nodes. |
 | `max_size` | Most bytes in the document's encoding. |
-| `flags` | Zero, or `TLV_DOCUMENT_SOURCE_LOCATIONS` to record where each node imported from wire input lay in that input. See [source locations](document-import.md#source-locations). |
+| `flags` | Zero, or `OPENTLV_DOCUMENT_FLAG_SOURCE_LOCATIONS` to record where each node imported from wire input lay in that input. See [source locations](document-import.md#source-locations). |
 
 Pass `SIZE_MAX` for a limit that should not restrict the document beyond
 its arithmetic. A zero `max_depth` allows only primitive nodes, and a zero
 `max_nodes` or `max_size` allows only an empty document.
 
-Creation returns `TLV_ERR_NULL_ARG` for a null `options` or `document`, a
+Creation returns `OPENTLV_ERR_NULL_ARG` for a null `options` or `document`, a
 missing classifier callback, or an allocator with a missing callback. An
-invalid format returns `TLV_ERR_INVALID_ARG` and a header wider than
-`SIZE_MAX` returns `TLV_ERR_OVERFLOW`, as with
-[`tlv_fixed_header_size`](fixed-tlv.md#checking-boundaries). A valid format
-with an unknown bit in `flags` then returns `TLV_ERR_INVALID_ARG`. A failed
-allocation returns `TLV_ERR_ALLOCATION`. On failure `*document` is unchanged
+invalid format returns `OPENTLV_ERR_INVALID_ARG` and a header wider than
+`SIZE_MAX` returns `OPENTLV_ERR_OVERFLOW`, as with
+[`opentlv_fixed_format_header_size`](fixed-tlv.md#checking-boundaries). A valid format
+with an unknown bit in `flags` then returns `OPENTLV_ERR_INVALID_ARG`. A failed
+allocation returns `OPENTLV_ERR_ALLOCATION`. On failure `*document` is unchanged
 and nothing remains allocated. Creation never calls the classifier.
 
-`tlv_document_destroy` releases every node and then the document. A null
+`opentlv_document_destroy` releases every node and then the document. A null
 document is ignored. Destruction invalidates every handle and view of the
 document. It never calls the classifier and never fails.
 
 The document's encoding is the concatenation of its roots in document
 order, each encoded in `format` with its children in place of its value.
 It is the byte sequence that a Tree Writer produces from the document's
-depth-first events. [`tlv_document_encode`](document-encode.md) writes it,
+depth-first events. [`opentlv_document_encode`](document-encode.md) writes it,
 in this format or with another length field.
 
 ## Allocation
 
-The `tlv_allocator_t` record holds two required callbacks and a context.
+The `opentlv_allocator_t` record holds two required callbacks and a context.
 The document copies the record during creation. The context must stay valid
 until the document has been destroyed.
 
@@ -145,13 +145,13 @@ until the document has been destroyed.
 The document allocates its own record during creation, and storage for
 each node and its owned bytes during insertion and replacement. The number
 and sizes of the blocks are not part of the contract. A document created
-with `TLV_DOCUMENT_SOURCE_LOCATIONS` stores a `tlv_source_location_t` with
+with `OPENTLV_DOCUMENT_FLAG_SOURCE_LOCATIONS` stores an `opentlv_document_source_location_t` with
 every node, including nodes that have no location. Without the flag, a node
 stores nothing for locations. Navigation, lookup,
 reading and [encoding](document-encode.md) never allocate or release. Erasing and destruction only
 release.
 
-A null allocate result fails the operation with `TLV_ERR_ALLOCATION`.
+A null allocate result fails the operation with `OPENTLV_ERR_ALLOCATION`.
 A block too large for `size_t` fails the same way, without calling the
 allocator. The document never retries the request and never falls back to
 `malloc` or another allocator. Before returning, a failed operation releases
@@ -170,7 +170,7 @@ element's tag and payload before the call returns. The element and its
 bytes need only survive the call. They may point into the caller's buffer,
 into a view returned by the same document, or into the node being replaced.
 
-`tlv_document_element` returns borrowed views of a node's owned tag and,
+`opentlv_document_element` returns borrowed views of a node's owned tag and,
 for a primitive node, its payload. A constructed node has an empty value
 with a null data pointer. Its children are nodes, reached by navigation.
 The views stay valid, and the bytes unchanged, until the node is
@@ -185,7 +185,7 @@ has children. Roots have depth 0. Each other node's depth is one more than
 its parent's, as in [structural events](structural-io.md#structural-events).
 
 The classifier decides each node's kind when the node is inserted. The
-document calls `tlv_classify` with the new tag, so the same rules apply.
+document calls `opentlv_classifier_classify` with the new tag, so the same rules apply.
 It never infers a kind from tag bits. The kind is stored with the node and
 never changes. The classifier must return the same kind for the same tag
 bytes for the document's lifetime.
@@ -197,22 +197,22 @@ through every other edit, and nothing is ever sorted or merged.
 
 Navigation and lookup take the document and return handles of the same
 document. When the requested node does not exist, they store null and
-return `TLV_OK`.
+return `OPENTLV_OK`.
 
 | Function | Stores |
 | --- | --- |
-| `tlv_document_first_child`, `tlv_document_last_child` | The first or last child of `parent`, or the first or last root when `parent` is null. A primitive parent has no children. |
-| `tlv_document_next_sibling`, `tlv_document_prev_sibling` | The node after or before `node` in its parent, or among the roots. |
-| `tlv_document_parent` | The constructed node that contains `node`, or null for a root. |
-| `tlv_document_kind` | The kind assigned when `node` was inserted. |
-| `tlv_document_element` | Views of the owned tag and payload of `node`. |
-| `tlv_document_find_child` | The first child of `parent`, or root when `parent` is null, after `after` whose tag bytes equal `tag`. A null `after` starts at the first child. |
+| `opentlv_document_first_child`, `opentlv_document_last_child` | The first or last child of `parent`, or the first or last root when `parent` is null. A primitive parent has no children. |
+| `opentlv_document_next_sibling`, `opentlv_document_prev_sibling` | The node after or before `node` in its parent, or among the roots. |
+| `opentlv_document_parent` | The constructed node that contains `node`, or null for a root. |
+| `opentlv_document_kind` | The kind assigned when `node` was inserted. |
+| `opentlv_document_element` | Views of the owned tag and payload of `node`. |
+| `opentlv_document_find_child` | The first child of `parent`, or root when `parent` is null, after `after` whose tag bytes equal `tag`. A null `after` starts at the first child. |
 
 Lookup compares the complete tag bytes of direct children in order. It
 does not descend into grandchildren. To visit every duplicate, repeat the
 call with the previous match as `after`. A tag whose width differs from
-the format returns `TLV_ERR_INVALID_TAG_SIZE`, and an `after` that is not a
-child of `parent` returns `TLV_ERR_INVALID_ARG`.
+the format returns `OPENTLV_ERR_INVALID_TAG_SIZE`, and an `after` that is not a
+child of `parent` returns `OPENTLV_ERR_INVALID_ARG`.
 
 These functions never allocate, release, call the classifier, or change
 the document or its revision. Navigation, kind and element reads take
@@ -222,9 +222,9 @@ constant time. Lookup takes time proportional to the children it compares.
 
 | Function | Effect |
 | --- | --- |
-| `tlv_document_insert` | Copy `element` into a new node, inserted into `parent` before `before`. A null `parent` inserts a root. A null `before` appends. |
-| `tlv_document_erase` | Remove `node` and all its descendants and release their storage. |
-| `tlv_document_replace` | Remove `node` and its descendants and put a new node copied from `element` in the same position. |
+| `opentlv_document_insert` | Copy `element` into a new node, inserted into `parent` before `before`. A null `parent` inserts a root. A null `before` appends. |
+| `opentlv_document_erase` | Remove `node` and all its descendants and release their storage. |
+| `opentlv_document_replace` | Remove `node` and its descendants and put a new node copied from `element` in the same position. |
 
 `before` must be a child of `parent`, or a root when `parent` is null.
 `parent` must be constructed. A new constructed node starts with no
@@ -256,40 +256,40 @@ allocator.
 
 Insertion and replacement check, in this order:
 
-1. `TLV_ERR_NULL_ARG` for a null `document`, `node` (replacement) or
+1. `OPENTLV_ERR_NULL_ARG` for a null `document`, `node` (replacement) or
    `element`.
-2. `TLV_ERR_INVALID_ARG` for a `parent`, `before` or `node` of another
+2. `OPENTLV_ERR_INVALID_ARG` for a `parent`, `before` or `node` of another
    document, a primitive `parent`, or a `before` that is not a child of
    `parent`.
 3. The element's tag and value, in the order used by
-   [`tlv_fixed_element_size`](fixed-tlv.md#checking-boundaries):
-   `TLV_ERR_NULL_ARG` for null bytes with a nonzero size,
-   `TLV_ERR_INVALID_TAG_SIZE`, `TLV_ERR_NATIVE_SIZE`,
-   `TLV_ERR_INVALID_LENGTH` and `TLV_ERR_OVERFLOW`.
-4. Classification. A classifier error is returned unchanged. `TLV_END` or
-   no valid kind becomes `TLV_ERR_INVALID_ARG`, as in `tlv_classify`. A
-   constructed tag with a nonempty value returns `TLV_ERR_INVALID_ARG`.
-5. `TLV_ERR_DEPTH` for a constructed node at a depth of `max_depth` or more.
-6. `TLV_ERR_INVALID_LENGTH` when the outermost ancestor's value would no
-   longer fit the length field, or `TLV_ERR_OVERFLOW` when an ancestor's
+   [`opentlv_fixed_format_element_size`](fixed-tlv.md#checking-boundaries):
+   `OPENTLV_ERR_NULL_ARG` for null bytes with a nonzero size,
+   `OPENTLV_ERR_INVALID_TAG_SIZE`, `OPENTLV_ERR_NATIVE_SIZE`,
+   `OPENTLV_ERR_INVALID_LENGTH` and `OPENTLV_ERR_OVERFLOW`.
+4. Classification. A classifier error is returned unchanged. `OPENTLV_END` or
+   no valid kind becomes `OPENTLV_ERR_INVALID_ARG`, as in `opentlv_classifier_classify`. A
+   constructed tag with a nonempty value returns `OPENTLV_ERR_INVALID_ARG`.
+5. `OPENTLV_ERR_DEPTH` for a constructed node at a depth of `max_depth` or more.
+6. `OPENTLV_ERR_INVALID_LENGTH` when the outermost ancestor's value would no
+   longer fit the length field, or `OPENTLV_ERR_OVERFLOW` when an ancestor's
    encoded size would exceed `SIZE_MAX`. The outermost ancestor has the
    longest value, so one check covers every ancestor, as in the Tree Writer.
-7. `TLV_ERR_LIMIT` when the live nodes would exceed `max_nodes`, then when
+7. `OPENTLV_ERR_LIMIT` when the live nodes would exceed `max_nodes`, then when
    the document's encoding would exceed `max_size`. An encoding longer than
    `SIZE_MAX` exceeds every `max_size`.
-8. `TLV_ERR_ALLOCATION` when the allocator returns null.
+8. `OPENTLV_ERR_ALLOCATION` when the allocator returns null.
 
-Erasing returns `TLV_ERR_NULL_ARG` for a null argument and
-`TLV_ERR_INVALID_ARG` for a node of another document. Read-only functions
-return `TLV_ERR_NULL_ARG` for a null document, required node, lookup tag or
-output, then `TLV_ERR_INVALID_ARG` for a handle of another document or an
+Erasing returns `OPENTLV_ERR_NULL_ARG` for a null argument and
+`OPENTLV_ERR_INVALID_ARG` for a node of another document. Read-only functions
+return `OPENTLV_ERR_NULL_ARG` for a null document, required node, lookup tag or
+output, then `OPENTLV_ERR_INVALID_ARG` for a handle of another document or an
 `after` outside `parent`. Lookup then checks the tag in the order used by
-`tlv_fixed_element_size`: `TLV_ERR_NULL_ARG` for null bytes with a nonzero
-size, then `TLV_ERR_INVALID_TAG_SIZE` for the wrong width.
+`opentlv_fixed_format_element_size`: `OPENTLV_ERR_NULL_ARG` for null bytes with a nonzero
+size, then `OPENTLV_ERR_INVALID_TAG_SIZE` for the wrong width.
 
 ## Handles, identity and revision
 
-A `const tlv_node_t *` handle identifies one node. It becomes valid when
+A `const opentlv_document_node_t *` handle identifies one node. It becomes valid when
 the node is inserted and stays valid, at the same address, until one of
 these events invalidates it:
 
@@ -308,11 +308,11 @@ The document distinguishes three kinds of handle:
 
 | Handle | Result |
 | --- | --- |
-| Null where a node is required | `TLV_ERR_NULL_ARG`. A null `parent` means the root sequence, and a null `before` or `after` means the end or start of the sequence. |
-| A valid node of another live document | `TLV_ERR_INVALID_ARG`, with nothing changed. Each node records its document, so the check takes constant time. |
+| Null where a node is required | `OPENTLV_ERR_NULL_ARG`. A null `parent` means the root sequence, and a null `before` or `after` means the end or start of the sequence. |
+| A valid node of another live document | `OPENTLV_ERR_INVALID_ARG`, with nothing changed. Each node records its document, so the check takes constant time. |
 | An invalidated handle | Undefined behavior. The document keeps no registry or generation count, so it cannot detect a stale handle, including one whose address has been reused. |
 
-`tlv_document_revision` reads a 64-bit counter that starts at 0 and
+`opentlv_document_revision` reads a 64-bit counter that starts at 0 and
 increases by one with each successful insertion, erasure or replacement.
 Failed calls and read-only calls never change it. A cache built at one
 revision, such as an iterator position or a lookup result, still describes
@@ -359,11 +359,11 @@ records are trivially copyable. The C++17 wrappers belong to
 [#125](https://github.com/OpenTLV/opentlv/issues/125). This contract
 lets them follow the [C++ API conventions](cpp-api.md):
 
-- **Owner.** A move-only RAII object holds `tlv_document_t *` and calls
-  `tlv_document_destroy` in its destructor. A moved-from owner holds null,
+- **Owner.** A move-only RAII object holds `opentlv_document_t *` and calls
+  `opentlv_document_destroy` in its destructor. A moved-from owner holds null,
   which destruction ignores.
 - **Node handles.** A borrowed, trivially copyable handle wraps
-  `const tlv_node_t *`. Valid handles compare by identity, and every
+  `const opentlv_document_node_t *`. Valid handles compare by identity, and every
   handle follows the invalidation rules above. Bidirectional iteration
   uses the first, last, next and previous navigation functions. A debug
   build can compare the revision to detect a mutation while iterating.
@@ -372,16 +372,16 @@ lets them follow the [C++ API conventions](cpp-api.md):
   the C callback. It returns an error from the classifier or null from
   `allocate`. No exception crosses the C ABI.
 - **Results.** Wrapper operations are `noexcept` and return
-  `[[nodiscard]] core::result`, including `result::allocation` and
+  `[[nodiscard]] opentlv::result`, including `result::allocation` and
   `result::limit`.
 
 ## Compatibility
 
 The [v0.2.0 inventories](api-abi.md#additions-for-v020) record the Document
-headers, the 14 functions on this page and the layouts of `tlv_allocator_t`
-and `tlv_document_options_t`. The [import contracts](document-import.md#compatibility)
+headers, the 14 functions on this page and the layouts of `opentlv_allocator_t`
+and `opentlv_document_options_t`. The [import contracts](document-import.md#compatibility)
 add nine functions. The [encoding contracts](document-encode.md#compatibility) add two.
-`tlv_document_t` and `tlv_node_t` are opaque. The
+`opentlv_document_t` and `opentlv_document_node_t` are opaque. The
 implementation may change their contents in any release. Before 1.0, a new
 option member changes the options layout and is recorded as a breaking
 change with migration guidance, following the
@@ -396,7 +396,7 @@ checks every declared function signature against the
 [Document inventory](../tests/baselines/v0.2.0/document.h). `abi-layout`
 checks the same signatures, the callback types, the new result values and
 the record layouts on x86 and x64. `CoreResult` checks the categories and
-messages of `TLV_ERR_ALLOCATION` and `TLV_ERR_LIMIT` in C and C++17. In C99
+messages of `OPENTLV_ERR_ALLOCATION` and `OPENTLV_ERR_LIMIT` in C and C++17. In C99
 the check also compiles the Document sources with only the Core and Document
 headers and the Core sources, so Document cannot include IO.
 

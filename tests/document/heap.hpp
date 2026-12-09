@@ -21,7 +21,7 @@ struct heap {
     size_t failures = 0;       // Requests that returned null.
     std::map<const void *, size_t> live;
 
-    tlv_allocator_t allocator() { return {allocate, release, this}; }
+    opentlv_allocator_t allocator() { return {allocate, release, this}; }
 
     static void *allocate(void *context, size_t size) noexcept
     {
@@ -55,17 +55,18 @@ struct heap {
 };
 
 // A classifier that counts its calls. Creation and destruction never call it.
-inline tlv_result_t count_classify(void *context, const tlv_tag_t *, tlv_kind_t *kind)
+inline opentlv_result_t count_classify(void *context, const opentlv_tag_t *, opentlv_kind_t *kind)
 {
     ++*static_cast<size_t *>(context);
-    *kind = TLV_KIND_PRIMITIVE;
-    return TLV_OK;
+    *kind = OPENTLV_KIND_PRIMITIVE;
+    return OPENTLV_OK;
 }
 
-constexpr tlv_fixed_format_t one_byte{{1}, {1, TLV_BYTE_ORDER_BIG_ENDIAN}};
+constexpr opentlv_fixed_format_t one_byte{{1}, {1, OPENTLV_BYTE_ORDER_BIG_ENDIAN}};
 
-inline tlv_document_options_t make_options(const tlv_allocator_t *allocator, size_t *classified,
-                                           const tlv_fixed_format_t &format = one_byte)
+inline opentlv_document_options_t make_options(const opentlv_allocator_t *allocator,
+                                               size_t *classified,
+                                               const opentlv_fixed_format_t &format = one_byte)
 {
     return {format, {count_classify, classified}, allocator, SIZE_MAX, SIZE_MAX, SIZE_MAX, 0};
 }

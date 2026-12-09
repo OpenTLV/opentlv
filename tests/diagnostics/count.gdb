@@ -18,18 +18,18 @@ elif gdb.convenience_variable("fields"):
         for order in ("big", "little"):
             for offset in (0, 1):
                 for op in ("read", "write"):
-                    cases.append((f"field {width} {order} {offset} {op}", "tlv_fixed_length_" + op))
+                    cases.append((f"field {width} {order} {offset} {op}", "opentlv_fixed_length_" + op))
             for size in (0, 3, 255 if width == 1 else 513):
                 for op in ("read", "write"):
-                    cases.append((f"record {width} {order} {size} {op}", "tlv_" + op))
+                    cases.append((f"record {width} {order} {size} {op}", "opentlv_element_" + op))
 elif gdb.convenience_variable("measure"):
     # The first write measures the same complete element in every build.
-    cases = [("measure", "tlv_fixed_element_size")]
+    cases = [("measure", "opentlv_fixed_format_element_size")]
 else:
     operations = ("read", "next", "write", "append")
     if int(gdb.parse_and_eval("$native")):
-        symbols = ("tlv_read_with_diagnostic", "tlv_reader_next_with_diagnostic",
-                   "tlv_write_with_diagnostic", "tlv_writer_write_with_diagnostic")
+        symbols = ("opentlv_element_read_with_diagnostic", "opentlv_reader_next_with_diagnostic",
+                   "opentlv_element_write_with_diagnostic", "opentlv_writer_write_with_diagnostic")
     else:
         symbols = tuple("probe_" + name for name in operations)
     cases = [(f"{mode} {extent} {op}", symbol)

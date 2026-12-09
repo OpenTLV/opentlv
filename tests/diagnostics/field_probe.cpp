@@ -9,30 +9,31 @@
 
 namespace {
 
-bool check_field(tlv_fixed_length_t field, size_t offset)
+bool check_field(opentlv_fixed_length_t field, size_t offset)
 {
     constexpr uint8_t digits[] = {0xef, 0xcd, 0xab, 0x89, 0x67, 0x45, 0x23, 0x81};
-    const tlv_size_t value = UINT64_C(0x8123456789abcdef) & (UINT64_MAX >> (8 * (8 - field.size)));
+    const opentlv_size_t value =
+        UINT64_C(0x8123456789abcdef) & (UINT64_MAX >> (8 * (8 - field.size)));
     alignas(64) std::array<uint8_t, 10> golden, output;
     golden.fill(0xcc);
     output.fill(0xcc);
-    if (field.byte_order == TLV_BYTE_ORDER_BIG_ENDIAN) {
+    if (field.byte_order == OPENTLV_BYTE_ORDER_BIG_ENDIAN) {
         std::reverse_copy(digits, digits + field.size, golden.data() + offset);
     } else {
         std::copy_n(digits, field.size, golden.data() + offset);
     }
 
-    tlv_size_t decoded = 0;
+    opentlv_size_t decoded = 0;
     size_t consumed = 0, written = 0;
-    return tlv_fixed_length_read(&field, golden.data() + offset, field.size, &decoded, &consumed) ==
-               TLV_OK &&
+    return opentlv_fixed_length_read(&field, golden.data() + offset, field.size, &decoded,
+                                     &consumed) == OPENTLV_OK &&
            decoded == value && consumed == field.size &&
-           tlv_fixed_length_write(&field, value, output.data() + offset, field.size, &written) ==
-               TLV_OK &&
+           opentlv_fixed_length_write(&field, value, output.data() + offset, field.size,
+                                      &written) == OPENTLV_OK &&
            written == field.size && output == golden;
 }
 
-bool check_record(tlv_fixed_length_t field, size_t payload_size)
+bool check_record(opentlv_fixed_length_t field, size_t payload_size)
 {
     constexpr uint8_t tag[] = {0x00, 0xa7};
     constexpr uint8_t pattern[] = {0x00, 0xff, 0x80};
@@ -52,22 +53,23 @@ bool check_record(tlv_fixed_length_t field, size_t payload_size)
     std::fill(wire + sizeof tag, wire + header, 0);
     // The payload sizes use at most two significant octets.
     uint8_t *length = wire + sizeof tag;
-    const bool little = field.byte_order == TLV_BYTE_ORDER_LITTLE_ENDIAN;
+    const bool little = field.byte_order == OPENTLV_BYTE_ORDER_LITTLE_ENDIAN;
     length[little ? 0 : field.size - 1] = static_cast<uint8_t>(payload_size);
     if (field.size > 1) {
         length[little ? 1 : field.size - 2] = static_cast<uint8_t>(payload_size / 256);
     }
     std::copy_n(payload.data(), payload_size, wire + header);
 
-    const tlv_fixed_format_t format{{sizeof tag}, field};
-    const tlv_element_t source{{tag, sizeof tag}, {payload.data(), payload_size}};
+    const opentlv_fixed_format_t format{{sizeof tag}, field};
+    const opentlv_element_t source{{tag, sizeof tag}, {payload.data(), payload_size}};
     const size_t size = header + payload_size;
-    tlv_element_t decoded{};
+    opentlv_element_t decoded{};
     size_t consumed = 0, written = 0;
-    return tlv_read(wire, size, &format, &decoded, &consumed) == TLV_OK && consumed == size &&
-           decoded.tag.data == wire && decoded.tag.size == sizeof tag &&
+    return opentlv_element_read(wire, size, &format, &decoded, &consumed) == OPENTLV_OK &&
+           consumed == size && decoded.tag.data == wire && decoded.tag.size == sizeof tag &&
            decoded.value.data == wire + header && decoded.value.size == payload_size &&
-           tlv_write(output.data() + 1, size, &format, &source, &written) == TLV_OK &&
+           opentlv_element_write(output.data() + 1, size, &format, &source, &written) ==
+               OPENTLV_OK &&
            written == size && output == golden;
 }
 
@@ -76,8 +78,8 @@ bool check_record(tlv_fixed_length_t field, size_t payload_size)
 int main()
 {
     for (size_t width = 1; width <= 8; ++width) {
-        for (auto order : {TLV_BYTE_ORDER_BIG_ENDIAN, TLV_BYTE_ORDER_LITTLE_ENDIAN}) {
-            const tlv_fixed_length_t field{width, order};
+        for (auto order : {OPENTLV_BYTE_ORDER_BIG_ENDIAN, OPENTLV_BYTE_ORDER_LITTLE_ENDIAN}) {
+            const opentlv_fixed_length_t field{width, order};
             if (!check_field(field, 0) || !check_field(field, 1)) {
                 return EXIT_FAILURE;
             }

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Marek Cingel
 
-#ifndef OPENTLV_IO_TREE_READER_H
-#define OPENTLV_IO_TREE_READER_H
+#ifndef OPENTLV_IO_READER_TREE_READER_H
+#define OPENTLV_IO_READER_TREE_READER_H
 
 #include "opentlv/core/diagnostic.h"
 #include "opentlv/core/formats/fixed.h"
@@ -20,20 +20,20 @@ extern "C" {
 #endif
 
 /** A depth-first cursor over borrowed bytes and a caller-owned frame
- * workspace. Initialize with tlv_tree_reader_init() and treat the fields as
+ * workspace. Initialize with opentlv_tree_reader_init() and treat the fields as
  * read-only. A copy shares the workspace, so use only one copy after the
  * copy is made.
  */
-typedef struct tlv_tree_reader {
-    const uint8_t *data;         /**< Start of the caller's input buffer. */
-    size_t size;                 /**< Number of readable input bytes. */
-    size_t pos;                  /**< Next element, or the end of the innermost open value. */
-    tlv_fixed_format_t format;   /**< Snapshot of the field widths and length byte order. */
-    tlv_classifier_t classifier; /**< Snapshot of the caller's tag policy. */
-    tlv_frame_t *frames;         /**< Caller-owned workspace, one frame per open element. */
-    size_t capacity;             /**< Frames in the workspace, which is the depth limit. */
-    size_t depth;                /**< Open constructed elements. */
-} tlv_tree_reader_t;
+typedef struct opentlv_tree_reader {
+    const uint8_t *data;             /**< Start of the caller's input buffer. */
+    size_t size;                     /**< Number of readable input bytes. */
+    size_t pos;                      /**< Next element, or the end of the innermost open value. */
+    opentlv_fixed_format_t format;   /**< Snapshot of the field widths and length byte order. */
+    opentlv_classifier_t classifier; /**< Snapshot of the caller's tag policy. */
+    opentlv_frame_t *frames;         /**< Caller-owned workspace, one frame per open element. */
+    size_t capacity;                 /**< Frames in the workspace, which is the depth limit. */
+    size_t depth;                    /**< Open constructed elements. */
+} opentlv_tree_reader_t;
 
 /**
  * @brief Validate and copy the format and classifier, borrow the input and
@@ -47,58 +47,60 @@ typedef struct tlv_tree_reader {
  * @pre The reader object and the workspace must occupy storage disjoint from
  * each other and from the input bytes. Keep the input alive and unchanged
  * while using the reader or any published event.
- * @return TLV_OK, TLV_ERR_NULL_ARG, TLV_ERR_INVALID_ARG or TLV_ERR_OVERFLOW.
+ * @return OPENTLV_OK, OPENTLV_ERR_NULL_ARG, OPENTLV_ERR_INVALID_ARG or OPENTLV_ERR_OVERFLOW.
  * On failure the previous reader and the workspace are unchanged.
  */
-TLV_NODISCARD OPENTLV_IO_API tlv_result_t tlv_tree_reader_init(
-    tlv_tree_reader_t *reader, const uint8_t *data, size_t size, const tlv_fixed_format_t *format,
-    const tlv_classifier_t *classifier, tlv_frame_t *frames, size_t capacity);
+OPENTLV_NODISCARD OPENTLV_IO_API opentlv_result_t opentlv_tree_reader_init(
+    opentlv_tree_reader_t *reader, const uint8_t *data, size_t size,
+    const opentlv_fixed_format_t *format, const opentlv_classifier_t *classifier,
+    opentlv_frame_t *frames, size_t capacity);
 
 /**
  * @brief Publish the next BEGIN, ELEMENT or END event in depth-first wire order.
  *
- * Each element is framed by tlv_read_with_diagnostic() within the innermost
+ * Each element is framed by opentlv_element_read_with_diagnostic() within the innermost
  * open value, or within the input at depth zero, then classified, then checked
  * against the workspace capacity. The tag and value point into the input.
  * @pre The reader must be initialized. The storage for *event must be disjoint
  * from the reader, the workspace and the input bytes.
- * @return TLV_OK with an event, TLV_END when the input is exhausted with no
- * element open, TLV_ERR_TRUNCATED for a root that extends past the input,
- * TLV_ERR_NESTING for a child that extends past its parent's value,
- * TLV_ERR_DEPTH when a constructed element needs a frame beyond the capacity,
- * the classifier's error, TLV_ERR_NULL_ARG, or TLV_ERR_INVALID_ARG for a
+ * @return OPENTLV_OK with an event, OPENTLV_END when the input is exhausted with no
+ * element open, OPENTLV_ERR_TRUNCATED for a root that extends past the input,
+ * OPENTLV_ERR_NESTING for a child that extends past its parent's value,
+ * OPENTLV_ERR_DEPTH when a constructed element needs a frame beyond the capacity,
+ * the classifier's error, OPENTLV_ERR_NULL_ARG, or OPENTLV_ERR_INVALID_ARG for a
  * cursor beyond its bound, an invalid format or an invalid classification.
- * On every result other than TLV_OK, the cursor, the workspace and *event
+ * On every result other than OPENTLV_OK, the cursor, the workspace and *event
  * keep their previous values.
  */
-TLV_NODISCARD OPENTLV_IO_API tlv_result_t tlv_tree_reader_next(tlv_tree_reader_t *reader,
-                                                               tlv_event_t *event);
+OPENTLV_NODISCARD OPENTLV_IO_API opentlv_result_t
+opentlv_tree_reader_next(opentlv_tree_reader_t *reader, opentlv_event_t *event);
 
-/** As tlv_tree_reader_next(), with an optional diagnostic overwritten on every
+/** As opentlv_tree_reader_next(), with an optional diagnostic overwritten on every
  * call. For truncation and nesting it identifies the first incomplete tag,
  * length or value, its offset from the start of the input, and the bytes it
  * requires and the bytes available up to the end of the parent or input.
  * Store the diagnostic separately from all other arguments and their buffers.
  */
-TLV_NODISCARD OPENTLV_IO_API tlv_result_t tlv_tree_reader_next_with_diagnostic(
-    tlv_tree_reader_t *reader, tlv_event_t *event, tlv_diagnostic_t *diagnostic);
+OPENTLV_NODISCARD OPENTLV_IO_API opentlv_result_t opentlv_tree_reader_next_with_diagnostic(
+    opentlv_tree_reader_t *reader, opentlv_event_t *event, opentlv_diagnostic_t *diagnostic);
 
 /**
  * @brief Move to the end of the innermost open element without reading its
  * remaining children.
  *
- * The next call to tlv_tree_reader_next() publishes that element's END. The
+ * The next call to opentlv_tree_reader_next() publishes that element's END. The
  * skipped bytes are not framed or classified, so malformed or deeply nested
  * children inside them are not reported. The element's own extent was checked
  * before its BEGIN was published.
  * @pre The reader must be initialized.
- * @return TLV_OK, TLV_ERR_NULL_ARG, or TLV_ERR_INVALID_ARG when no element is
+ * @return OPENTLV_OK, OPENTLV_ERR_NULL_ARG, or OPENTLV_ERR_INVALID_ARG when no element is
  * open or the cursor is beyond its bound. On failure the cursor is unchanged.
  */
-TLV_NODISCARD OPENTLV_IO_API tlv_result_t tlv_tree_reader_skip(tlv_tree_reader_t *reader);
+OPENTLV_NODISCARD OPENTLV_IO_API opentlv_result_t
+opentlv_tree_reader_skip(opentlv_tree_reader_t *reader);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* OPENTLV_IO_TREE_READER_H */
+#endif /* OPENTLV_IO_READER_TREE_READER_H */

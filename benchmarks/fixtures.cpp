@@ -46,13 +46,13 @@ const char *operation_name(bench_operation op)
     return "unknown";
 }
 
-bool same_view(const tlv_element_t &a, const tlv_element_t &b)
+bool same_view(const opentlv_element_t &a, const opentlv_element_t &b)
 {
     return a.tag.data == b.tag.data && a.tag.size == b.tag.size && a.value.data == b.value.data &&
            a.value.size == b.value.size;
 }
 
-bool same_diagnostic(const tlv_diagnostic_t &a, const tlv_diagnostic_t &b)
+bool same_diagnostic(const opentlv_diagnostic_t &a, const opentlv_diagnostic_t &b)
 {
     return a.result == b.result && a.field == b.field && a.offset == b.offset &&
            a.required == b.required && a.available == b.available;
@@ -63,7 +63,7 @@ bool same_diagnostic(const tlv_diagnostic_t &a, const tlv_diagnostic_t &b)
 std::string workload::id() const
 {
     std::string name = std::string("v1/") + operation_name(operation) + "/" +
-                       (field.byte_order == TLV_BYTE_ORDER_BIG_ENDIAN ? "be" : "le") +
+                       (field.byte_order == OPENTLV_BYTE_ORDER_BIG_ENDIAN ? "be" : "le") +
                        std::to_string(field.size);
     if (!is_measurement(operation)) {
         name += "/offset" + std::to_string(offset);
@@ -86,8 +86,8 @@ std::vector<workload> workloads()
 {
     std::vector<workload> cases;
     for (size_t width = 1; width <= 8; ++width) {
-        for (auto order : {TLV_BYTE_ORDER_BIG_ENDIAN, TLV_BYTE_ORDER_LITTLE_ENDIAN}) {
-            const tlv_fixed_length_t field{width, order};
+        for (auto order : {OPENTLV_BYTE_ORDER_BIG_ENDIAN, OPENTLV_BYTE_ORDER_LITTLE_ENDIAN}) {
+            const opentlv_fixed_length_t field{width, order};
             for (bool complete : {true, false}) {
                 cases.push_back({BENCH_HEADER_SIZE, field, 0, 0, complete, false});
                 for (size_t offset : {0u, 1u}) {
@@ -131,7 +131,7 @@ fixture::fixture(workload entry) : entry_(entry)
     golden_.bytes.fill(guard);
     auto *wire = golden_.bytes.data() + data_offset();
     const size_t width = entry.field.size;
-    const bool little = entry.field.byte_order == TLV_BYTE_ORDER_LITTLE_ENDIAN;
+    const bool little = entry.field.byte_order == OPENTLV_BYTE_ORDER_LITTLE_ENDIAN;
     if (is_field(entry.operation)) {
         if (little) {
             std::copy_n(field_digits, width, wire);
@@ -185,9 +185,9 @@ bench_input fixture::input() const
 
 bench_output fixture::initial_output()
 {
-    return {TLV_END,    SIZE_MAX,
-            UINT64_MAX, {{tag, 1}, {payload_pattern, 2}},
-            SIZE_MAX,   {TLV_END, TLV_FIELD_TAG, 99, 98, 97}};
+    return {OPENTLV_END, SIZE_MAX,
+            UINT64_MAX,  {{tag, 1}, {payload_pattern, 2}},
+            SIZE_MAX,    {OPENTLV_END, OPENTLV_DIAGNOSTIC_FIELD_TAG, 99, 98, 97}};
 }
 
 bench_output fixture::expected(const bench_input &in) const
@@ -195,10 +195,10 @@ bench_output fixture::expected(const bench_input &in) const
     auto out = initial_output();
     const bool complete = entry_.complete;
     const size_t width = entry_.field.size;
-    out.result = TLV_OK;
+    out.result = OPENTLV_OK;
     switch (entry_.operation) {
     case BENCH_FIELD_READ:
-        out.result = complete ? TLV_OK : TLV_ERR_TRUNCATED;
+        out.result = complete ? OPENTLV_OK : OPENTLV_ERR_TRUNCATED;
         out.count = in.available;
         if (complete) {
             out.length = in.length;
@@ -208,7 +208,7 @@ bench_output fixture::expected(const bench_input &in) const
         if (complete) {
             out.count = width;
         } else {
-            out.result = TLV_ERR_BUFFER_TOO_SHORT;
+            out.result = OPENTLV_ERR_BUFFER_TOO_SHORT;
         }
         break;
     case BENCH_HEADER_SIZE:
@@ -216,8 +216,8 @@ bench_output fixture::expected(const bench_input &in) const
         if (complete) {
             out.count = entry_.operation == BENCH_HEADER_SIZE ? header_size() : wire_size();
         } else {
-            out.result = entry_.operation == BENCH_HEADER_SIZE ? TLV_ERR_INVALID_ARG
-                                                               : TLV_ERR_INVALID_TAG_SIZE;
+            out.result = entry_.operation == BENCH_HEADER_SIZE ? OPENTLV_ERR_INVALID_ARG
+                                                               : OPENTLV_ERR_INVALID_TAG_SIZE;
         }
         break;
     case BENCH_READ:
@@ -228,12 +228,12 @@ bench_output fixture::expected(const bench_input &in) const
                 out.count = wire_size();
             }
         } else {
-            out.result = TLV_ERR_TRUNCATED;
+            out.result = OPENTLV_ERR_TRUNCATED;
         }
         break;
     case BENCH_WRITE:
     case BENCH_APPEND:
-        out.result = complete ? TLV_OK : TLV_ERR_BUFFER_TOO_SHORT;
+        out.result = complete ? OPENTLV_OK : OPENTLV_ERR_BUFFER_TOO_SHORT;
         if (entry_.operation == BENCH_WRITE) {
             out.count = wire_size();
         }
@@ -244,14 +244,16 @@ bench_output fixture::expected(const bench_input &in) const
     }
     if (entry_.diagnostic) {
         if (complete) {
-            out.diagnostic = {TLV_OK, TLV_FIELD_NONE, 0, 0, 0};
+            out.diagnostic = {OPENTLV_OK, OPENTLV_DIAGNOSTIC_FIELD_NONE, 0, 0, 0};
         } else if (entry_.operation == BENCH_WRITE || entry_.operation == BENCH_APPEND) {
-            out.diagnostic = {out.result, TLV_FIELD_ELEMENT, 0, wire_size(), in.available};
+            out.diagnostic = {out.result, OPENTLV_DIAGNOSTIC_FIELD_ELEMENT, 0, wire_size(),
+                              in.available};
         } else if (entry_.payload_size == 0) {
-            out.diagnostic = {out.result, TLV_FIELD_LENGTH, sizeof tag, width, width - 1};
+            out.diagnostic = {out.result, OPENTLV_DIAGNOSTIC_FIELD_LENGTH, sizeof tag, width,
+                              width - 1};
         } else {
-            out.diagnostic = {out.result, TLV_FIELD_VALUE, header_size(), entry_.payload_size,
-                              entry_.payload_size - 1};
+            out.diagnostic = {out.result, OPENTLV_DIAGNOSTIC_FIELD_VALUE, header_size(),
+                              entry_.payload_size, entry_.payload_size - 1};
         }
     }
     return out;

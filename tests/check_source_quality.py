@@ -48,10 +48,23 @@ def tool_path(check):
     return executable
 
 
+# The released v0.1.0 probes keep their original names. Analyze each one
+# through the source that includes it after the reviewed rename map.
+RELEASED_PROBES = {
+    "abi_layout.cpp": Path("tests/abi/v0_1_0_abi_layout.cpp"),
+    "core.h": Path("tests/abi/v0_1_0_abi_layout.cpp"),
+    "io.h": Path("tests/abi/v0_1_0_abi_layout.cpp"),
+    "cpp_api.cpp": Path("tests/abi/v0_1_0_cpp_api.cpp"),
+    "fixed-behavior.hpp": Path("tests/io/diagnostic_test.cpp"),
+}
+
+
 def analysis_inputs(files):
     groups = {"c": set(), "c++": set()}
     for path in files:
-        if path.parent.parent == Path("tests/baselines") and path.name in ("core.h", "io.h", "document.h"):
+        if path.parent == Path("tests/baselines/v0.1.0") and path.name in RELEASED_PROBES:
+            groups["c++"].add(RELEASED_PROBES[path.name])
+        elif path.parent.parent == Path("tests/baselines") and path.name in ("core.h", "io.h", "document.h"):
             # These X-macro lists require the consumer's types and macro definition.
             groups["c++"].add(path.with_name("abi_layout.cpp"))
         elif path.suffix == ".c":

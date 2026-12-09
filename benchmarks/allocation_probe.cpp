@@ -100,26 +100,26 @@ bool check_controls()
 
 bool check_core_views()
 {
-    namespace core = opentlv::core;
     const uint8_t byte = 0xaa;
     for (bool valid : {true, false}) {
         const uint8_t *data = valid ? &byte : nullptr;
-        const auto expected = valid ? TLV_OK : TLV_ERR_NULL_ARG;
-        const auto category = valid ? TLV_CATEGORY_SUCCESS : TLV_CATEGORY_INVALID_ARGUMENT;
-        tlv_value_t native{};
-        core::value_view typed{};
-        tlv_result_category_t c_category;
-        core::category cpp_category;
-        tlv_result_t c_result;
-        core::result cpp_result;
+        const auto expected = valid ? OPENTLV_OK : OPENTLV_ERR_NULL_ARG;
+        const auto category =
+            valid ? OPENTLV_RESULT_CATEGORY_SUCCESS : OPENTLV_RESULT_CATEGORY_INVALID_ARGUMENT;
+        opentlv_value_t native{};
+        opentlv::value_view typed{};
+        opentlv_result_category_t c_category;
+        opentlv::result_category cpp_category;
+        opentlv_result_t c_result;
+        opentlv::result cpp_result;
         const bool heap = allocated([&] {
-            c_category = tlv_result_category(expected);
-            cpp_category = core::result_category(core::from_c(expected));
-            c_result = tlv_value_init(data, 1, &native);
-            cpp_result = core::make_value_view(data, 1, typed);
+            c_category = opentlv_result_category(expected);
+            cpp_category = opentlv::category(opentlv::from_c(expected));
+            c_result = opentlv_value_init(data, 1, &native);
+            cpp_result = opentlv::make_value_view(data, 1, typed);
         });
-        if (heap || c_category != category || core::to_c(cpp_category) != category ||
-            c_result != expected || core::to_c(cpp_result) != expected || native.data != data ||
+        if (heap || c_category != category || opentlv::to_c(cpp_category) != category ||
+            c_result != expected || opentlv::to_c(cpp_result) != expected || native.data != data ||
             typed.data != data || native.size != (valid ? 1u : 0u) || typed.size != native.size) {
             std::cerr << "Core result classification or value view failed (valid=" << valid
                       << ", heap allocation=" << heap << ")\n";
@@ -134,15 +134,15 @@ template<class Adapter> bool check(const workload &entry, const fixture &data, c
     auto destination = fixture::initial_destination();
     Adapter adapter(entry.operation, data.input(), destination.bytes.data() + data.data_offset(),
                     fixture::initial_output());
-    tlv_result_t initialized;
-    tlv_result_t result = TLV_END;
+    opentlv_result_t initialized;
+    opentlv_result_t result = OPENTLV_END;
     const bool heap = allocated([&] {
         initialized = adapter.reset_cursor();
-        if (initialized == TLV_OK) {
+        if (initialized == OPENTLV_OK) {
             result = adapter.run();
         }
     });
-    if (initialized != TLV_OK) {
+    if (initialized != OPENTLV_OK) {
         std::cerr << language << '/' << entry.id() << " failed: cursor initialization\n";
         return false;
     }
@@ -161,16 +161,16 @@ template<class Runner> bool check_tree(const tree::fixture &data, const char *la
 {
     std::vector<uint8_t> output(data.wire().size() + 1, 0xcc);
     Runner runner(data, output.data());
-    tlv_result_t initialized = TLV_END;
+    opentlv_result_t initialized = OPENTLV_END;
     tree::observation seen;
     const bool heap = allocated([&] {
         initialized = runner.reset();
-        if (initialized == TLV_OK) {
+        if (initialized == OPENTLV_OK) {
             seen = runner.run();
         }
     });
-    const auto mismatch = initialized == TLV_OK ? data.validate(seen, {}, output)
-                                                : std::string("cursor initialization");
+    const auto mismatch = initialized == OPENTLV_OK ? data.validate(seen, {}, output)
+                                                    : std::string("cursor initialization");
     if (heap || !mismatch.empty()) {
         std::cerr << language << '/' << data.entry().id()
                   << " failed: " << (heap ? "heap allocation" : mismatch) << '\n';
@@ -183,7 +183,7 @@ struct tree_failure {
     const char *name;
     const tree::fixture &data;
     tree::limits bounds;
-    tlv_result_t expected;
+    opentlv_result_t expected;
 };
 
 // Failing structural calls report a diagnostic without allocating.
@@ -193,21 +193,21 @@ bool check_tree_failure(const tree_failure &failure, const char *language)
     std::vector<uint8_t> output(failure.data.wire().size() + 1, 0xcc);
     Details details{};
     Runner runner(failure.data, output.data(), failure.bounds, &details);
-    tlv_result_t initialized = TLV_END;
+    opentlv_result_t initialized = OPENTLV_END;
     tree::observation seen;
     const bool heap = allocated([&] {
         initialized = runner.reset();
-        if (initialized == TLV_OK) {
+        if (initialized == OPENTLV_OK) {
             seen = runner.run();
         }
     });
-    tlv_diagnostic_t reported;
-    if constexpr (std::is_same_v<Details, tlv_diagnostic_t>) {
+    opentlv_diagnostic_t reported;
+    if constexpr (std::is_same_v<Details, opentlv_diagnostic_t>) {
         reported = details;
     } else {
-        reported = opentlv::core::to_c(details);
+        reported = opentlv::to_c(details);
     }
-    if (heap || initialized != TLV_OK || seen.result != failure.expected ||
+    if (heap || initialized != OPENTLV_OK || seen.result != failure.expected ||
         reported.result != failure.expected) {
         std::cerr << language << " structural failure '" << failure.name
                   << "' failed (heap allocation=" << heap << ", result=" << seen.result << ")\n";
@@ -226,15 +226,15 @@ size_t check_tree_failures()
     --nested[3];
     const size_t size = reader.wire().size();
     const tree_failure failures[] = {
-        {"truncated root", reader, {reader.wire().data(), size - 1}, TLV_ERR_TRUNCATED},
-        {"child beyond its parent", reader, {nested.data(), nested.size()}, TLV_ERR_NESTING},
-        {"reader depth", reader, {nullptr, 0, 3}, TLV_ERR_DEPTH},
-        {"short output", writer, {nullptr, 0, SIZE_MAX, size - 1}, TLV_ERR_BUFFER_TOO_SHORT},
-        {"writer depth", writer, {nullptr, 0, 3}, TLV_ERR_DEPTH},
+        {"truncated root", reader, {reader.wire().data(), size - 1}, OPENTLV_ERR_TRUNCATED},
+        {"child beyond its parent", reader, {nested.data(), nested.size()}, OPENTLV_ERR_NESTING},
+        {"reader depth", reader, {nullptr, 0, 3}, OPENTLV_ERR_DEPTH},
+        {"short output", writer, {nullptr, 0, SIZE_MAX, size - 1}, OPENTLV_ERR_BUFFER_TOO_SHORT},
+        {"writer depth", writer, {nullptr, 0, 3}, OPENTLV_ERR_DEPTH},
     };
     for (const auto &failure : failures) {
-        if (!check_tree_failure<tree::c_runner, tlv_diagnostic_t>(failure, "c99") ||
-            !check_tree_failure<tree::cpp_runner, opentlv::core::diagnostic>(failure, "cpp17")) {
+        if (!check_tree_failure<tree::c_runner, opentlv_diagnostic_t>(failure, "c99") ||
+            !check_tree_failure<tree::cpp_runner, opentlv::diagnostic>(failure, "cpp17")) {
             return 0;
         }
     }
@@ -246,7 +246,7 @@ size_t check_tree_failures()
 // behind its caller's allocator.
 class arena {
 public:
-    tlv_allocator_t allocator() { return {allocate, release, this}; }
+    opentlv_allocator_t allocator() { return {allocate, release, this}; }
     size_t outstanding() const { return blocks_; }
     void clear() { used_ = 0; }
 
@@ -291,8 +291,8 @@ size_t check_documents()
             const auto prepared = reader.reset();
             doc::observation seen;
             const bool heap = allocated([&] { seen = reader.run(); });
-            const auto mismatch = prepared == TLV_OK ? data.validate(reader.document(), seen)
-                                                     : std::string("document preparation");
+            const auto mismatch = prepared == OPENTLV_OK ? data.validate(reader.document(), seen)
+                                                         : std::string("document preparation");
             if (heap || !mismatch.empty()) {
                 std::cerr << id << " read failed: " << (heap ? "heap allocation" : mismatch)
                           << '\n';
@@ -302,16 +302,16 @@ size_t check_documents()
         }
         storage.clear();
         doc::runner editor(data, &allocator);
-        tlv_result_t prepared = TLV_END;
+        opentlv_result_t prepared = OPENTLV_END;
         doc::observation seen;
         const bool heap = allocated([&] {
             prepared = editor.reset();
-            if (prepared == TLV_OK) {
+            if (prepared == OPENTLV_OK) {
                 seen = editor.run();
             }
         });
-        const auto mismatch = prepared == TLV_OK ? data.validate(editor.document(), seen)
-                                                 : std::string("document preparation");
+        const auto mismatch = prepared == OPENTLV_OK ? data.validate(editor.document(), seen)
+                                                     : std::string("document preparation");
         const bool released = !allocated([&] { editor.destroy(); });
         if (heap || !released || storage.outstanding() != 0 || !mismatch.empty()) {
             std::cerr << id << " with a caller's allocator failed: "

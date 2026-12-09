@@ -11,7 +11,7 @@
 #include "opentlv/io/writer/tree_writer.h"
 #include <cstddef>
 
-namespace opentlv::io {
+namespace opentlv {
 
 /** Encodes structural events into a borrowed output buffer using a
  * caller-owned workspace. It cannot be copied or moved because the output
@@ -27,15 +27,13 @@ public:
      * start an empty stream. Keep the classifier's policy alive. Failure
      * preserves the current stream, position and all bytes and frames.
      */
-    [[nodiscard]] core::result init(const core::fixed_format &format,
-                                    core::mutable_byte_view output,
-                                    const core::classifier &classifier,
-                                    core::frame_workspace workspace) noexcept
+    [[nodiscard]] result init(const fixed_format &format, mutable_byte_view output,
+                              const classifier &classifier, frame_workspace workspace) noexcept
     {
-        const auto config = core::to_c(format);
-        const auto policy = core::to_c(classifier);
-        return core::from_c(tlv_tree_writer_init(&cursor_, output.data, output.size, &config,
-                                                 &policy, workspace.data, workspace.size));
+        const auto config = to_c(format);
+        const auto policy = to_c(classifier);
+        return from_c(opentlv_tree_writer_init(&cursor_, output.data, output.size, &config, &policy,
+                                               workspace.data, workspace.size));
     }
 
     /** Append one event. BEGIN reserves a header, ELEMENT appends a primitive
@@ -45,34 +43,33 @@ public:
      * bytes. Keep source bytes disjoint from the range being written, and the
      * diagnostic outside the cursor, event and buffers.
      */
-    [[nodiscard]] core::result write(const core::event &event,
-                                     core::diagnostic *details = nullptr) noexcept
+    [[nodiscard]] result write(const event &event, diagnostic *details = nullptr) noexcept
     {
         if (!initialized()) {
             if (details) {
-                *details = {core::result::invalid_arg};
+                *details = {result::invalid_arg};
             }
-            return core::result::invalid_arg;
+            return result::invalid_arg;
         }
-        const auto source = core::to_c(event);
+        const auto source = to_c(event);
         if (!details) {
-            return core::from_c(tlv_tree_writer_write_with_diagnostic(&cursor_, &source, nullptr));
+            return from_c(opentlv_tree_writer_write_with_diagnostic(&cursor_, &source, nullptr));
         }
-        tlv_diagnostic_t diagnostic;
-        const auto code = tlv_tree_writer_write_with_diagnostic(&cursor_, &source, &diagnostic);
-        *details = core::from_c(diagnostic);
-        return core::from_c(code);
+        opentlv_diagnostic_t diagnostic;
+        const auto code = opentlv_tree_writer_write_with_diagnostic(&cursor_, &source, &diagnostic);
+        *details = from_c(diagnostic);
+        return from_c(code);
     }
 
     /** Return ok when every BEGIN has closed, or invalid_arg while an element
      * is open or before the first successful init. The check changes nothing.
      */
-    [[nodiscard]] core::result finish() const noexcept
+    [[nodiscard]] result finish() const noexcept
     {
         if (!initialized()) {
-            return core::result::invalid_arg;
+            return result::invalid_arg;
         }
-        return core::from_c(tlv_tree_writer_finish(&cursor_));
+        return from_c(opentlv_tree_writer_finish(&cursor_));
     }
 
     /** Bytes written, including reserved headers of open elements. */
@@ -81,10 +78,7 @@ public:
     /** Number of open constructed elements. */
     [[nodiscard]] std::size_t depth() const noexcept { return cursor_.depth; }
 
-    [[nodiscard]] core::fixed_format format() const noexcept
-    {
-        return core::from_c(cursor_.format);
-    }
+    [[nodiscard]] fixed_format format() const noexcept { return from_c(cursor_.format); }
 
 private:
     // A successful initialization always stores a classifier callback.
@@ -93,9 +87,9 @@ private:
         return cursor_.classifier.classify != nullptr;
     }
 
-    tlv_tree_writer_t cursor_{};
+    opentlv_tree_writer_t cursor_{};
 };
 
-} // namespace opentlv::io
+} // namespace opentlv
 
 #endif /* OPENTLV_IO_WRITER_TREE_WRITER_HPP */

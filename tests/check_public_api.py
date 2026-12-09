@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 
 from check_doc_examples import code_block
-from release_baseline import BASELINE, INVENTORY, public_headers
+from release_baseline import BASELINE, INVENTORY, RENAMES, public_headers
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,11 +16,11 @@ MODES = {"c99": 199901, "c11": 201112, "c17": 201710, "c23": 202311,
          "c++11": 201103, "c++14": 201402, "c++17": 201703}
 ATTRIBUTES = {
     # Macro, compiler capability, diagnostic, and annotated use.
-    "TLV_NODISCARD": ("warn_unused_result", "unused-result",
+    "OPENTLV_NODISCARD": ("warn_unused_result", "unused-result",
                       "ATTR int read_value(void);\nvoid probe(void) { read_value(); }"),
-    "TLV_MAYBE_UNUSED": ("unused", "unused-variable",
+    "OPENTLV_MAYBE_UNUSED": ("unused", "unused-variable",
                          "void probe(void) { ATTR int value = 1; }"),
-    "TLV_FALLTHROUGH": ("fallthrough", "implicit-fallthrough", """
+    "OPENTLV_FALLTHROUGH": ("fallthrough", "implicit-fallthrough", """
 int probe(int n) {
     switch (n) {
     case 0: ++n; ATTR;
@@ -40,29 +40,29 @@ DOCUMENT_EXAMPLES = ((ROOT / "docs" / "document.md", "Example"),
 # Reads chunks with the Tree Reader, so it compiles with every public header.
 IMPORT_CHUNKS_EXAMPLE = (ROOT / "docs" / "document-import.md", "Resuming across buffers")
 LANGUAGE_CONTRACT = r"""
-#if TLV_C99 != 199901L || TLV_C11 != 201112L || \
-    TLV_C17 != 201710L || TLV_C23 != 202311L
+#if OPENTLV_C99 != 199901L || OPENTLV_C11 != 201112L || \
+    OPENTLV_C17 != 201710L || OPENTLV_C23 != 202311L
 #error "Incorrect public C version constants"
 #endif
-#if TLV_C_VERSION != EXPECTED_C_VERSION
+#if OPENTLV_C_VERSION != EXPECTED_C_VERSION
 #error "Incorrect active language detection"
 #endif
-#if TLV_HAS_C11 != (EXPECTED_C_VERSION >= TLV_C11) || \
-    TLV_HAS_C17 != (EXPECTED_C_VERSION >= TLV_C17) || \
-    TLV_HAS_C23 != (EXPECTED_C_VERSION >= TLV_C23)
+#if OPENTLV_HAS_C11 != (EXPECTED_C_VERSION >= OPENTLV_C11) || \
+    OPENTLV_HAS_C17 != (EXPECTED_C_VERSION >= OPENTLV_C17) || \
+    OPENTLV_HAS_C23 != (EXPECTED_C_VERSION >= OPENTLV_C23)
 #error "Incorrect C feature detection"
 #endif
-TLV_NODISCARD int probe(void);
+OPENTLV_NODISCARD int probe(void);
 """
 EMPTY_FALLBACK = """
 #include <opentlv/core/compiler.h>
-#undef TLV_HAS_ATTRIBUTE
-#define TLV_HAS_ATTRIBUTE(x) 0
+#undef OPENTLV_HAS_ATTRIBUTE
+#define OPENTLV_HAS_ATTRIBUTE(x) 0
 #include <opentlv/core/attributes.h>
 #define SPELL_IMPL(x) #x
 #define SPELL(x) SPELL_IMPL(x)
-typedef char check_empty[sizeof(SPELL(TLV_NODISCARD) SPELL(TLV_MAYBE_UNUSED)
-                                SPELL(TLV_FALLTHROUGH)) == 1 ? 1 : -1];
+typedef char check_empty[sizeof(SPELL(OPENTLV_NODISCARD) SPELL(OPENTLV_MAYBE_UNUSED)
+                                SPELL(OPENTLV_FALLTHROUGH)) == 1 ? 1 : -1];
 """
 
 
@@ -144,10 +144,13 @@ int probe(void);
     expect("umbrella", contract)
     if mode == "c99":
         expect("empty attribute fallback", EMPTY_FALLBACK)
-        # Released signatures must still compile beside the current inventory.
+        # Released signatures must still compile, under their reviewed names,
+        # beside the current inventory.
         for baseline in (BASELINE, INVENTORY):
             signatures = (UMBRELLA + DOCUMENT +
                           "#define OPENTLV_ABI_FUNCTION(R, N, A) R (*probe_##N) A = &N;\n")
+            if baseline == BASELINE:
+                signatures += RENAMES.read_text(encoding="utf-8")
             for module in ("core", "io", "document"):
                 inventory = baseline / f"{module}.h"
                 if inventory.exists():
@@ -197,7 +200,7 @@ int probe(void);
                 continue
 
         warning_flag = "-Werror=" + warning
-        adds_warning = macro == "TLV_NODISCARD"
+        adds_warning = macro == "OPENTLV_NODISCARD"
         expect(macro + " control", UMBRELLA + use.replace("ATTR", ""), warning_flag,
                diagnostic=None if adds_warning else (warning,))
         expect(macro, UMBRELLA + use.replace("ATTR", macro), warning_flag,

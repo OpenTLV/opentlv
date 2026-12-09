@@ -23,6 +23,18 @@ FORMAT_ONLY_PROTOCOLS = (
     "39f7a5d54e1f9a4664d20d29b8e9196ddb16a90298b74562aaa5aa81defce4d9",
     "59415b783d5d5f3b6629244a2732fdfc2c84c189f893834c35f519635ca73b41",
 )
+# The candidate digest differs from this reference's protocol only by the
+# reviewed #159 identifier renames. See performance-baseline.md.
+RENAMED_REFERENCE = "694da92958cf5861d2aac43778cb61cb993f82d6"
+RENAME_ONLY_PROTOCOLS = (
+    "59415b783d5d5f3b6629244a2732fdfc2c84c189f893834c35f519635ca73b41",
+    "ab4f90959d251814ee4b08116dd0165c9ad11b8d83dec3a232c2abe366b57eac",
+)
+# Each reviewed reference accepts exactly one ordered pair of protocol digests.
+PROTOCOL_TRANSITIONS = {
+    FORMATTED_REFERENCE: FORMAT_ONLY_PROTOCOLS,
+    RENAMED_REFERENCE: RENAME_ONLY_PROTOCOLS,
+}
 
 
 @dataclass
@@ -259,7 +271,7 @@ def compare(args, result):
             raise ValueError(f"{role}: {error}") from error
     baseline, candidate = reports
     protocols = (baseline.protocol_sha256, candidate.protocol_sha256)
-    if result["baseline_revision"] != FORMATTED_REFERENCE or protocols != FORMAT_ONLY_PROTOCOLS:
+    if PROTOCOL_TRANSITIONS.get(result["baseline_revision"]) != protocols:
         same("configuration.protocol_sha256", *protocols)
     same("configuration", baseline.configuration, candidate.configuration)
     metrics = differences("deterministic metrics", baseline.metrics, candidate.metrics)

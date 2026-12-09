@@ -34,7 +34,7 @@ void measure(benchmark::State &state, const workload &entry, decltype(&bench_run
     const auto input = data.input();
     std::array<wire_buffer, batch_size> destinations;
     std::array<std::optional<Adapter>, batch_size> adapters;
-    std::array<tlv_result_t, batch_size> results{};
+    std::array<opentlv_result_t, batch_size> results{};
     for (size_t i = 0; i < batch_size; ++i) {
         destinations[i] = fixture::initial_destination();
         auto *wire = destinations[i].bytes.data() + data.data_offset();
@@ -47,7 +47,7 @@ void measure(benchmark::State &state, const workload &entry, decltype(&bench_run
         if (cursor) {
             state.PauseTiming();
             for (auto &adapter : adapters) {
-                if (adapter->reset_cursor() != TLV_OK) {
+                if (adapter->reset_cursor() != OPENTLV_OK) {
                     state.SkipWithError("cursor initialization failed");
                     failed = true;
                     return;

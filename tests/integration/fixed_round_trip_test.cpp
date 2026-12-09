@@ -1,5 +1,6 @@
 #include <opentlv/tlv.hpp>
 
+#include "../baselines/v0.2.0/renames.h"
 #include "../baselines/v0.1.0/fixed-behavior.hpp"
 #include "../io/expect_view.h"
 #include <gtest/gtest.h>
@@ -13,7 +14,7 @@ namespace opentlv_test::v0_1_0 {
 
 void PrintTo(const WireRecord &record, std::ostream *out)
 {
-    *out << (record.order == TLV_BYTE_ORDER_BIG_ENDIAN ? "BigEndian" : "LittleEndian")
+    *out << (record.order == OPENTLV_BYTE_ORDER_BIG_ENDIAN ? "BigEndian" : "LittleEndian")
          << record.lengthWidth;
 }
 
@@ -21,15 +22,13 @@ void PrintTo(const WireRecord &record, std::ostream *out)
 
 namespace {
 
-namespace core = opentlv::core;
-namespace io = opentlv::io;
 namespace baseline = opentlv_test::v0_1_0;
 using Bytes = std::vector<uint8_t>;
 
 class FixedRoundTrip : public testing::TestWithParam<baseline::WireRecord> {
 protected:
-    const tlv_fixed_length_t length{GetParam().lengthWidth, GetParam().order};
-    const tlv_fixed_format_t format{{2}, length};
+    const opentlv_fixed_length_t length{GetParam().lengthWidth, GetParam().order};
+    const opentlv_fixed_format_t format{{2}, length};
 };
 
 TEST_P(FixedRoundTrip, ReadsAndWritesGoldenBytes)
@@ -37,16 +36,18 @@ TEST_P(FixedRoundTrip, ReadsAndWritesGoldenBytes)
     const Bytes &golden = GetParam().bytes;
     const uint8_t tag[] = {0x00, 0xa7};
     const uint8_t value[] = {0x00, 0xff, 0x80};
-    const tlv_element_t source{{tag, sizeof tag}, {value, sizeof value}};
+    const opentlv_element_t source{{tag, sizeof tag}, {value, sizeof value}};
     Bytes encoded(golden.size(), 0xcc);
     size_t written = 0;
-    ASSERT_EQ(TLV_OK, tlv_write(encoded.data(), encoded.size(), &format, &source, &written));
+    ASSERT_EQ(OPENTLV_OK,
+              opentlv_element_write(encoded.data(), encoded.size(), &format, &source, &written));
     EXPECT_EQ(golden.size(), written);
     EXPECT_EQ(golden, encoded);
 
-    tlv_element_t decoded{};
+    opentlv_element_t decoded{};
     size_t consumed = 0;
-    ASSERT_EQ(TLV_OK, tlv_read(golden.data(), golden.size(), &format, &decoded, &consumed));
+    ASSERT_EQ(OPENTLV_OK,
+              opentlv_element_read(golden.data(), golden.size(), &format, &decoded, &consumed));
     EXPECT_EQ(golden.size(), consumed);
     ASSERT_EQ(golden.data(), decoded.tag.data);
     ASSERT_EQ(2u, decoded.tag.size);
@@ -59,8 +60,8 @@ TEST_P(FixedRoundTrip, RoundTripsBoundedBinaryValuesAtLengthBoundaries)
     constexpr uint32_t seed = 0x26f1u;
     std::mt19937 random(seed);
     for (const size_t tagWidth : {1u, 2u, 9u}) {
-        const tlv_fixed_format_t layout{{tagWidth}, length};
-        const auto cppLayout = core::from_c(layout);
+        const opentlv_fixed_format_t layout{{tagWidth}, length};
+        const auto cppLayout = opentlv::from_c(layout);
         for (const size_t count : {0u, 1u, 127u, 254u, 255u, 256u, 257u, 513u}) {
             SCOPED_TRACE(testing::Message() << "seed " << seed << ", tag bytes " << tagWidth
                                             << ", value bytes " << count);
@@ -68,36 +69,37 @@ TEST_P(FixedRoundTrip, RoundTripsBoundedBinaryValuesAtLengthBoundaries)
             const auto nextByte = [&random] { return static_cast<uint8_t>(random()); };
             std::generate(tag.begin(), tag.end(), nextByte);
             std::generate(value.begin(), value.end(), nextByte);
-            const tlv_element_t source{{tag.data(), tag.size()}, {value.data(), count}};
+            const opentlv_element_t source{{tag.data(), tag.size()}, {value.data(), count}};
             const size_t header = tagWidth + length.size;
             Bytes output(header + count, 0xcc);
             Bytes cppOutput = output;
             size_t written = 93, cppWritten = 93;
-            const auto result = tlv_write(output.data(), output.size(), &layout, &source, &written);
-            ASSERT_EQ(core::from_c(result),
-                      io::write(cppLayout, {cppOutput.data(), cppOutput.size()},
-                                core::from_c(source), cppWritten));
+            const auto result =
+                opentlv_element_write(output.data(), output.size(), &layout, &source, &written);
+            ASSERT_EQ(opentlv::from_c(result),
+                      opentlv::write(cppLayout, {cppOutput.data(), cppOutput.size()},
+                                     opentlv::from_c(source), cppWritten));
             ASSERT_EQ(written, cppWritten);
             ASSERT_EQ(output, cppOutput);
             if (length.size == 1 && count > 255) {
-                EXPECT_EQ(TLV_ERR_INVALID_LENGTH, result);
+                EXPECT_EQ(OPENTLV_ERR_INVALID_LENGTH, result);
                 EXPECT_EQ(93u, written);
                 EXPECT_EQ(Bytes(output.size(), 0xcc), output);
                 continue;
             }
 
-            ASSERT_EQ(TLV_OK, result);
+            ASSERT_EQ(OPENTLV_OK, result);
             // The bounded corpus uses at most two significant length octets.
             Bytes field(length.size, 0);
             field.front() = static_cast<uint8_t>(count % 256);
             if (field.size() > 1) {
                 field[1] = static_cast<uint8_t>(count / 256);
             }
-            if (length.byte_order == TLV_BYTE_ORDER_BIG_ENDIAN) {
+            if (length.byte_order == OPENTLV_BYTE_ORDER_BIG_ENDIAN) {
                 std::reverse(field.begin(), field.end());
             }
             size_t measured = 0;
-            ASSERT_EQ(TLV_OK, tlv_fixed_element_size(&layout, &source, &measured));
+            ASSERT_EQ(OPENTLV_OK, opentlv_fixed_format_element_size(&layout, &source, &measured));
             EXPECT_EQ(output.size(), measured);
             ASSERT_EQ(output.size(), written);
             EXPECT_TRUE(std::equal(tag.begin(), tag.end(), output.begin()));
@@ -105,18 +107,19 @@ TEST_P(FixedRoundTrip, RoundTripsBoundedBinaryValuesAtLengthBoundaries)
             EXPECT_TRUE(std::equal(value.begin(), value.end(), output.begin() + header));
 
             // Each reader borrows the record produced by the other language's writer.
-            tlv_element_t decoded{};
-            core::element_view cppDecoded{};
+            opentlv_element_t decoded{};
+            opentlv::element_view cppDecoded{};
             size_t consumed = 0, cppConsumed = 0;
-            ASSERT_EQ(TLV_OK, tlv_read(cppOutput.data(), cppWritten, &layout, &decoded, &consumed));
-            ASSERT_EQ(core::result::ok,
-                      io::read(cppLayout, {output.data(), written}, cppDecoded, cppConsumed));
+            ASSERT_EQ(OPENTLV_OK, opentlv_element_read(cppOutput.data(), cppWritten, &layout,
+                                                       &decoded, &consumed));
+            ASSERT_EQ(opentlv::result::ok,
+                      opentlv::read(cppLayout, {output.data(), written}, cppDecoded, cppConsumed));
             EXPECT_EQ(written, consumed);
             EXPECT_EQ(consumed, cppConsumed);
             opentlv_test::ExpectView(
                 {{cppOutput.data(), tagWidth}, {cppOutput.data() + header, count}}, decoded);
             opentlv_test::ExpectView({{output.data(), tagWidth}, {output.data() + header, count}},
-                                     core::to_c(cppDecoded));
+                                     opentlv::to_c(cppDecoded));
         }
     }
 }
@@ -124,27 +127,27 @@ TEST_P(FixedRoundTrip, RoundTripsBoundedBinaryValuesAtLengthBoundaries)
 TEST_P(FixedRoundTrip, CommitsOnlyCompleteRecordsInAnAdjacentStream)
 {
     const uint8_t firstTag[] = {0xfe, 0x00};
-    const tlv_element_t empty{{firstTag, 2}, {nullptr, 0}};
+    const opentlv_element_t empty{{firstTag, 2}, {nullptr, 0}};
     Bytes golden(2 + length.size, 0);
     golden[0] = 0xfe;
     const size_t boundary = golden.size();
     const Bytes &second = GetParam().bytes;
     golden.insert(golden.end(), second.begin(), second.end());
-    const tlv_element_t binary{{second.data(), 2}, {second.data() + second.size() - 3, 3}};
+    const opentlv_element_t binary{{second.data(), 2}, {second.data() + second.size() - 3, 3}};
 
     Bytes stream(golden.size(), 0xcc);
     Bytes cppStream = stream;
-    const auto cppFormat = core::from_c(format);
-    tlv_writer_t writer{};
-    io::writer cppWriter;
-    ASSERT_EQ(TLV_OK, tlv_writer_init(&writer, stream.data(), stream.size(), &format));
-    ASSERT_EQ(core::result::ok, cppWriter.init(cppFormat, {cppStream.data(), cppStream.size()}));
-    ASSERT_EQ(TLV_OK, tlv_writer_write(&writer, &empty));
-    ASSERT_EQ(core::result::ok, cppWriter.write(core::from_c(empty)));
+    const auto cppFormat = opentlv::from_c(format);
+    opentlv_writer_t writer{};
+    opentlv::writer cppWriter;
+    ASSERT_EQ(OPENTLV_OK, opentlv_writer_init(&writer, stream.data(), stream.size(), &format));
+    ASSERT_EQ(opentlv::result::ok, cppWriter.init(cppFormat, {cppStream.data(), cppStream.size()}));
+    ASSERT_EQ(OPENTLV_OK, opentlv_writer_write(&writer, &empty));
+    ASSERT_EQ(opentlv::result::ok, cppWriter.write(opentlv::from_c(empty)));
     ASSERT_EQ(boundary, writer.pos);
     EXPECT_EQ(writer.pos, cppWriter.position());
-    ASSERT_EQ(TLV_OK, tlv_writer_write(&writer, &binary));
-    ASSERT_EQ(core::result::ok, cppWriter.write(core::from_c(binary)));
+    ASSERT_EQ(OPENTLV_OK, opentlv_writer_write(&writer, &binary));
+    ASSERT_EQ(opentlv::result::ok, cppWriter.write(opentlv::from_c(binary)));
     ASSERT_EQ(golden.size(), writer.pos);
     EXPECT_EQ(writer.pos, cppWriter.position());
     ASSERT_EQ(golden, stream);
@@ -152,20 +155,22 @@ TEST_P(FixedRoundTrip, CommitsOnlyCompleteRecordsInAnAdjacentStream)
 
     for (size_t suffix = 0; suffix <= second.size(); ++suffix) {
         SCOPED_TRACE(suffix);
-        tlv_reader_t reader{};
-        tlv_element_t view{};
-        io::reader cppReader;
-        core::element_view cppView{};
-        ASSERT_EQ(TLV_OK, tlv_reader_init(&reader, stream.data(), boundary + suffix, &format));
-        ASSERT_EQ(core::result::ok, cppReader.init(cppFormat, {stream.data(), boundary + suffix}));
+        opentlv_reader_t reader{};
+        opentlv_element_t view{};
+        opentlv::reader cppReader;
+        opentlv::element_view cppView{};
+        ASSERT_EQ(OPENTLV_OK,
+                  opentlv_reader_init(&reader, stream.data(), boundary + suffix, &format));
+        ASSERT_EQ(opentlv::result::ok,
+                  cppReader.init(cppFormat, {stream.data(), boundary + suffix}));
         const auto next = [&] {
-            const auto result = tlv_reader_next(&reader, &view);
-            EXPECT_EQ(core::from_c(result), cppReader.next(cppView));
+            const auto result = opentlv_reader_next(&reader, &view);
+            EXPECT_EQ(opentlv::from_c(result), cppReader.next(cppView));
             EXPECT_EQ(reader.pos, cppReader.position());
-            opentlv_test::ExpectView(view, core::to_c(cppView));
+            opentlv_test::ExpectView(view, opentlv::to_c(cppView));
             return result;
         };
-        ASSERT_EQ(TLV_OK, next());
+        ASSERT_EQ(OPENTLV_OK, next());
         EXPECT_EQ(boundary, reader.pos);
         EXPECT_EQ(stream.data(), view.tag.data);
         EXPECT_EQ(2u, view.tag.size);
@@ -173,15 +178,15 @@ TEST_P(FixedRoundTrip, CommitsOnlyCompleteRecordsInAnAdjacentStream)
         EXPECT_EQ(0u, view.value.size);
 
         if (suffix == second.size()) {
-            ASSERT_EQ(TLV_OK, next());
+            ASSERT_EQ(OPENTLV_OK, next());
             EXPECT_EQ(golden.size(), reader.pos);
             EXPECT_EQ(stream.data() + boundary, view.tag.data);
             EXPECT_EQ(2u, view.tag.size);
             EXPECT_EQ(stream.data() + stream.size() - 3, view.value.data);
             EXPECT_EQ(3u, view.value.size);
-            EXPECT_EQ(TLV_END, next());
+            EXPECT_EQ(OPENTLV_END, next());
         } else {
-            EXPECT_EQ(suffix == 0 ? TLV_END : TLV_ERR_TRUNCATED, next());
+            EXPECT_EQ(suffix == 0 ? OPENTLV_END : OPENTLV_ERR_TRUNCATED, next());
             EXPECT_EQ(boundary, reader.pos);
             EXPECT_EQ(stream.data(), view.tag.data);
             EXPECT_EQ(2u, view.tag.size);
@@ -194,9 +199,9 @@ TEST_P(FixedRoundTrip, CommitsOnlyCompleteRecordsInAnAdjacentStream)
 TEST_P(FixedRoundTrip, ReportsShortAppendsBeyondAOneBytePosition)
 {
     const Bytes &record = GetParam().bytes;
-    const tlv_element_t element{{record.data(), 2}, {record.data() + record.size() - 3, 3}};
-    const auto cppElement = core::from_c(element);
-    const auto cppFormat = core::from_c(format);
+    const opentlv_element_t element{{record.data(), 2}, {record.data() + record.size() - 3, 3}};
+    const auto cppElement = opentlv::from_c(element);
+    const auto cppFormat = opentlv::from_c(format);
     const size_t prefixRecords = UINT8_MAX / record.size() + 1;
     const size_t boundary = prefixRecords * record.size();
     constexpr uint8_t guard = 0xcc;
@@ -215,26 +220,28 @@ TEST_P(FixedRoundTrip, ReportsShortAppendsBeyondAOneBytePosition)
                      << "committed bytes " << boundary << ", remaining bytes " << remaining);
         Bytes output(complete.size(), guard), cppOutput = output;
         const size_t capacity = boundary + remaining;
-        tlv_writer_t writer{};
-        io::writer cppWriter;
-        ASSERT_EQ(TLV_OK, tlv_writer_init(&writer, output.data() + 1, capacity, &format));
-        ASSERT_EQ(core::result::ok, cppWriter.init(cppFormat, {cppOutput.data() + 1, capacity}));
+        opentlv_writer_t writer{};
+        opentlv::writer cppWriter;
+        ASSERT_EQ(OPENTLV_OK, opentlv_writer_init(&writer, output.data() + 1, capacity, &format));
+        ASSERT_EQ(opentlv::result::ok, cppWriter.init(cppFormat, {cppOutput.data() + 1, capacity}));
         for (size_t i = 0; i < prefixRecords; ++i) {
-            ASSERT_EQ(TLV_OK, tlv_writer_write(&writer, &element));
-            ASSERT_EQ(core::result::ok, cppWriter.write(cppElement));
+            ASSERT_EQ(OPENTLV_OK, opentlv_writer_write(&writer, &element));
+            ASSERT_EQ(opentlv::result::ok, cppWriter.write(cppElement));
         }
         ASSERT_EQ(boundary, writer.pos);
         ASSERT_EQ(boundary, cppWriter.position());
 
         const bool fits = remaining == record.size();
-        const auto result = fits ? TLV_OK : TLV_ERR_BUFFER_TOO_SHORT;
-        tlv_diagnostic_t details{TLV_ERR_TRUNCATED, TLV_FIELD_TAG, 11, 12, 13};
-        auto cppDetails = core::from_c(details);
-        EXPECT_EQ(result, tlv_writer_write_with_diagnostic(&writer, &element, &details));
-        EXPECT_EQ(core::from_c(result), cppWriter.write(cppElement, &cppDetails));
-        for (const auto &actual : {details, core::to_c(cppDetails)}) {
+        const auto result = fits ? OPENTLV_OK : OPENTLV_ERR_BUFFER_TOO_SHORT;
+        opentlv_diagnostic_t details{OPENTLV_ERR_TRUNCATED, OPENTLV_DIAGNOSTIC_FIELD_TAG, 11, 12,
+                                     13};
+        auto cppDetails = opentlv::from_c(details);
+        EXPECT_EQ(result, opentlv_writer_write_with_diagnostic(&writer, &element, &details));
+        EXPECT_EQ(opentlv::from_c(result), cppWriter.write(cppElement, &cppDetails));
+        for (const auto &actual : {details, opentlv::to_c(cppDetails)}) {
             EXPECT_EQ(result, actual.result);
-            EXPECT_EQ(fits ? TLV_FIELD_NONE : TLV_FIELD_ELEMENT, actual.field);
+            EXPECT_EQ(fits ? OPENTLV_DIAGNOSTIC_FIELD_NONE : OPENTLV_DIAGNOSTIC_FIELD_ELEMENT,
+                      actual.field);
             EXPECT_EQ(fits ? 0u : boundary, actual.offset);
             EXPECT_EQ(fits ? 0u : record.size(), actual.required);
             EXPECT_EQ(fits ? 0u : remaining, actual.available);

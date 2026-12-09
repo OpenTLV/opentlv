@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Marek Cingel
 
-#ifndef OPENTLV_LENGTH_H
-#define OPENTLV_LENGTH_H
+#ifndef OPENTLV_CORE_LENGTH_H
+#define OPENTLV_CORE_LENGTH_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -19,6 +19,6 @@
 typedef struct {
     const uint8_t *data; /**< First encoded byte. May be null when size is zero. */
     size_t size;         /**< Number of bytes occupied by the field. */
-} tlv_length_t;
+} opentlv_length_t;
 
-#endif /* OPENTLV_LENGTH_H */
+#endif /* OPENTLV_CORE_LENGTH_H */

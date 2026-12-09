@@ -32,16 +32,16 @@ extern "C" {
  * takes constant time. Another width may count the nodes it encodes,
  * without recursion. The call never allocates, classifies or changes the
  * document.
- * @return TLV_OK, TLV_ERR_NULL_ARG, TLV_ERR_INVALID_ARG for a node of
- * another document or an invalid format, TLV_ERR_OVERFLOW for a header
- * wider than SIZE_MAX, TLV_ERR_INVALID_TAG_SIZE for another tag width,
- * TLV_ERR_INVALID_LENGTH for a value that the length field cannot hold, or
- * TLV_ERR_OVERFLOW for an encoding longer than SIZE_MAX. On failure *size
+ * @return OPENTLV_OK, OPENTLV_ERR_NULL_ARG, OPENTLV_ERR_INVALID_ARG for a node of
+ * another document or an invalid format, OPENTLV_ERR_OVERFLOW for a header
+ * wider than SIZE_MAX, OPENTLV_ERR_INVALID_TAG_SIZE for another tag width,
+ * OPENTLV_ERR_INVALID_LENGTH for a value that the length field cannot hold, or
+ * OPENTLV_ERR_OVERFLOW for an encoding longer than SIZE_MAX. On failure *size
  * is unchanged.
  */
-TLV_NODISCARD OPENTLV_DOCUMENT_API tlv_result_t
-tlv_document_measure(const tlv_document_t *document, const tlv_node_t *node,
-                     const tlv_fixed_format_t *format, size_t *size);
+OPENTLV_NODISCARD OPENTLV_DOCUMENT_API opentlv_result_t
+opentlv_document_measure(const opentlv_document_t *document, const opentlv_document_node_t *node,
+                         const opentlv_fixed_format_t *format, size_t *size);
 
 /**
  * @brief Encode node and its descendants, or every root when node is null,
@@ -55,15 +55,16 @@ tlv_document_measure(const tlv_document_t *document, const tlv_node_t *node,
  * zero, and frames may be null when frame_capacity is zero.
  * @pre The output, the workspace and the document's storage must not
  * overlap.
- * @return TLV_OK with *written set to the encoded size, the results of
- * tlv_document_measure(), TLV_ERR_BUFFER_TOO_SHORT with *written set to
- * the required size, or TLV_ERR_DEPTH for too few frames. On failure every
+ * @return OPENTLV_OK with *written set to the encoded size, the results of
+ * opentlv_document_measure(), OPENTLV_ERR_BUFFER_TOO_SHORT with *written set to
+ * the required size, or OPENTLV_ERR_DEPTH for too few frames. On failure every
  * output byte is unchanged, and other failures preserve *written. The
  * workspace contents are unspecified afterwards.
  */
-TLV_NODISCARD OPENTLV_DOCUMENT_API tlv_result_t tlv_document_encode(
-    const tlv_document_t *document, const tlv_node_t *node, const tlv_fixed_format_t *format,
-    uint8_t *data, size_t capacity, tlv_frame_t *frames, size_t frame_capacity, size_t *written);
+OPENTLV_NODISCARD OPENTLV_DOCUMENT_API opentlv_result_t
+opentlv_document_encode(const opentlv_document_t *document, const opentlv_document_node_t *node,
+                        const opentlv_fixed_format_t *format, uint8_t *data, size_t capacity,
+                        opentlv_frame_t *frames, size_t frame_capacity, size_t *written);
 
 #ifdef __cplusplus
 }
