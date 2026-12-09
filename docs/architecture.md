@@ -30,7 +30,7 @@ the C umbrella header does not include it.
 See the [Document contracts](document.md).
 
 Core defines the result codes, their categories and messages, and the
-`tlv_diagnostic_t` record. Validators can report a result without IO.
+`opentlv_diagnostic_t` record. Validators can report a result without IO.
 The reader and writer supply offsets and byte counts when they encounter
 incomplete input or insufficient output capacity. The record contains only
 scalar values, so callers can retain it after releasing their buffer.
@@ -51,12 +51,13 @@ headers. Each module header includes its prerequisites and has an
 declarations in `extern "C"` under `#ifdef __cplusplus`. Compile the
 implementation as C and link it using a compatible C ABI.
 
-Use `tlv_` for public C functions, `tlv_…_t` for public typedefs and
-`TLV_` for result constants and feature macros. The umbrella header exposes
-`TLV_C_VERSION` and three portable attributes. Mark functions whose results
-should be checked with `TLV_NODISCARD`, intentionally unused declarations
-with `TLV_MAYBE_UNUSED`, and intentional fallthrough between switch cases
-with `TLV_FALLTHROUGH;`. OpenTLV reserves all three attribute names.
+Public and private C names use the `opentlv_` root for functions and
+types and `OPENTLV_` for enumerators and macros, as defined in the
+[naming conventions](../NAMING.md). The umbrella header exposes
+`OPENTLV_C_VERSION` and three portable attributes. Mark functions whose results
+should be checked with `OPENTLV_NODISCARD`, intentionally unused declarations
+with `OPENTLV_MAYBE_UNUSED`, and intentional fallthrough between switch cases
+with `OPENTLV_FALLTHROUGH;`. OpenTLV reserves all three attribute names.
 Predefining any of them before including the header is a compilation error.
 
 Expose `include/` as the consumer include path. Keep each module's public
@@ -96,7 +97,7 @@ the one-shot operation or cursor initialization that receives it.
   and moving.
 - **Tree cursors.** A Tree Reader or Tree Writer also borrows a caller-owned
   frame workspace and copies its classifier. The classifier's context, or
-  the policy object behind a C++17 `core::classifier`, must stay valid while
+  the policy object behind a C++17 `opentlv::classifier`, must stay valid while
   the cursor uses it. The C++17 tree cursors disable copying and moving. See
   the [structural contracts](structural-io.md#depth-and-workspace).
 
@@ -116,7 +117,7 @@ storage. For a length-field write, keep the written count outside the destinatio
 When reinitializing a C cursor, its own `format` member is a valid format input.
 
 Value validation and element measurement inspect descriptors without reading
-tag or payload bytes. A `tlv_size_t` payload count is 64 bits. Before using
+tag or payload bytes. An `opentlv_size_t` payload count is 64 bits. Before using
 it to access memory, check that it fits both `size_t` and the actual buffer.
 The caller supplies the readable or writable extent advertised by each IO buffer.
 
@@ -126,20 +127,20 @@ The table applies to both APIs, including IO calls with diagnostics.
 
 | C99 / C++17 operation | On success | On end or error |
 | --- | --- | --- |
-| `tlv_value_init` / `make_value_view` | Store the supplied pointer and size, including the pointer supplied for an empty view. | Preserve the previous view. |
+| `opentlv_value_init` / `make_value_view` | Store the supplied pointer and size, including the pointer supplied for an empty view. | Preserve the previous view. |
 | Checked size conversion, addition, header and element measurement | Store the converted size, sum or encoded size. | Preserve the output count. |
-| `tlv_fixed_length_read` / `read_length` | Store the decoded length and set `consumed` to the field width. | On truncation, set `consumed` to the available byte count and preserve the length. Other errors preserve both. |
-| `tlv_fixed_length_write` / `write_length` | Set `written` to the field width. Encode exactly that many bytes when a destination is supplied. A null, zero-capacity destination queries the width. | Preserve every destination byte and `written`, including on short capacity. |
+| `opentlv_fixed_length_read` / `read_length` | Store the decoded length and set `consumed` to the field width. | On truncation, set `consumed` to the available byte count and preserve the length. Other errors preserve both. |
+| `opentlv_fixed_length_write` / `write_length` | Set `written` to the field width. Encode exactly that many bytes when a destination is supplied. A null, zero-capacity destination queries the width. | Preserve every destination byte and `written`, including on short capacity. |
 | Reader or writer initialization | Copy the format, bind the buffer and set the position to zero. Writer initialization preserves the buffer contents. | Preserve the previous cursor, including its buffer, format and position. |
-| `tlv_read` / `read`, `tlv_reader_next` / `reader::next` | Return a borrowed element. The one-shot count or cursor advance covers exactly one complete element. | Preserve the element and the one-shot count or cursor position, including on truncation and end of input. |
-| `tlv_write` / `write` | Encode one complete element, set `written` to its size and preserve trailing bytes. | Preserve every destination byte. Short capacity sets `written` to the full required size, including for a null, zero-capacity destination. Other errors preserve `written`. |
-| `tlv_writer_write` / `writer::write` | Append one complete element at the current position and advance by its size. | Preserve the position and the entire destination, including the committed prefix and unused capacity. |
+| `opentlv_element_read` / `read`, `opentlv_reader_next` / `reader::next` | Return a borrowed element. The one-shot count or cursor advance covers exactly one complete element. | Preserve the element and the one-shot count or cursor position, including on truncation and end of input. |
+| `opentlv_element_write` / `write` | Encode one complete element, set `written` to its size and preserve trailing bytes. | Preserve every destination byte. Short capacity sets `written` to the full required size, including for a null, zero-capacity destination. Other errors preserve `written`. |
+| `opentlv_writer_write` / `writer::write` | Append one complete element at the current position and advance by its size. | Preserve the position and the entire destination, including the committed prefix and unused capacity. |
 
 Each IO read or write refreshes a supplied diagnostic, even when other outputs
 are preserved. It owns its scalar details and can outlive the buffer. For a
 truncated read or short write, the offset is relative to the one-shot buffer
 or the start of the cursor's buffer. Other results record the status with
-`TLV_FIELD_NONE` and zero offset and counts.
+`OPENTLV_DIAGNOSTIC_FIELD_NONE` and zero offset and counts.
 See the [wire layout and diagnostic examples](fixed-tlv.md) and the
 [contract test inventory](test-scenarios.md).
 

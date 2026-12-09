@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Marek Cingel
 
-#ifndef OPENTLV_COMPILER_H
-#define OPENTLV_COMPILER_H
+#ifndef OPENTLV_CORE_COMPILER_H
+#define OPENTLV_CORE_COMPILER_H
 
 /**
  * @file
@@ -24,34 +24,34 @@
  */
 
 /** @brief `__STDC_VERSION__` value identifying C99. */
-#define TLV_C99 199901L
+#define OPENTLV_C99 199901L
 /** @brief `__STDC_VERSION__` value identifying C11. */
-#define TLV_C11 201112L
+#define OPENTLV_C11 201112L
 /** @brief `__STDC_VERSION__` value identifying C17. */
-#define TLV_C17 201710L
+#define OPENTLV_C17 201710L
 /** @brief `__STDC_VERSION__` value identifying C23. */
-#define TLV_C23 202311L
+#define OPENTLV_C23 202311L
 
 /**
- * @brief The active C standard version, comparable against #TLV_C99, #TLV_C11,
- * #TLV_C17 and #TLV_C23.
+ * @brief The active C standard version, comparable against #OPENTLV_C99, #OPENTLV_C11,
+ * #OPENTLV_C17 and #OPENTLV_C23.
  *
  * Expands to `__STDC_VERSION__` when compiling as C. C++ has no equivalent
- * macro, so a C++ translation unit sees #TLV_C99 here. For C++ language
+ * macro, so a C++ translation unit sees #OPENTLV_C99 here. For C++ language
  * features, check `__cplusplus` or the selected MSVC mode in `_MSVC_LANG`.
  */
 #if !defined(__cplusplus) && defined(__STDC_VERSION__)
-#define TLV_C_VERSION __STDC_VERSION__
+#define OPENTLV_C_VERSION __STDC_VERSION__
 #else
-#define TLV_C_VERSION TLV_C99
+#define OPENTLV_C_VERSION OPENTLV_C99
 #endif
 
-/** @brief Nonzero when #TLV_C_VERSION is C11 or newer. */
-#define TLV_HAS_C11 (TLV_C_VERSION >= TLV_C11)
-/** @brief Nonzero when #TLV_C_VERSION is C17 or newer. */
-#define TLV_HAS_C17 (TLV_C_VERSION >= TLV_C17)
-/** @brief Nonzero when #TLV_C_VERSION is C23 or newer. */
-#define TLV_HAS_C23 (TLV_C_VERSION >= TLV_C23)
+/** @brief Nonzero when #OPENTLV_C_VERSION is C11 or newer. */
+#define OPENTLV_HAS_C11 (OPENTLV_C_VERSION >= OPENTLV_C11)
+/** @brief Nonzero when #OPENTLV_C_VERSION is C17 or newer. */
+#define OPENTLV_HAS_C17 (OPENTLV_C_VERSION >= OPENTLV_C17)
+/** @brief Nonzero when #OPENTLV_C_VERSION is C23 or newer. */
+#define OPENTLV_HAS_C23 (OPENTLV_C_VERSION >= OPENTLV_C23)
 
 /**
  * @brief Nonzero when the active compiler recognizes attribute `x` via the
@@ -62,9 +62,9 @@
  * first checking whether `__has_attribute` itself exists.
  */
 #ifdef __has_attribute
-#define TLV_HAS_ATTRIBUTE(x) __has_attribute(x)
+#define OPENTLV_HAS_ATTRIBUTE(x) __has_attribute(x)
 #else
-#define TLV_HAS_ATTRIBUTE(x) 0
+#define OPENTLV_HAS_ATTRIBUTE(x) 0
 #endif
 
 /**
@@ -76,9 +76,9 @@
  * checking whether `__has_builtin` itself exists.
  */
 #ifdef __has_builtin
-#define TLV_HAS_BUILTIN(x) __has_builtin(x)
+#define OPENTLV_HAS_BUILTIN(x) __has_builtin(x)
 #else
-#define TLV_HAS_BUILTIN(x) 0
+#define OPENTLV_HAS_BUILTIN(x) 0
 #endif
 
 /**
@@ -89,11 +89,11 @@
  * this builtin and to `0` otherwise.
  */
 #ifdef __has_declspec_attribute
-#define TLV_HAS_DECLSPEC_ATTRIBUTE(x) __has_declspec_attribute(x)
+#define OPENTLV_HAS_DECLSPEC_ATTRIBUTE(x) __has_declspec_attribute(x)
 #else
-#define TLV_HAS_DECLSPEC_ATTRIBUTE(x) 0
+#define OPENTLV_HAS_DECLSPEC_ATTRIBUTE(x) 0
 #endif
 
 /** @} */
 
-#endif /* OPENTLV_COMPILER_H */
+#endif /* OPENTLV_CORE_COMPILER_H */

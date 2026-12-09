@@ -24,7 +24,7 @@ constexpr size_t batch_size = 32;
 std::string preflight(const fixture &data)
 {
     runner prepared(data);
-    if (prepared.reset() != TLV_OK) {
+    if (prepared.reset() != OPENTLV_OK) {
         return "document preparation";
     }
     const auto seen = prepared.run();
@@ -49,7 +49,7 @@ void measure(benchmark::State &state, const workload &entry, bool &failed)
     while (state.KeepRunningBatch(batch_size)) {
         state.PauseTiming();
         for (auto &prepared : runners) {
-            if (prepared->reset() != TLV_OK) {
+            if (prepared->reset() != OPENTLV_OK) {
                 state.SkipWithError("document preparation failed");
                 failed = true;
                 return;

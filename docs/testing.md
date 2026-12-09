@@ -47,7 +47,7 @@ or the [v0.2.0 additions probe](../tests/baselines/v0.2.0/abi_layout.cpp), which
 Clang-tidy treats the checks selected in [the configuration](../.clang-tidy)
 as errors. They cover memory and pointer use, object lifetimes, and suspicious
 size and memory operations. The writer records one analyzer-only assumption
-after `tlv_fixed_element_size` succeeds. Every valid Fixed TLV element has
+after `opentlv_fixed_format_element_size` succeeds. Every valid Fixed TLV element has
 at least one tag byte and one length byte, so its encoded size is positive
 even for an empty payload. This lets clang-tidy check the sizing-only call
 with a null destination and zero capacity across the translation-unit boundary.
@@ -220,7 +220,7 @@ After timing, it checks the result, counts and destination of each of the
 32 prepared cursors. Cursors are initialized outside the timed interval.
 One iteration is one complete operation. `items_per_second` counts events, or
 elements for flat cursors, so 10⁹ divided by it is the time per event.
-`workspace_bytes` is the number of frames times `sizeof(tlv_frame_t)`, which is
+`workspace_bytes` is the number of frames times `sizeof(opentlv_frame_t)`, which is
 16 bytes on x64 and 8 bytes on x86. Neither cursor uses other storage.
 
 ```sh
@@ -247,16 +247,16 @@ the flat performance comparison.
 
 | Workload ID | Timed operation | Prepared outside the timed interval |
 | --- | --- | --- |
-| `c99/v1/build/<shape>` | Insert every node in document order, climbing back with `tlv_document_parent`. | A new empty document for each operation, so creating it is not timed. |
+| `c99/v1/build/<shape>` | Insert every node in document order, climbing back with `opentlv_document_parent`. | A new empty document for each operation, so creating it is not timed. |
 | `c99/v1/walk/<shape>` | Visit every node depth first with navigation, reading its kind and element. | One built document, reused by every operation. |
 | `c99/v1/find/<shape>` | Find every child of the roots and of each container by tag, repeating each lookup after the previous match to visit duplicates. | One built document and the list of its containers, reused by every operation. |
 | `c99/v1/encode/<shape>` | Encode the whole document in its format with `max_depth` frames. | One built document, an output buffer of the encoded size and the workspace, reused by every operation. |
 | `c99/v1/erase/<shape>` | Erase every root, releasing the whole tree. | A newly built document for each operation. |
 | `c99/v1/replace/<shape>` | Replace every root with one primitive leaf. | A newly built document for each operation. |
 | `c99/v1/parse/<shape>` | Parse the stream into a new document with `max_depth` frames. | Nothing. The old document is destroyed first. |
-| `c99/v1/parse-located/<shape>` | The same parse with `TLV_DOCUMENT_SOURCE_LOCATIONS`. | Nothing. The old document is destroyed first. |
+| `c99/v1/parse-located/<shape>` | The same parse with `OPENTLV_DOCUMENT_FLAG_SOURCE_LOCATIONS`. | Nothing. The old document is destroyed first. |
 | `c99/v1/builder/<shape>` | Create a builder, add every stream event, finish and destroy the builder. | Nothing. The old document is destroyed first. |
-| `c99/v1/subtree/<shape>` | Insert each root's exact span with `tlv_document_insert_subtree`. | A new empty document for each operation. |
+| `c99/v1/subtree/<shape>` | Insert each root's exact span with `opentlv_document_insert_subtree`. | A new empty document for each operation. |
 
 `--list` checks every workload and prints the sorted IDs. Before timing,
 the runner checks one run against the stream: the number of nodes built,

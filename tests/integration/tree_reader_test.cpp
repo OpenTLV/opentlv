@@ -15,14 +15,14 @@ namespace {
 
 using bytes = std::vector<uint8_t>;
 
-const tlv_fixed_format_t one_byte{{1}, {1, TLV_BYTE_ORDER_BIG_ENDIAN}};
-const tlv_classifier_t containers{structure_model::classify_containers, nullptr};
-const tlv_classifier_t primitives{structure_model::classify_primitive, nullptr};
+const opentlv_fixed_format_t one_byte{{1}, {1, OPENTLV_BYTE_ORDER_BIG_ENDIAN}};
+const opentlv_classifier_t containers{structure_model::classify_containers, nullptr};
+const opentlv_classifier_t primitives{structure_model::classify_primitive, nullptr};
 
-tlv_result_t classify_constructed(void *, const tlv_tag_t *, tlv_kind_t *kind)
+opentlv_result_t classify_constructed(void *, const opentlv_tag_t *, opentlv_kind_t *kind)
 {
-    *kind = TLV_KIND_CONSTRUCTED;
-    return TLV_OK;
+    *kind = OPENTLV_KIND_CONSTRUCTED;
+    return OPENTLV_OK;
 }
 
 const bytes documented{0x20, 0x05, 0x01, 0x01, 0xAA, 0x21, 0x00, 0x02, 0x00};
@@ -39,21 +39,22 @@ const bytes valid_vectors[] = {
 };
 
 // Every event from the production cursor and its terminal result and diagnostic.
-structure_model::trace read_tree(const bytes &input, const tlv_fixed_format_t &format,
-                                 const tlv_classifier_t &classifier, size_t capacity, bool diagnose)
+structure_model::trace read_tree(const bytes &input, const opentlv_fixed_format_t &format,
+                                 const opentlv_classifier_t &classifier, size_t capacity,
+                                 bool diagnose)
 {
     structure_model::trace out;
     // The workspace holds one spare frame that must never be written.
-    std::vector<tlv_frame_t> frames(capacity + 1, tlv_frame_t{SIZE_MAX, SIZE_MAX});
-    tlv_tree_reader_t reader{};
-    EXPECT_EQ(TLV_OK, tlv_tree_reader_init(&reader, input.data(), input.size(), &format,
-                                           &classifier, frames.data(), capacity));
+    std::vector<opentlv_frame_t> frames(capacity + 1, opentlv_frame_t{SIZE_MAX, SIZE_MAX});
+    opentlv_tree_reader_t reader{};
+    EXPECT_EQ(OPENTLV_OK, opentlv_tree_reader_init(&reader, input.data(), input.size(), &format,
+                                                   &classifier, frames.data(), capacity));
     for (;;) {
-        tlv_event_t event{};
-        out.result = diagnose
-                         ? tlv_tree_reader_next_with_diagnostic(&reader, &event, &out.diagnostic)
-                         : tlv_tree_reader_next(&reader, &event);
-        if (out.result != TLV_OK) {
+        opentlv_event_t event{};
+        out.result =
+            diagnose ? opentlv_tree_reader_next_with_diagnostic(&reader, &event, &out.diagnostic)
+                     : opentlv_tree_reader_next(&reader, &event);
+        if (out.result != OPENTLV_OK) {
             break;
         }
         out.events.push_back(event);
@@ -70,8 +71,8 @@ void expect_same(const structure_model::trace &expected, const structure_model::
     ASSERT_EQ(expected.events.size(), actual.events.size());
     for (size_t i = 0; i < expected.events.size(); ++i) {
         SCOPED_TRACE(i);
-        const tlv_event_t &e = expected.events[i];
-        const tlv_event_t &a = actual.events[i];
+        const opentlv_event_t &e = expected.events[i];
+        const opentlv_event_t &a = actual.events[i];
         EXPECT_EQ(e.kind, a.kind);
         EXPECT_EQ(e.depth, a.depth);
         EXPECT_EQ(e.offset, a.offset);
@@ -94,23 +95,23 @@ void expect_within_parents(const bytes &input, const structure_model::trace &tra
 {
     const uint8_t *const begin = input.data();
     std::vector<std::pair<const uint8_t *, const uint8_t *>> parents{{begin, begin + input.size()}};
-    for (const tlv_event_t &event : trace.events) {
-        const tlv_element_t &element = event.element;
+    for (const opentlv_event_t &event : trace.events) {
+        const opentlv_element_t &element = event.element;
         const uint8_t *const end = element.value.data + element.value.size;
-        if (event.kind == TLV_EVENT_END) {
+        if (event.kind == OPENTLV_EVENT_KIND_END) {
             parents.pop_back();
         }
         ASSERT_FALSE(parents.empty());
         EXPECT_GE(element.tag.data, parents.back().first);
         EXPECT_LE(end, parents.back().second);
-        if (event.kind == TLV_EVENT_BEGIN) {
+        if (event.kind == OPENTLV_EVENT_KIND_BEGIN) {
             parents.emplace_back(element.value.data, end);
         }
     }
 }
 
-void expect_matches_model(const bytes &input, const tlv_fixed_format_t &format,
-                          const tlv_classifier_t &classifier, size_t capacity)
+void expect_matches_model(const bytes &input, const opentlv_fixed_format_t &format,
+                          const opentlv_classifier_t &classifier, size_t capacity)
 {
     const auto expected = structure_model::read(input, format, classifier, capacity);
     for (const bool diagnose : {false, true}) {
@@ -135,8 +136,8 @@ TEST(TreeReaderModel, MatchesTheContractVectorsAtEveryCapacity)
             expect_matches_model(input, one_byte, containers, capacity);
         }
     }
-    const tlv_fixed_format_t two_byte_tag{{2}, {1, TLV_BYTE_ORDER_BIG_ENDIAN}};
-    const tlv_classifier_t constructed{classify_constructed, nullptr};
+    const opentlv_fixed_format_t two_byte_tag{{2}, {1, OPENTLV_BYTE_ORDER_BIG_ENDIAN}};
+    const opentlv_classifier_t constructed{classify_constructed, nullptr};
     expect_matches_model({0x20, 0x20, 0x01, 0x01, 0x00}, two_byte_tag, constructed, 2);
 }
 
@@ -165,37 +166,40 @@ TEST(TreeReaderModel, MatchesEveryPrefixAndSingleByteCorruption)
 TEST(TreeReaderModel, AllPrimitiveClassificationMatchesTheFlatReaderForAllLayouts)
 {
     for (size_t width = 1; width <= 8; ++width) {
-        for (const tlv_byte_order_t order :
-             {TLV_BYTE_ORDER_BIG_ENDIAN, TLV_BYTE_ORDER_LITTLE_ENDIAN}) {
+        for (const opentlv_byte_order_t order :
+             {OPENTLV_BYTE_ORDER_BIG_ENDIAN, OPENTLV_BYTE_ORDER_LITTLE_ENDIAN}) {
             SCOPED_TRACE(width * 10 + static_cast<size_t>(order));
-            const tlv_fixed_format_t format{{2}, {width, order}};
+            const opentlv_fixed_format_t format{{2}, {width, order}};
             const uint8_t tags[] = {0x20, 0x01, 0x21, 0x00, 0x30, 0x02};
             const uint8_t payload[] = {0x21, 0x00, 0xAA};
-            const tlv_element_t elements[] = {{{tags, 2}, {payload, 3}},
-                                              {{tags + 2, 2}, {nullptr, 0}},
-                                              {{tags + 4, 2}, {payload, 2}}};
+            const opentlv_element_t elements[] = {{{tags, 2}, {payload, 3}},
+                                                  {{tags + 2, 2}, {nullptr, 0}},
+                                                  {{tags + 4, 2}, {payload, 2}}};
             bytes input(64);
-            tlv_writer_t writer{};
-            ASSERT_EQ(TLV_OK, tlv_writer_init(&writer, input.data(), input.size(), &format));
-            for (const tlv_element_t &element : elements) {
-                ASSERT_EQ(TLV_OK, tlv_writer_write(&writer, &element));
+            opentlv_writer_t writer{};
+            ASSERT_EQ(OPENTLV_OK,
+                      opentlv_writer_init(&writer, input.data(), input.size(), &format));
+            for (const opentlv_element_t &element : elements) {
+                ASSERT_EQ(OPENTLV_OK, opentlv_writer_write(&writer, &element));
             }
             // Cut the last payload byte so the final record is truncated.
             input.resize(writer.pos - 1);
 
             const auto tree = read_tree(input, format, primitives, 0, true);
-            tlv_reader_t reader{};
-            ASSERT_EQ(TLV_OK, tlv_reader_init(&reader, input.data(), input.size(), &format));
-            tlv_element_t element{};
-            tlv_diagnostic_t flat{};
+            opentlv_reader_t reader{};
+            ASSERT_EQ(OPENTLV_OK,
+                      opentlv_reader_init(&reader, input.data(), input.size(), &format));
+            opentlv_element_t element{};
+            opentlv_diagnostic_t flat{};
             size_t index = 0;
-            tlv_result_t result;
+            opentlv_result_t result;
             for (size_t offset = 0;
-                 (result = tlv_reader_next_with_diagnostic(&reader, &element, &flat)) == TLV_OK;
+                 (result = opentlv_reader_next_with_diagnostic(&reader, &element, &flat)) ==
+                 OPENTLV_OK;
                  offset = reader.pos) {
                 ASSERT_LT(index, tree.events.size());
-                const tlv_event_t &event = tree.events[index++];
-                EXPECT_EQ(TLV_EVENT_ELEMENT, event.kind);
+                const opentlv_event_t &event = tree.events[index++];
+                EXPECT_EQ(OPENTLV_EVENT_KIND_ELEMENT, event.kind);
                 EXPECT_EQ(0u, event.depth);
                 EXPECT_EQ(offset, event.offset);
                 EXPECT_EQ(element.tag.data, event.element.tag.data);
@@ -223,14 +227,14 @@ TEST(TreeReaderModel, ReadsNestedStreamsInEveryLayout)
     // Give 01 a payload that needs more than one length byte.
     wide[1].element.value = {payload.data(), payload.size()};
     for (size_t width = 1; width <= 8; ++width) {
-        for (const tlv_byte_order_t order :
-             {TLV_BYTE_ORDER_BIG_ENDIAN, TLV_BYTE_ORDER_LITTLE_ENDIAN}) {
+        for (const opentlv_byte_order_t order :
+             {OPENTLV_BYTE_ORDER_BIG_ENDIAN, OPENTLV_BYTE_ORDER_LITTLE_ENDIAN}) {
             SCOPED_TRACE(width * 10 + static_cast<size_t>(order));
-            const tlv_fixed_format_t format{{1}, {width, order}};
+            const opentlv_fixed_format_t format{{1}, {width, order}};
             for (const bool large : {false, true}) {
                 const auto &sequence = large ? wide : narrow;
                 const auto encoded = structure_model::write(sequence, format, containers, 2);
-                if (encoded.result != TLV_OK) {
+                if (encoded.result != OPENTLV_OK) {
                     // Only the 300-byte payload can exceed a one-byte length field.
                     EXPECT_EQ(1u, width);
                     EXPECT_TRUE(large);
@@ -241,7 +245,7 @@ TEST(TreeReaderModel, ReadsNestedStreamsInEveryLayout)
                     expect_matches_model(encoded.bytes, format, containers, capacity);
                 }
                 const auto trace = read_tree(encoded.bytes, format, containers, 2, true);
-                ASSERT_EQ(TLV_END, trace.result);
+                ASSERT_EQ(OPENTLV_END, trace.result);
                 ASSERT_EQ(6u, trace.events.size());
                 EXPECT_EQ(sequence[1].element.value.size, trace.events[1].element.value.size);
             }

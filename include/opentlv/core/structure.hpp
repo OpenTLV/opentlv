@@ -13,30 +13,34 @@
 #include <memory>
 #include <type_traits>
 
-namespace opentlv::core {
+namespace opentlv {
 
 /** Structural role that a classifier assigns to a tag. */
-enum class kind { primitive = TLV_KIND_PRIMITIVE, constructed = TLV_KIND_CONSTRUCTED };
+enum class kind { primitive = OPENTLV_KIND_PRIMITIVE, constructed = OPENTLV_KIND_CONSTRUCTED };
 
-[[nodiscard]] constexpr tlv_kind_t to_c(kind role) noexcept
+[[nodiscard]] constexpr opentlv_kind_t to_c(kind role) noexcept
 {
-    return static_cast<tlv_kind_t>(role);
+    return static_cast<opentlv_kind_t>(role);
 }
 
-[[nodiscard]] constexpr kind from_c(tlv_kind_t role) noexcept
+[[nodiscard]] constexpr kind from_c(opentlv_kind_t role) noexcept
 {
     return static_cast<kind>(role);
 }
 
 /** Position of an event in a depth-first, wire-order traversal. */
-enum class event_kind { begin = TLV_EVENT_BEGIN, element = TLV_EVENT_ELEMENT, end = TLV_EVENT_END };
+enum class event_kind {
+    begin = OPENTLV_EVENT_KIND_BEGIN,
+    element = OPENTLV_EVENT_KIND_ELEMENT,
+    end = OPENTLV_EVENT_KIND_END
+};
 
-[[nodiscard]] constexpr tlv_event_kind_t to_c(event_kind position) noexcept
+[[nodiscard]] constexpr opentlv_event_kind_t to_c(event_kind position) noexcept
 {
-    return static_cast<tlv_event_kind_t>(position);
+    return static_cast<opentlv_event_kind_t>(position);
 }
 
-[[nodiscard]] constexpr event_kind from_c(tlv_event_kind_t position) noexcept
+[[nodiscard]] constexpr event_kind from_c(opentlv_event_kind_t position) noexcept
 {
     return static_cast<event_kind>(position);
 }
@@ -51,18 +55,18 @@ struct event {
     element_view element{};
 };
 
-[[nodiscard]] constexpr tlv_event_t to_c(const event &item) noexcept
+[[nodiscard]] constexpr opentlv_event_t to_c(const event &item) noexcept
 {
     return {to_c(item.kind), item.depth, item.offset, to_c(item.element)};
 }
 
-[[nodiscard]] constexpr event from_c(const tlv_event_t &item) noexcept
+[[nodiscard]] constexpr event from_c(const opentlv_event_t &item) noexcept
 {
     return {from_c(item.kind), item.depth, item.offset, from_c(item.element)};
 }
 
 /** One open constructed element. The cursor that owns the workspace maintains it. */
-using frame = tlv_frame_t;
+using frame = opentlv_frame_t;
 
 /** Caller-owned frames for a Tree Reader or Tree Writer. The size is the depth limit. */
 struct frame_workspace {
@@ -81,7 +85,7 @@ public:
     constexpr classifier() noexcept = default;
 
     /** Refer to an object called as policy(tag_view, kind &) with a
-     * core::result and without throwing. Set the kind and return ok, or
+     * result and without throwing. Set the kind and return ok, or
      * return an error to reject the tag. Keep the policy alive and at the same
      * address while a cursor uses this classifier, and return the same kind
      * for the same tag bytes during that time.
@@ -93,24 +97,25 @@ public:
     {
         static_assert(std::is_object_v<Policy>, "Pass a callable object, not a function");
         static_assert(std::is_nothrow_invocable_r_v<result, Policy &, tag_view, kind &>,
-                      "The policy must accept (tag_view, kind &) noexcept and return core::result");
+                      "The policy must accept (tag_view, kind &) noexcept and return result");
     }
 
     /** A temporary policy would not outlive the cursors that use it. */
     template<typename Policy, typename = std::enable_if_t<!is_classifier<Policy>>>
     classifier(const Policy &&) = delete;
 
-    friend constexpr tlv_classifier_t to_c(const classifier &policy) noexcept;
-    friend constexpr classifier from_c(const tlv_classifier_t &policy) noexcept;
+    friend constexpr opentlv_classifier_t to_c(const classifier &policy) noexcept;
+    friend constexpr classifier from_c(const opentlv_classifier_t &policy) noexcept;
 
 private:
-    constexpr explicit classifier(const tlv_classifier_t &native) noexcept : native_(native) {}
+    constexpr explicit classifier(const opentlv_classifier_t &native) noexcept : native_(native) {}
 
-    // Store only a valid kind. tlv_classify initializes *out to a value that is
+    // Store only a valid kind. opentlv_classifier_classify initializes *out to a value that is
     // not a kind, so a policy that returns ok without setting one is rejected.
     // C++ must not read that value through the C enum type.
     template<typename Policy>
-    static tlv_result_t classify(void *context, const tlv_tag_t *tag, tlv_kind_t *out) noexcept
+    static opentlv_result_t classify(void *context, const opentlv_tag_t *tag,
+                                     opentlv_kind_t *out) noexcept
     {
         auto role = static_cast<kind>(-1);
         const result code = std::invoke(*static_cast<Policy *>(context), from_c(*tag), role);
@@ -120,34 +125,34 @@ private:
         return to_c(code);
     }
 
-    tlv_classifier_t native_{};
+    opentlv_classifier_t native_{};
 };
 
 /** The native classifier refers to the same callback and context. */
-[[nodiscard]] constexpr tlv_classifier_t to_c(const classifier &policy) noexcept
+[[nodiscard]] constexpr opentlv_classifier_t to_c(const classifier &policy) noexcept
 {
     return policy.native_;
 }
 
 /** Wrap a C callback and context, for example one shared with C code. */
-[[nodiscard]] constexpr classifier from_c(const tlv_classifier_t &policy) noexcept
+[[nodiscard]] constexpr classifier from_c(const opentlv_classifier_t &policy) noexcept
 {
     return classifier{policy};
 }
 
-/** Classify a tag through tlv_classify(). Failure preserves kind. */
+/** Classify a tag through opentlv_classifier_classify(). Failure preserves kind. */
 [[nodiscard]] inline result classify(const classifier &policy, tag_view tag, kind &role) noexcept
 {
     const auto native = to_c(policy);
     const auto source = to_c(tag);
-    tlv_kind_t out;
-    const auto code = tlv_classify(&native, &source, &out);
-    if (code == TLV_OK) {
+    opentlv_kind_t out;
+    const auto code = opentlv_classifier_classify(&native, &source, &out);
+    if (code == OPENTLV_OK) {
         role = from_c(out);
     }
     return from_c(code);
 }
 
-} // namespace opentlv::core
+} // namespace opentlv
 
 #endif /* OPENTLV_CORE_STRUCTURE_HPP */

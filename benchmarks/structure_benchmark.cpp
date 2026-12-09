@@ -31,10 +31,10 @@ template<class Runner> std::string preflight(const fixture &data)
 {
     auto output = destination(data);
     Runner runner(data, output.data());
-    if (runner.reset() != TLV_OK) {
+    if (runner.reset() != OPENTLV_OK) {
         return "cursor initialization";
     }
-    std::vector<tlv_event_t> published;
+    std::vector<opentlv_event_t> published;
     const auto seen = runner.run(&published);
     return data.validate(seen, published, output);
 }
@@ -59,7 +59,7 @@ template<class Runner> void measure(benchmark::State &state, const workload &ent
     while (state.KeepRunningBatch(batch_size)) {
         state.PauseTiming();
         for (auto &runner : runners) {
-            if (runner->reset() != TLV_OK) {
+            if (runner->reset() != OPENTLV_OK) {
                 state.SkipWithError("cursor initialization failed");
                 failed = true;
                 return;
@@ -85,7 +85,8 @@ template<class Runner> void measure(benchmark::State &state, const workload &ent
     const auto events = static_cast<int64_t>(data.processed());
     state.counters["bytes_per_operation"] = static_cast<double>(bytes);
     state.counters["events_per_operation"] = static_cast<double>(events);
-    state.counters["workspace_bytes"] = static_cast<double>(data.frames() * sizeof(tlv_frame_t));
+    state.counters["workspace_bytes"] =
+        static_cast<double>(data.frames() * sizeof(opentlv_frame_t));
     state.SetBytesProcessed(state.iterations() * bytes);
     // items_per_second counts events or elements, so 1e9 / items_per_second is ns per event.
     state.SetItemsProcessed(state.iterations() * events);

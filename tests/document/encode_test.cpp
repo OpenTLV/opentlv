@@ -34,20 +34,20 @@ struct policy {
     bool drift = false;
 };
 
-tlv_result_t classify(void *context, const tlv_tag_t *tag, tlv_kind_t *kind)
+opentlv_result_t classify(void *context, const opentlv_tag_t *tag, opentlv_kind_t *kind)
 {
     auto &self = *static_cast<policy *>(context);
     ++self.calls;
     const bool constructed = (tag->data[0] & 0xF0) == 0x20 && !self.drift;
-    *kind = constructed ? TLV_KIND_CONSTRUCTED : TLV_KIND_PRIMITIVE;
-    return TLV_OK;
+    *kind = constructed ? OPENTLV_KIND_CONSTRUCTED : OPENTLV_KIND_PRIMITIVE;
+    return OPENTLV_OK;
 }
 
-constexpr tlv_fixed_format_t one_byte = document_test::one_byte;
-constexpr tlv_fixed_format_t two_byte{{1}, {2, TLV_BYTE_ORDER_BIG_ENDIAN}};
-constexpr tlv_fixed_format_t two_little{{1}, {2, TLV_BYTE_ORDER_LITTLE_ENDIAN}};
-constexpr tlv_fixed_format_t four_byte{{1}, {4, TLV_BYTE_ORDER_BIG_ENDIAN}};
-constexpr tlv_fixed_format_t eight_little{{1}, {8, TLV_BYTE_ORDER_LITTLE_ENDIAN}};
+constexpr opentlv_fixed_format_t one_byte = document_test::one_byte;
+constexpr opentlv_fixed_format_t two_byte{{1}, {2, OPENTLV_BYTE_ORDER_BIG_ENDIAN}};
+constexpr opentlv_fixed_format_t two_little{{1}, {2, OPENTLV_BYTE_ORDER_LITTLE_ENDIAN}};
+constexpr opentlv_fixed_format_t four_byte{{1}, {4, OPENTLV_BYTE_ORDER_BIG_ENDIAN}};
+constexpr opentlv_fixed_format_t eight_little{{1}, {8, OPENTLV_BYTE_ORDER_LITTLE_ENDIAN}};
 
 // Root 20 holds 01 = AA and an empty 21, and root 02 is empty.
 const bytes documented{0x20, 0x05, 0x01, 0x01, 0xAA, 0x21, 0x00, 0x02, 0x00};
@@ -55,20 +55,20 @@ const bytes documented{0x20, 0x05, 0x01, 0x01, 0xAA, 0x21, 0x00, 0x02, 0x00};
 // A document parsed from input through a caller's allocator. When the test
 // ends, every block must have been released exactly once.
 struct doc {
-    explicit doc(const bytes &input, const tlv_fixed_format_t &format = one_byte,
+    explicit doc(const bytes &input, const opentlv_fixed_format_t &format = one_byte,
                  size_t max_depth = SIZE_MAX)
     {
-        const tlv_document_options_t options{
+        const opentlv_document_options_t options{
             format, {classify, &classes}, &allocator, max_depth, SIZE_MAX, SIZE_MAX, 0};
-        std::vector<tlv_frame_t> frames(64);
-        EXPECT_EQ(TLV_OK,
-                  tlv_document_parse(&options, input.empty() ? nullptr : input.data(), input.size(),
-                                     frames.data(), frames.size(), &document));
+        std::vector<opentlv_frame_t> frames(64);
+        EXPECT_EQ(OPENTLV_OK,
+                  opentlv_document_parse(&options, input.empty() ? nullptr : input.data(),
+                                         input.size(), frames.data(), frames.size(), &document));
     }
 
     ~doc()
     {
-        tlv_document_destroy(document);
+        opentlv_document_destroy(document);
         EXPECT_TRUE(storage.live.empty());
     }
 
@@ -76,45 +76,47 @@ struct doc {
     doc &operator=(const doc &) = delete;
 
     heap storage;
-    tlv_allocator_t allocator = storage.allocator();
+    opentlv_allocator_t allocator = storage.allocator();
     policy classes;
-    tlv_document_t *document = nullptr;
+    opentlv_document_t *document = nullptr;
 };
 
-const tlv_node_t *first(const tlv_document_t *document, const tlv_node_t *parent)
+const opentlv_document_node_t *first(const opentlv_document_t *document,
+                                     const opentlv_document_node_t *parent)
 {
-    const tlv_node_t *child = nullptr;
-    EXPECT_EQ(TLV_OK, tlv_document_first_child(document, parent, &child));
+    const opentlv_document_node_t *child = nullptr;
+    EXPECT_EQ(OPENTLV_OK, opentlv_document_first_child(document, parent, &child));
     return child;
 }
 
-const tlv_node_t *next(const tlv_document_t *document, const tlv_node_t *node)
+const opentlv_document_node_t *next(const opentlv_document_t *document,
+                                    const opentlv_document_node_t *node)
 {
-    const tlv_node_t *sibling = nullptr;
-    EXPECT_EQ(TLV_OK, tlv_document_next_sibling(document, node, &sibling));
+    const opentlv_document_node_t *sibling = nullptr;
+    EXPECT_EQ(OPENTLV_OK, opentlv_document_next_sibling(document, node, &sibling));
     return sibling;
 }
 
-size_t measured(const tlv_document_t *document, const tlv_node_t *node,
-                const tlv_fixed_format_t &format)
+size_t measured(const opentlv_document_t *document, const opentlv_document_node_t *node,
+                const opentlv_fixed_format_t &format)
 {
     size_t size = SIZE_MAX;
-    EXPECT_EQ(TLV_OK, tlv_document_measure(document, node, &format, &size));
+    EXPECT_EQ(OPENTLV_OK, opentlv_document_measure(document, node, &format, &size));
     return size;
 }
 
 // Encode into a buffer of capacity filler bytes with frames frames and
 // return the bytes written. Bytes past the encoding must stay unchanged.
-bytes encoded(const tlv_document_t *document, const tlv_node_t *node,
-              const tlv_fixed_format_t &format, size_t frames = 64, size_t spare = 3)
+bytes encoded(const opentlv_document_t *document, const opentlv_document_node_t *node,
+              const opentlv_fixed_format_t &format, size_t frames = 64, size_t spare = 3)
 {
     const size_t size = measured(document, node, format);
     bytes output(size + spare, filler);
-    std::vector<tlv_frame_t> workspace(frames);
+    std::vector<opentlv_frame_t> workspace(frames);
     size_t written = SIZE_MAX;
-    EXPECT_EQ(TLV_OK, tlv_document_encode(document, node, &format, output.data(), output.size(),
-                                          workspace.empty() ? nullptr : workspace.data(), frames,
-                                          &written));
+    EXPECT_EQ(OPENTLV_OK, opentlv_document_encode(
+                              document, node, &format, output.data(), output.size(),
+                              workspace.empty() ? nullptr : workspace.data(), frames, &written));
     EXPECT_EQ(size, written);
     for (size_t i = size; i < output.size(); ++i) {
         EXPECT_EQ(filler, output[i]) << "byte " << i << " past the encoding";
@@ -125,17 +127,17 @@ bytes encoded(const tlv_document_t *document, const tlv_node_t *node,
 
 // Expect an encoding to fail with result, leaving every output byte
 // unchanged. Only short output reports a count, the required size.
-void expect_encode_error(tlv_result_t result, const tlv_document_t *document,
-                         const tlv_node_t *node, const tlv_fixed_format_t &format, size_t capacity,
-                         size_t frames, size_t reported = 12345)
+void expect_encode_error(opentlv_result_t result, const opentlv_document_t *document,
+                         const opentlv_document_node_t *node, const opentlv_fixed_format_t &format,
+                         size_t capacity, size_t frames, size_t reported = 12345)
 {
     bytes output(capacity, filler);
-    std::vector<tlv_frame_t> workspace(frames);
+    std::vector<opentlv_frame_t> workspace(frames);
     size_t written = 12345;
-    EXPECT_EQ(result,
-              tlv_document_encode(document, node, &format, output.empty() ? nullptr : output.data(),
-                                  capacity, workspace.empty() ? nullptr : workspace.data(), frames,
-                                  &written));
+    EXPECT_EQ(result, opentlv_document_encode(document, node, &format,
+                                              output.empty() ? nullptr : output.data(), capacity,
+                                              workspace.empty() ? nullptr : workspace.data(),
+                                              frames, &written));
     EXPECT_EQ(reported, written);
     EXPECT_EQ(bytes(capacity, filler), output);
 }
@@ -196,8 +198,8 @@ TEST(DocumentEncode, EncodesAnEmptyDocumentWithoutABufferOrAWorkspace)
     doc d({});
     EXPECT_EQ(0U, measured(d.document, nullptr, eight_little));
     size_t written = SIZE_MAX;
-    EXPECT_EQ(TLV_OK, tlv_document_encode(d.document, nullptr, &one_byte, nullptr, 0, nullptr, 0,
-                                          &written));
+    EXPECT_EQ(OPENTLV_OK, opentlv_document_encode(d.document, nullptr, &one_byte, nullptr, 0,
+                                                  nullptr, 0, &written));
     EXPECT_EQ(0U, written);
 }
 
@@ -219,23 +221,23 @@ TEST(DocumentEncode, WritesTheLengthsOfEditedTrees)
     const auto empty = next(d.document, first(d.document, root));
     const uint8_t t03 = 0x03, t22 = 0x22, payload[] = {0x11, 0x22, 0x33};
     // Insert 03 = 11 22 33 into 21, two levels below the root's length.
-    const tlv_element_t leaf{{&t03, 1}, {payload, sizeof payload}};
-    ASSERT_EQ(TLV_OK, tlv_document_insert(d.document, empty, nullptr, &leaf, nullptr));
+    const opentlv_element_t leaf{{&t03, 1}, {payload, sizeof payload}};
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_insert(d.document, empty, nullptr, &leaf, nullptr));
     EXPECT_EQ(
         (bytes{0x20, 0x0A, 0x01, 0x01, 0xAA, 0x21, 0x05, 0x03, 0x03, 0x11, 0x22, 0x33, 0x02, 0x00}),
         encoded(d.document, nullptr, one_byte));
     // Replace 01 = AA with an empty constructed 22, before 21.
-    const tlv_element_t container{{&t22, 1}, {nullptr, 0}};
-    const tlv_node_t *replaced = nullptr;
-    ASSERT_EQ(TLV_OK,
-              tlv_document_replace(d.document, first(d.document, root), &container, &replaced));
+    const opentlv_element_t container{{&t22, 1}, {nullptr, 0}};
+    const opentlv_document_node_t *replaced = nullptr;
+    ASSERT_EQ(OPENTLV_OK,
+              opentlv_document_replace(d.document, first(d.document, root), &container, &replaced));
     EXPECT_EQ((bytes{0x20, 0x09, 0x22, 0x00, 0x21, 0x05, 0x03, 0x03, 0x11, 0x22, 0x33, 0x02, 0x00}),
               encoded(d.document, nullptr, one_byte));
     // Erase 21 with its child. The root keeps the empty 22.
-    ASSERT_EQ(TLV_OK, tlv_document_erase(d.document, next(d.document, replaced)));
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_erase(d.document, next(d.document, replaced)));
     EXPECT_EQ((bytes{0x20, 0x02, 0x22, 0x00, 0x02, 0x00}), encoded(d.document, nullptr, one_byte));
     // Erase the first root, so the primitive root remains.
-    ASSERT_EQ(TLV_OK, tlv_document_erase(d.document, root));
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_erase(d.document, root));
     EXPECT_EQ((bytes{0x02, 0x00}), encoded(d.document, nullptr, one_byte, 0));
     expect_accounting(d.document);
 }
@@ -292,15 +294,18 @@ TEST(DocumentEncode, RejectsALengthFieldTooNarrowForARootValue)
     // The second root's child fits, but the root's value is one byte too long.
     EXPECT_EQ(256U, measured(d.document, first(d.document, over), one_byte));
     size_t size = 99;
-    EXPECT_EQ(TLV_ERR_INVALID_LENGTH, tlv_document_measure(d.document, over, &one_byte, &size));
-    EXPECT_EQ(TLV_ERR_INVALID_LENGTH, tlv_document_measure(d.document, nullptr, &one_byte, &size));
+    EXPECT_EQ(OPENTLV_ERR_INVALID_LENGTH,
+              opentlv_document_measure(d.document, over, &one_byte, &size));
+    EXPECT_EQ(OPENTLV_ERR_INVALID_LENGTH,
+              opentlv_document_measure(d.document, nullptr, &one_byte, &size));
     EXPECT_EQ(99U, size);
-    expect_encode_error(TLV_ERR_INVALID_LENGTH, d.document, nullptr, one_byte, 2048, 64);
+    expect_encode_error(OPENTLV_ERR_INVALID_LENGTH, d.document, nullptr, one_byte, 2048, 64);
     // A primitive root of 256 bytes does not fit either.
     bytes primitive{0x03, 0x01, 0x00};
     primitive.resize(primitive.size() + 256, 0xEE);
     doc p(primitive, two_byte);
-    EXPECT_EQ(TLV_ERR_INVALID_LENGTH, tlv_document_measure(p.document, nullptr, &one_byte, &size));
+    EXPECT_EQ(OPENTLV_ERR_INVALID_LENGTH,
+              opentlv_document_measure(p.document, nullptr, &one_byte, &size));
     EXPECT_EQ(primitive.size(), measured(p.document, nullptr, two_little));
 }
 
@@ -309,19 +314,20 @@ TEST(DocumentEncode, RejectsAnEncodingLongerThanSIZE_MAX)
     // Roots with the widest length below size_t's width grow by one byte
     // each in size_t's width. Each root's value fits its length field.
     const size_t narrow = sizeof(size_t) - 1;
-    const tlv_fixed_format_t format{{1}, {narrow, TLV_BYTE_ORDER_BIG_ENDIAN}};
-    const tlv_fixed_format_t widest{{1}, {sizeof(size_t), TLV_BYTE_ORDER_BIG_ENDIAN}};
+    const opentlv_fixed_format_t format{{1}, {narrow, OPENTLV_BYTE_ORDER_BIG_ENDIAN}};
+    const opentlv_fixed_format_t widest{{1}, {sizeof(size_t), OPENTLV_BYTE_ORDER_BIG_ENDIAN}};
     const size_t value_limit = SIZE_MAX >> 8;
     const size_t roots = 256;
     for (const size_t total : {SIZE_MAX - roots, SIZE_MAX - roots + 1}) {
         SCOPED_TRACE(testing::Message() << "stored size " << total);
         doc d({}, format);
         const uint8_t t20 = 0x20;
-        const tlv_element_t container{{&t20, 1}, {nullptr, 0}};
+        const opentlv_element_t container{{&t20, 1}, {nullptr, 0}};
         // Insert every root before growing any, so the size limit allows them.
-        std::vector<const tlv_node_t *> inserted(roots);
+        std::vector<const opentlv_document_node_t *> inserted(roots);
         for (auto &root : inserted) {
-            ASSERT_EQ(TLV_OK, tlv_document_insert(d.document, nullptr, nullptr, &container, &root));
+            ASSERT_EQ(OPENTLV_OK,
+                      opentlv_document_insert(d.document, nullptr, nullptr, &container, &root));
         }
         size_t remaining = total - roots * (1 + narrow);
         for (const auto root : inserted) {
@@ -332,15 +338,15 @@ TEST(DocumentEncode, RejectsAnEncodingLongerThanSIZE_MAX)
         ASSERT_EQ(0U, remaining);
         EXPECT_EQ(total, measured(d.document, nullptr, format));
         size_t size = 99;
-        const auto result = tlv_document_measure(d.document, nullptr, &widest, &size);
+        const auto result = opentlv_document_measure(d.document, nullptr, &widest, &size);
         if (total == SIZE_MAX - roots) {
-            EXPECT_EQ(TLV_OK, result);
+            EXPECT_EQ(OPENTLV_OK, result);
             EXPECT_EQ(SIZE_MAX, size);
         } else {
-            EXPECT_EQ(TLV_ERR_OVERFLOW, result);
+            EXPECT_EQ(OPENTLV_ERR_OVERFLOW, result);
             EXPECT_EQ(99U, size);
             // The size is checked before the capacity.
-            expect_encode_error(TLV_ERR_OVERFLOW, d.document, nullptr, widest, 0, 0);
+            expect_encode_error(OPENTLV_ERR_OVERFLOW, d.document, nullptr, widest, 0, 0);
         }
     }
 }
@@ -352,18 +358,18 @@ TEST(DocumentEncode, ReportsTheRequiredSizeForShortOutputWithoutWriting)
         SCOPED_TRACE(testing::Message() << "capacity " << capacity);
         bytes output(capacity, filler);
         size_t written = 0;
-        EXPECT_EQ(TLV_ERR_BUFFER_TOO_SHORT,
-                  tlv_document_encode(d.document, nullptr, &one_byte,
-                                      output.empty() ? nullptr : output.data(), capacity, nullptr,
-                                      0, &written));
+        EXPECT_EQ(OPENTLV_ERR_BUFFER_TOO_SHORT,
+                  opentlv_document_encode(d.document, nullptr, &one_byte,
+                                          output.empty() ? nullptr : output.data(), capacity,
+                                          nullptr, 0, &written));
         EXPECT_EQ(documented.size(), written);
         EXPECT_EQ(bytes(capacity, filler), output);
     }
     // The size in another format is reported for a subtree too.
     size_t written = 0;
-    EXPECT_EQ(TLV_ERR_BUFFER_TOO_SHORT,
-              tlv_document_encode(d.document, first(d.document, nullptr), &four_byte, nullptr, 0,
-                                  nullptr, 0, &written));
+    EXPECT_EQ(OPENTLV_ERR_BUFFER_TOO_SHORT,
+              opentlv_document_encode(d.document, first(d.document, nullptr), &four_byte, nullptr,
+                                      0, nullptr, 0, &written));
     EXPECT_EQ(16U, written);
     EXPECT_EQ(documented, encoded(d.document, nullptr, one_byte, 64, 0));
 }
@@ -375,19 +381,19 @@ TEST(DocumentEncode, RejectsTooFewFramesBeforeWriting)
     doc d(nested);
     const auto root = first(d.document, nullptr);
     // The document allows any depth, so a smaller workspace is checked first.
-    expect_encode_error(TLV_ERR_DEPTH, d.document, nullptr, one_byte, nested.size(), 0);
-    expect_encode_error(TLV_ERR_DEPTH, d.document, nullptr, one_byte, nested.size(), 2);
+    expect_encode_error(OPENTLV_ERR_DEPTH, d.document, nullptr, one_byte, nested.size(), 0);
+    expect_encode_error(OPENTLV_ERR_DEPTH, d.document, nullptr, one_byte, nested.size(), 2);
     EXPECT_EQ(nested, encoded(d.document, nullptr, one_byte, 3, 0));
     // A subtree needs frames only for its own levels.
     const auto inner = first(d.document, root);
-    expect_encode_error(TLV_ERR_DEPTH, d.document, inner, one_byte, 6, 1);
+    expect_encode_error(OPENTLV_ERR_DEPTH, d.document, inner, one_byte, 6, 1);
     EXPECT_EQ((bytes{0x21, 0x04, 0x22, 0x00, 0x23, 0x00}), encoded(d.document, inner, one_byte, 2));
     // The capacity is checked before the workspace.
-    expect_encode_error(TLV_ERR_BUFFER_TOO_SHORT, d.document, nullptr, one_byte, 9, 0, 10);
+    expect_encode_error(OPENTLV_ERR_BUFFER_TOO_SHORT, d.document, nullptr, one_byte, 9, 0, 10);
     // A document limited to three levels needs no more than three frames.
     doc limited(nested, one_byte, 3);
     EXPECT_EQ(nested, encoded(limited.document, nullptr, one_byte, 3, 0));
-    expect_encode_error(TLV_ERR_DEPTH, limited.document, nullptr, one_byte, nested.size(), 2);
+    expect_encode_error(OPENTLV_ERR_DEPTH, limited.document, nullptr, one_byte, nested.size(), 2);
 }
 
 TEST(DocumentEncode, RejectsArgumentsAndFormatsInTheDocumentedOrder)
@@ -395,47 +401,51 @@ TEST(DocumentEncode, RejectsArgumentsAndFormatsInTheDocumentedOrder)
     doc d(documented), other(documented);
     const auto root = first(d.document, nullptr);
     const auto foreign = first(other.document, nullptr);
-    const tlv_fixed_format_t invalid{{1}, {0, TLV_BYTE_ORDER_BIG_ENDIAN}};
-    const tlv_fixed_format_t wide_tag{{2}, {1, TLV_BYTE_ORDER_BIG_ENDIAN}};
-    const tlv_fixed_format_t huge_tag{{SIZE_MAX}, {1, TLV_BYTE_ORDER_BIG_ENDIAN}};
+    const opentlv_fixed_format_t invalid{{1}, {0, OPENTLV_BYTE_ORDER_BIG_ENDIAN}};
+    const opentlv_fixed_format_t wide_tag{{2}, {1, OPENTLV_BYTE_ORDER_BIG_ENDIAN}};
+    const opentlv_fixed_format_t huge_tag{{SIZE_MAX}, {1, OPENTLV_BYTE_ORDER_BIG_ENDIAN}};
     uint8_t output[16];
-    tlv_frame_t frames[2];
+    opentlv_frame_t frames[2];
     size_t size = 99;
 
     // Measuring: missing arguments, a foreign node, the format, the tag width.
-    EXPECT_EQ(TLV_ERR_NULL_ARG, tlv_document_measure(nullptr, root, &one_byte, &size));
-    EXPECT_EQ(TLV_ERR_NULL_ARG, tlv_document_measure(d.document, foreign, nullptr, &size));
-    EXPECT_EQ(TLV_ERR_NULL_ARG, tlv_document_measure(d.document, foreign, &invalid, nullptr));
-    EXPECT_EQ(TLV_ERR_INVALID_ARG, tlv_document_measure(d.document, foreign, &huge_tag, &size));
-    EXPECT_EQ(TLV_ERR_INVALID_ARG, tlv_document_measure(d.document, root, &invalid, &size));
-    EXPECT_EQ(TLV_ERR_OVERFLOW, tlv_document_measure(d.document, root, &huge_tag, &size));
-    EXPECT_EQ(TLV_ERR_INVALID_TAG_SIZE, tlv_document_measure(d.document, root, &wide_tag, &size));
+    EXPECT_EQ(OPENTLV_ERR_NULL_ARG, opentlv_document_measure(nullptr, root, &one_byte, &size));
+    EXPECT_EQ(OPENTLV_ERR_NULL_ARG, opentlv_document_measure(d.document, foreign, nullptr, &size));
+    EXPECT_EQ(OPENTLV_ERR_NULL_ARG,
+              opentlv_document_measure(d.document, foreign, &invalid, nullptr));
+    EXPECT_EQ(OPENTLV_ERR_INVALID_ARG,
+              opentlv_document_measure(d.document, foreign, &huge_tag, &size));
+    EXPECT_EQ(OPENTLV_ERR_INVALID_ARG, opentlv_document_measure(d.document, root, &invalid, &size));
+    EXPECT_EQ(OPENTLV_ERR_OVERFLOW, opentlv_document_measure(d.document, root, &huge_tag, &size));
+    EXPECT_EQ(OPENTLV_ERR_INVALID_TAG_SIZE,
+              opentlv_document_measure(d.document, root, &wide_tag, &size));
     EXPECT_EQ(99U, size);
 
     // Encoding checks every pointer, including the buffers, before the node.
     size_t written = 99;
-    EXPECT_EQ(TLV_ERR_NULL_ARG,
-              tlv_document_encode(nullptr, root, &one_byte, output, 16, frames, 2, &written));
-    EXPECT_EQ(TLV_ERR_NULL_ARG,
-              tlv_document_encode(d.document, foreign, nullptr, output, 16, frames, 2, &written));
-    EXPECT_EQ(TLV_ERR_NULL_ARG,
-              tlv_document_encode(d.document, foreign, &invalid, output, 16, frames, 2, nullptr));
-    EXPECT_EQ(TLV_ERR_NULL_ARG,
-              tlv_document_encode(d.document, foreign, &invalid, nullptr, 1, frames, 2, &written));
-    EXPECT_EQ(TLV_ERR_NULL_ARG,
-              tlv_document_encode(d.document, foreign, &invalid, output, 16, nullptr, 1, &written));
-    EXPECT_EQ(TLV_ERR_INVALID_ARG,
-              tlv_document_encode(d.document, foreign, &huge_tag, output, 16, frames, 2, &written));
-    EXPECT_EQ(TLV_ERR_INVALID_ARG,
-              tlv_document_encode(d.document, root, &invalid, output, 16, frames, 2, &written));
-    EXPECT_EQ(TLV_ERR_OVERFLOW,
-              tlv_document_encode(d.document, root, &huge_tag, output, 16, frames, 2, &written));
-    EXPECT_EQ(TLV_ERR_INVALID_TAG_SIZE,
-              tlv_document_encode(d.document, root, &wide_tag, nullptr, 0, nullptr, 0, &written));
+    EXPECT_EQ(OPENTLV_ERR_NULL_ARG,
+              opentlv_document_encode(nullptr, root, &one_byte, output, 16, frames, 2, &written));
+    EXPECT_EQ(OPENTLV_ERR_NULL_ARG, opentlv_document_encode(d.document, foreign, nullptr, output,
+                                                            16, frames, 2, &written));
+    EXPECT_EQ(OPENTLV_ERR_NULL_ARG, opentlv_document_encode(d.document, foreign, &invalid, output,
+                                                            16, frames, 2, nullptr));
+    EXPECT_EQ(OPENTLV_ERR_NULL_ARG, opentlv_document_encode(d.document, foreign, &invalid, nullptr,
+                                                            1, frames, 2, &written));
+    EXPECT_EQ(OPENTLV_ERR_NULL_ARG, opentlv_document_encode(d.document, foreign, &invalid, output,
+                                                            16, nullptr, 1, &written));
+    EXPECT_EQ(OPENTLV_ERR_INVALID_ARG, opentlv_document_encode(d.document, foreign, &huge_tag,
+                                                               output, 16, frames, 2, &written));
+    EXPECT_EQ(OPENTLV_ERR_INVALID_ARG,
+              opentlv_document_encode(d.document, root, &invalid, output, 16, frames, 2, &written));
+    EXPECT_EQ(OPENTLV_ERR_OVERFLOW, opentlv_document_encode(d.document, root, &huge_tag, output, 16,
+                                                            frames, 2, &written));
+    EXPECT_EQ(
+        OPENTLV_ERR_INVALID_TAG_SIZE,
+        opentlv_document_encode(d.document, root, &wide_tag, nullptr, 0, nullptr, 0, &written));
     EXPECT_EQ(99U, written);
     // Each failure leaves the output and the workspace unwritten.
-    expect_encode_error(TLV_ERR_INVALID_ARG, d.document, foreign, one_byte, 16, 2);
-    expect_encode_error(TLV_ERR_INVALID_TAG_SIZE, d.document, nullptr, wide_tag, 16, 2);
+    expect_encode_error(OPENTLV_ERR_INVALID_ARG, d.document, foreign, one_byte, 16, 2);
+    expect_encode_error(OPENTLV_ERR_INVALID_TAG_SIZE, d.document, nullptr, wide_tag, 16, 2);
 }
 
 TEST(DocumentEncode, NeverClassifiesAllocatesOrChangesTheDocument)
@@ -452,7 +462,7 @@ TEST(DocumentEncode, NeverClassifiesAllocatesOrChangesTheDocument)
     fixture_inspect_document(d.document, &before);
     EXPECT_EQ(documented, encoded(d.document, nullptr, one_byte));
     EXPECT_EQ(documented, encoded(d.document, nullptr, one_byte, 2));
-    expect_encode_error(TLV_ERR_DEPTH, d.document, nullptr, one_byte, 16, 1);
+    expect_encode_error(OPENTLV_ERR_DEPTH, d.document, nullptr, one_byte, 16, 1);
     EXPECT_EQ(13U, encoded(d.document, nullptr, two_little).size());
     EXPECT_EQ(calls, d.classes.calls);
     EXPECT_EQ(requests, d.storage.requests);
@@ -473,13 +483,14 @@ TEST(DocumentEncode, EncodesAThousandLevelsWithoutRecursion)
     const size_t levels = 1000;
     doc d({}, four_byte);
     const uint8_t t20 = 0x20, t01 = 0x01, payload = 0xAA;
-    const tlv_element_t container{{&t20, 1}, {nullptr, 0}};
-    const tlv_element_t leaf{{&t01, 1}, {&payload, 1}};
-    const tlv_node_t *parent = nullptr;
+    const opentlv_element_t container{{&t20, 1}, {nullptr, 0}};
+    const opentlv_element_t leaf{{&t01, 1}, {&payload, 1}};
+    const opentlv_document_node_t *parent = nullptr;
     for (size_t i = 0; i < levels; ++i) {
-        ASSERT_EQ(TLV_OK, tlv_document_insert(d.document, parent, nullptr, &container, &parent));
+        ASSERT_EQ(OPENTLV_OK,
+                  opentlv_document_insert(d.document, parent, nullptr, &container, &parent));
     }
-    ASSERT_EQ(TLV_OK, tlv_document_insert(d.document, parent, nullptr, &leaf, nullptr));
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_insert(d.document, parent, nullptr, &leaf, nullptr));
     // Each level's value holds the three-byte headers below it and the leaf.
     bytes expected;
     for (size_t i = 0; i < levels; ++i) {
@@ -489,7 +500,8 @@ TEST(DocumentEncode, EncodesAThousandLevelsWithoutRecursion)
     }
     expected.insert(expected.end(), {0x01, 0x00, 0x01, 0xAA});
     EXPECT_EQ(expected, encoded(d.document, nullptr, two_byte, levels));
-    expect_encode_error(TLV_ERR_DEPTH, d.document, nullptr, two_byte, expected.size(), levels - 1);
+    expect_encode_error(OPENTLV_ERR_DEPTH, d.document, nullptr, two_byte, expected.size(),
+                        levels - 1);
     // The innermost container alone needs one frame.
     EXPECT_EQ(bytes(expected.end() - 7, expected.end()), encoded(d.document, parent, two_byte, 1));
 }

@@ -1,8 +1,8 @@
 # Document encoding contracts
 
 Encoding turns an owned [Document](document.md), or one node and its
-descendants, back into Fixed TLV. `tlv_document_measure` stores the size of
-the encoding. `tlv_document_encode` writes it into a caller's buffer with
+descendants, back into Fixed TLV. `opentlv_document_measure` stores the size of
+the encoding. `opentlv_document_encode` writes it into a caller's buffer with
 the [Tree Writer](structural-io.md#writing-nested-elements), which frames
 every element. Both calls can use another length field than the
 document's, so a tree parsed with one-byte lengths can be written with
@@ -18,7 +18,7 @@ covers the other wire functions, described in the
 
 | Header | Contents |
 | --- | --- |
-| `opentlv/document/encode.h` | `tlv_document_measure` and `tlv_document_encode`. |
+| `opentlv/document/encode.h` | `opentlv_document_measure` and `opentlv_document_encode`. |
 
 The encoding header includes `opentlv/document/document.h` and Core headers
 only. Formats and frames are Core types, so a consumer compiles the header
@@ -38,37 +38,37 @@ encodes it in that format.
 #include <opentlv/document/import.h>
 
 /* Tags 20 and 21 are constructed. Every other one-byte tag is primitive. */
-static tlv_result_t classify(void *context, const tlv_tag_t *tag, tlv_kind_t *kind)
+static opentlv_result_t classify(void *context, const opentlv_tag_t *tag, opentlv_kind_t *kind)
 {
     (void)context;
-    *kind = (tag->data[0] == 0x20 || tag->data[0] == 0x21) ? TLV_KIND_CONSTRUCTED
-                                                           : TLV_KIND_PRIMITIVE;
-    return TLV_OK;
+    *kind = (tag->data[0] == 0x20 || tag->data[0] == 0x21) ? OPENTLV_KIND_CONSTRUCTED
+                                                           : OPENTLV_KIND_PRIMITIVE;
+    return OPENTLV_OK;
 }
 
 int main(void)
 {
-    const tlv_document_options_t options = {
-        {{1}, {1, TLV_BYTE_ORDER_BIG_ENDIAN}}, {classify, NULL}, NULL, 2, 64, 255, 0};
+    const opentlv_document_options_t options = {
+        {{1}, {1, OPENTLV_BYTE_ORDER_BIG_ENDIAN}}, {classify, NULL}, NULL, 2, 64, 255, 0};
     /* The document's tags with two-byte little-endian lengths. */
-    const tlv_fixed_format_t wider = {{1}, {2, TLV_BYTE_ORDER_LITTLE_ENDIAN}};
+    const opentlv_fixed_format_t wider = {{1}, {2, OPENTLV_BYTE_ORDER_LITTLE_ENDIAN}};
     const uint8_t input[] = {0x20, 0x05, 0x01, 0x01, 0xAA, 0x21, 0x00, 0x02, 0x00};
-    tlv_frame_t frames[2]; /* max_depth frames, one per level of nesting. */
+    opentlv_frame_t frames[2]; /* max_depth frames, one per level of nesting. */
     uint8_t output[13];
     size_t size = 0, written = 0;
-    tlv_document_t *document = NULL;
-    tlv_result_t result = tlv_document_parse(&options, input, sizeof input, frames, 2, &document);
-    if (result == TLV_OK) {
+    opentlv_document_t *document = NULL;
+    opentlv_result_t result = opentlv_document_parse(&options, input, sizeof input, frames, 2, &document);
+    if (result == OPENTLV_OK) {
         /* Each of the four headers grows by one byte, so size is 13. */
-        result = tlv_document_measure(document, NULL, &wider, &size);
+        result = opentlv_document_measure(document, NULL, &wider, &size);
     }
-    if (result == TLV_OK && size <= sizeof output) {
+    if (result == OPENTLV_OK && size <= sizeof output) {
         /* 20 07 00 01 01 00 AA 21 00 00 02 00 00 */
-        result = tlv_document_encode(document, NULL, &wider, output, sizeof output, frames, 2,
+        result = opentlv_document_encode(document, NULL, &wider, output, sizeof output, frames, 2,
                                      &written);
     }
-    tlv_document_destroy(document);
-    return result == TLV_OK && written == 13 ? 0 : 1;
+    opentlv_document_destroy(document);
+    return result == OPENTLV_OK && written == 13 ? 0 : 1;
 }
 ```
 
@@ -97,7 +97,7 @@ back to its input. An empty document encodes as zero bytes.
 The `format` argument is the destination format. It must be a valid Fixed
 TLV format with the document's tag width. Its length field can have any
 valid width and byte order. A destination with a different tag width
-returns `TLV_ERR_INVALID_TAG_SIZE`, because the document's tags cannot be
+returns `OPENTLV_ERR_INVALID_TAG_SIZE`, because the document's tags cannot be
 written in it.
 
 Each header changes by the difference between the two length widths, and
@@ -111,28 +111,28 @@ that is narrower removes them.
   (1 + *m*) / (1 + *n*) times, or 4.5 times, when the field grows from *n*
   to *m* bytes, because each descendant takes at least 1 + *n* bytes of it.
   The field's limit grows at least 256 times. Only the total can exceed
-  `SIZE_MAX`, which returns `TLV_ERR_OVERFLOW`.
+  `SIZE_MAX`, which returns `OPENTLV_ERR_OVERFLOW`.
 - **Narrower field.** Every size shrinks, so nothing overflows. A payload
   or a constructed value that the narrower field cannot hold returns
-  `TLV_ERR_INVALID_LENGTH`. Every length shares the field, and a root's
+  `OPENTLV_ERR_INVALID_LENGTH`. Every length shares the field, and a root's
   value contains every value below it, so the check of each selected root
   covers its descendants.
 
 ## Measuring
 
-`tlv_document_measure` stores the size of the selection's encoding in the
+`opentlv_document_measure` stores the size of the selection's encoding in the
 destination format in `*size`. It is the number of bytes that
-`tlv_document_encode` writes. It checks, in this order:
+`opentlv_document_encode` writes. It checks, in this order:
 
-1. `TLV_ERR_NULL_ARG` for a null `document`, `format` or `size`.
-2. `TLV_ERR_INVALID_ARG` for a `node` of another document.
-3. The format, as [`tlv_fixed_header_size`](fixed-tlv.md#checking-boundaries)
-   does: `TLV_ERR_INVALID_ARG` for an invalid format, or `TLV_ERR_OVERFLOW`
+1. `OPENTLV_ERR_NULL_ARG` for a null `document`, `format` or `size`.
+2. `OPENTLV_ERR_INVALID_ARG` for a `node` of another document.
+3. The format, as [`opentlv_fixed_format_header_size`](fixed-tlv.md#checking-boundaries)
+   does: `OPENTLV_ERR_INVALID_ARG` for an invalid format, or `OPENTLV_ERR_OVERFLOW`
    for a header wider than `SIZE_MAX`.
-4. `TLV_ERR_INVALID_TAG_SIZE` for a tag width other than the document's.
-5. With a narrower length field, `TLV_ERR_INVALID_LENGTH` for the first
+4. `OPENTLV_ERR_INVALID_TAG_SIZE` for a tag width other than the document's.
+5. With a narrower length field, `OPENTLV_ERR_INVALID_LENGTH` for the first
    selected root, in document order, whose value the field cannot hold.
-   With a wider one, `TLV_ERR_OVERFLOW` when the encoding would exceed
+   With a wider one, `OPENTLV_ERR_OVERFLOW` when the encoding would exceed
    `SIZE_MAX`.
 
 On failure `*size` is unchanged. Each node records the encoded size of its
@@ -144,7 +144,7 @@ counts without recursion and takes time proportional to the nodes counted.
 
 ## Encoding
 
-`tlv_document_encode` writes the selection's encoding into
+`opentlv_document_encode` writes the selection's encoding into
 `data[0..capacity)` in the destination format and stores its size in
 `*written`. Bytes from `*written` to `capacity` are unchanged. `data` can be
 null when `capacity` is zero, so an empty selection needs no buffer.
@@ -158,7 +158,7 @@ make it fail.
 ### Workspace
 
 The caller supplies the Tree Writer's workspace, `frame_capacity` frames of
-`tlv_frame_t`, as described in [depth and workspace](structural-io.md#depth-and-workspace).
+`opentlv_frame_t`, as described in [depth and workspace](structural-io.md#depth-and-workspace).
 Every open constructed node of the selection takes one frame, so a selection
 whose constructed nodes are nested *k* deep needs *k* frames. The levels
 above a selected node take none. A selection with no constructed node needs
@@ -176,25 +176,25 @@ overlap the output or the document's storage.
 ### Capacity and sizing
 
 The call measures the selection before writing. If the encoding does not fit
-`capacity`, it returns `TLV_ERR_BUFFER_TOO_SHORT`, stores the required size
+`capacity`, it returns `OPENTLV_ERR_BUFFER_TOO_SHORT`, stores the required size
 in `*written` and writes nothing. A call with a null `data` and a zero
-`capacity` therefore reports the size, as [`tlv_write`](fixed-tlv.md#writing-elements)
-does. `tlv_document_measure` reports the same size without the output
+`capacity` therefore reports the size, as [`opentlv_element_write`](fixed-tlv.md#writing-elements)
+does. `opentlv_document_measure` reports the same size without the output
 arguments.
 
 ### Failure
 
-Every failure writes no output byte. Only `TLV_ERR_BUFFER_TOO_SHORT`
+Every failure writes no output byte. Only `OPENTLV_ERR_BUFFER_TOO_SHORT`
 changes `*written`. Encoding checks, in this order:
 
-1. `TLV_ERR_NULL_ARG` for a null `document`, `format` or `written`, a null
+1. `OPENTLV_ERR_NULL_ARG` for a null `document`, `format` or `written`, a null
    `data` with a nonzero `capacity`, or a null `frames` with a nonzero
    `frame_capacity`.
-2. `TLV_ERR_INVALID_ARG` for a `node` of another document.
+2. `OPENTLV_ERR_INVALID_ARG` for a `node` of another document.
 3. The format, the tag width and the encoded size, as steps 3 to 5 of
    [measuring](#measuring).
-4. `TLV_ERR_BUFFER_TOO_SHORT` when the encoding exceeds `capacity`.
-5. `TLV_ERR_DEPTH` when the selection nests more constructed nodes than
+4. `OPENTLV_ERR_BUFFER_TOO_SHORT` when the encoding exceeds `capacity`.
+5. `OPENTLV_ERR_DEPTH` when the selection nests more constructed nodes than
    `frame_capacity`.
 
 The checks leave the Tree Writer nothing to reject, so writing always
@@ -212,14 +212,14 @@ Neither function recurses, so stack use does not grow with depth.
 
 The output and the workspace must not overlap each other or the
 document's storage, including the tag and payload views that
-`tlv_document_element` returns.
+`opentlv_document_element` returns.
 
 ## C++17 requirements
 
 The encoding header compiles as C++17, and its functions have C linkage.
 The C++17 wrappers of [#125](https://github.com/OpenTLV/opentlv/issues/125)
 follow the [Document requirements](document.md#c17-requirements). Wrapper
-operations are `noexcept` and return `[[nodiscard]] core::result`.
+operations are `noexcept` and return `[[nodiscard]] opentlv::result`.
 
 ## Compatibility
 

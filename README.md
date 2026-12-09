@@ -20,11 +20,12 @@ is parsed from Fixed TLV input or built from structural events, and the
 [Document encoding contracts](docs/document-encode.md) how it is measured
 and encoded.
 
-The C++17 umbrella exposes typed views, Fixed TLV configuration and
-structural events in `opentlv::core`, and the flat and tree readers and
-writers in `opentlv::io`. The [C++ API guide](docs/cpp-api.md) covers buffer
+The C++17 umbrella exposes typed views, Fixed TLV configuration,
+structural events, and the flat and tree readers and writers in the
+`opentlv` namespace. The [C++ API guide](docs/cpp-api.md) covers buffer
 lifetimes, reading and writing streams, nested elements, and using
-diagnostics to locate a partial field or size a write.
+diagnostics to locate a partial field or size a write. The
+[naming conventions](NAMING.md) explain how C and C++ names are formed.
 
 OpenTLV supports fixed-width tag and length fields with opaque payloads.
 Variable-width field encodings, automatic nested decoding, schemas, queries,

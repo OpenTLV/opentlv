@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking change.** All C and C++ names now follow the [naming conventions](NAMING.md): C names use the `opentlv_` and `OPENTLV_` roots, as in `opentlv_reader_next` and `OPENTLV_OK`, and C++ declarations move from `opentlv::core` and `opentlv::io` into `opentlv`. There are no compatibility aliases, so rebuild callers with the new names as described in [migrating from v0.1.0](docs/api-abi.md#migrating-from-v010). (#159)
+
 ### Added
 
 - Added end-to-end verification for Document import, wire edits, source locations and encoding, with literal vectors, damaged input and an allocation failure at every point, plus import and location benchmarks. (#152)

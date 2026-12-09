@@ -19,19 +19,19 @@
  */
 
 /** An unfinished document and the open node that the next event extends.
- * Create with tlv_document_builder_create() and release with
- * tlv_document_builder_destroy(). The layout is private.
+ * Create with opentlv_document_builder_create() and release with
+ * opentlv_document_builder_destroy(). The layout is private.
  */
-typedef struct tlv_document_builder tlv_document_builder_t;
+typedef struct opentlv_document_builder opentlv_document_builder_t;
 
 /**
  * The bytes that an imported node's element occupied in the input of the
  * call that imported it. A zero size means that the node has no location.
  */
-typedef struct tlv_source_location {
+typedef struct {
     size_t offset; /**< First tag byte, relative to the start of that input. */
     size_t size;   /**< Header and declared value bytes. */
-} tlv_source_location_t;
+} opentlv_document_source_location_t;
 
 #ifdef __cplusplus
 extern "C" {
@@ -48,15 +48,15 @@ extern "C" {
  * when recorded, are relative to data. data may be null when size is zero,
  * and frames may be null when capacity is zero.
  * @pre The workspace must not overlap the input.
- * @return TLV_OK, a result of tlv_document_create(), TLV_ERR_TRUNCATED,
- * TLV_ERR_NESTING, a classifier error, TLV_ERR_INVALID_ARG for an invalid
- * classification, TLV_ERR_DEPTH, TLV_ERR_LIMIT or TLV_ERR_ALLOCATION. On
+ * @return OPENTLV_OK, a result of opentlv_document_create(), OPENTLV_ERR_TRUNCATED,
+ * OPENTLV_ERR_NESTING, a classifier error, OPENTLV_ERR_INVALID_ARG for an invalid
+ * classification, OPENTLV_ERR_DEPTH, OPENTLV_ERR_LIMIT or OPENTLV_ERR_ALLOCATION. On
  * failure *document is unchanged and the call has released every block it
  * allocated.
  */
-TLV_NODISCARD OPENTLV_DOCUMENT_API tlv_result_t
-tlv_document_parse(const tlv_document_options_t *options, const uint8_t *data, size_t size,
-                   tlv_frame_t *frames, size_t capacity, tlv_document_t **document);
+OPENTLV_NODISCARD OPENTLV_DOCUMENT_API opentlv_result_t
+opentlv_document_parse(const opentlv_document_options_t *options, const uint8_t *data, size_t size,
+                       opentlv_frame_t *frames, size_t capacity, opentlv_document_t **document);
 
 /**
  * @brief Insert a constructed node and the children encoded in its value.
@@ -71,33 +71,35 @@ tlv_document_parse(const tlv_document_options_t *options, const uint8_t *data, s
  * capacity is zero. node may be null when the handle is not needed.
  * @pre The workspace must not overlap input or document storage. Input may
  * borrow the document's tag or primitive value bytes.
- * @return TLV_OK, a result of tlv_document_insert(), TLV_ERR_TRUNCATED for
- * an incomplete direct child or TLV_ERR_NESTING for a child that exceeds
+ * @return OPENTLV_OK, a result of opentlv_document_insert(), OPENTLV_ERR_TRUNCATED for
+ * an incomplete direct child or OPENTLV_ERR_NESTING for a child that exceeds
  * a nested element's bounds. Success increments the revision once and
  * preserves existing handles and views. On failure the document, its
  * handles and views, and *node are unchanged.
  */
-TLV_NODISCARD OPENTLV_DOCUMENT_API tlv_result_t tlv_document_insert_constructed(
-    tlv_document_t *document, const tlv_node_t *parent, const tlv_node_t *before,
-    const tlv_element_t *element, tlv_frame_t *frames, size_t capacity, const tlv_node_t **node);
+OPENTLV_NODISCARD OPENTLV_DOCUMENT_API opentlv_result_t opentlv_document_insert_constructed(
+    opentlv_document_t *document, const opentlv_document_node_t *parent,
+    const opentlv_document_node_t *before, const opentlv_element_t *element,
+    opentlv_frame_t *frames, size_t capacity, const opentlv_document_node_t **node);
 
 /**
  * @brief Replace node and its descendants with a constructed node and the
  * children encoded in its value.
  *
  * The replacement takes node's position. Input and workspace follow
- * tlv_document_insert_constructed(). Limits are checked as if the entire
+ * opentlv_document_insert_constructed(). Limits are checked as if the entire
  * old subtree had been removed. The call copies all input it needs before
  * releasing that subtree, so element may borrow its bytes. replacement may
  * be null when the handle is not needed.
- * @return The results of tlv_document_insert_constructed(). Success
+ * @return The results of opentlv_document_insert_constructed(). Success
  * increments the revision once and invalidates only the removed subtree's
  * handles and views. On failure the document, its handles and views, and
  * *replacement are unchanged.
  */
-TLV_NODISCARD OPENTLV_DOCUMENT_API tlv_result_t tlv_document_replace_constructed(
-    tlv_document_t *document, const tlv_node_t *node, const tlv_element_t *element,
-    tlv_frame_t *frames, size_t capacity, const tlv_node_t **replacement);
+OPENTLV_NODISCARD OPENTLV_DOCUMENT_API opentlv_result_t opentlv_document_replace_constructed(
+    opentlv_document_t *document, const opentlv_document_node_t *node,
+    const opentlv_element_t *element, opentlv_frame_t *frames, size_t capacity,
+    const opentlv_document_node_t **replacement);
 
 /**
  * @brief Insert one selected Fixed TLV element, including its descendants.
@@ -112,38 +114,38 @@ TLV_NODISCARD OPENTLV_DOCUMENT_API tlv_result_t tlv_document_replace_constructed
  * capacity is zero. node may be null when the handle is not needed.
  * @pre The workspace must not overlap input or document storage. Input may
  * borrow the document's tag or primitive value bytes.
- * @return TLV_OK, TLV_ERR_NULL_ARG, TLV_ERR_INVALID_ARG for an empty span,
- * trailing bytes, an invalid position or classification, TLV_ERR_TRUNCATED,
- * TLV_ERR_NESTING, a classifier error, TLV_ERR_DEPTH, TLV_ERR_INVALID_LENGTH,
- * TLV_ERR_OVERFLOW, TLV_ERR_LIMIT or TLV_ERR_ALLOCATION. Success increments
+ * @return OPENTLV_OK, OPENTLV_ERR_NULL_ARG, OPENTLV_ERR_INVALID_ARG for an empty span,
+ * trailing bytes, an invalid position or classification, OPENTLV_ERR_TRUNCATED,
+ * OPENTLV_ERR_NESTING, a classifier error, OPENTLV_ERR_DEPTH, OPENTLV_ERR_INVALID_LENGTH,
+ * OPENTLV_ERR_OVERFLOW, OPENTLV_ERR_LIMIT or OPENTLV_ERR_ALLOCATION. Success increments
  * the revision once and preserves existing handles and views. On failure
  * the document, its handles and views, and *node are unchanged.
  */
-TLV_NODISCARD OPENTLV_DOCUMENT_API tlv_result_t
-tlv_document_insert_subtree(tlv_document_t *document, const tlv_node_t *parent,
-                            const tlv_node_t *before, const uint8_t *data, size_t size,
-                            tlv_frame_t *frames, size_t capacity, const tlv_node_t **node);
+OPENTLV_NODISCARD OPENTLV_DOCUMENT_API opentlv_result_t opentlv_document_insert_subtree(
+    opentlv_document_t *document, const opentlv_document_node_t *parent,
+    const opentlv_document_node_t *before, const uint8_t *data, size_t size,
+    opentlv_frame_t *frames, size_t capacity, const opentlv_document_node_t **node);
 
 /**
  * @brief Validate and copy the options and create a builder that holds an
  * empty, unfinished document.
  *
- * Creation checks the options as tlv_document_create() does and allocates
+ * Creation checks the options as opentlv_document_create() does and allocates
  * with the selected allocator. It does not call the classifier.
- * @return The results of tlv_document_create(). On failure *builder is
+ * @return The results of opentlv_document_create(). On failure *builder is
  * unchanged and nothing remains allocated.
  */
-TLV_NODISCARD OPENTLV_DOCUMENT_API tlv_result_t tlv_document_builder_create(
-    const tlv_document_options_t *options, tlv_document_builder_t **builder);
+OPENTLV_NODISCARD OPENTLV_DOCUMENT_API opentlv_result_t opentlv_document_builder_create(
+    const opentlv_document_options_t *options, opentlv_document_builder_t **builder);
 
 /**
  * @brief Release the builder and the document it has not published.
  *
  * A null builder is ignored. A document published by
- * tlv_document_builder_finish() belongs to the caller and is not affected.
+ * opentlv_document_builder_finish() belongs to the caller and is not affected.
  * Destruction never calls the classifier, never fails and does not recurse.
  */
-OPENTLV_DOCUMENT_API void tlv_document_builder_destroy(tlv_document_builder_t *builder);
+OPENTLV_DOCUMENT_API void opentlv_document_builder_destroy(opentlv_document_builder_t *builder);
 
 /**
  * @brief Add one structural event to the unfinished document.
@@ -156,43 +158,44 @@ OPENTLV_DOCUMENT_API void tlv_document_builder_destroy(tlv_document_builder_t *b
  * locations: a BEGIN or ELEMENT then records offset as the node's location,
  * which spans the header and the value size. The event and its bytes need
  * only last for the call.
- * @return TLV_OK, TLV_ERR_NULL_ARG, TLV_ERR_INVALID_ARG,
- * TLV_ERR_INVALID_TAG_SIZE, TLV_ERR_NATIVE_SIZE, TLV_ERR_INVALID_LENGTH,
- * TLV_ERR_OVERFLOW, also for a location that ends past SIZE_MAX, a
- * classifier error, TLV_ERR_DEPTH, TLV_ERR_LIMIT or
- * TLV_ERR_ALLOCATION. On failure the builder and its unfinished document are
+ * @return OPENTLV_OK, OPENTLV_ERR_NULL_ARG, OPENTLV_ERR_INVALID_ARG,
+ * OPENTLV_ERR_INVALID_TAG_SIZE, OPENTLV_ERR_NATIVE_SIZE, OPENTLV_ERR_INVALID_LENGTH,
+ * OPENTLV_ERR_OVERFLOW, also for a location that ends past SIZE_MAX, a
+ * classifier error, OPENTLV_ERR_DEPTH, OPENTLV_ERR_LIMIT or
+ * OPENTLV_ERR_ALLOCATION. On failure the builder and its unfinished document are
  * unchanged.
  */
-TLV_NODISCARD OPENTLV_DOCUMENT_API tlv_result_t
-tlv_document_builder_add(tlv_document_builder_t *builder, const tlv_event_t *event);
+OPENTLV_NODISCARD OPENTLV_DOCUMENT_API opentlv_result_t
+opentlv_document_builder_add(opentlv_document_builder_t *builder, const opentlv_event_t *event);
 
 /**
  * @brief Publish the document once every opened node has been closed.
  *
  * On success *document receives the document, which the caller owns and
- * releases with tlv_document_destroy(). The builder then holds no document.
- * Later adds and finishes return TLV_ERR_INVALID_ARG, and the builder must
+ * releases with opentlv_document_destroy(). The builder then holds no document.
+ * Later adds and finishes return OPENTLV_ERR_INVALID_ARG, and the builder must
  * still be destroyed.
- * @return TLV_OK, TLV_ERR_NULL_ARG, or TLV_ERR_INVALID_ARG while a node is
+ * @return OPENTLV_OK, OPENTLV_ERR_NULL_ARG, or OPENTLV_ERR_INVALID_ARG while a node is
  * open or after a successful finish. On failure the builder and *document
  * are unchanged.
  */
-TLV_NODISCARD OPENTLV_DOCUMENT_API tlv_result_t
-tlv_document_builder_finish(tlv_document_builder_t *builder, tlv_document_t **document);
+OPENTLV_NODISCARD OPENTLV_DOCUMENT_API opentlv_result_t
+opentlv_document_builder_finish(opentlv_document_builder_t *builder, opentlv_document_t **document);
 
 /**
  * @brief Store where node's element lay in the input that imported it.
  *
- * A document created with TLV_DOCUMENT_SOURCE_LOCATIONS records the
+ * A document created with OPENTLV_DOCUMENT_FLAG_SOURCE_LOCATIONS records the
  * location of each node that a parse, a builder event or a wire-backed edit
  * creates. Later edits never change a recorded location. A node inserted
  * from an element, and every node of a document without the flag, has no
  * location: the call stores a zero offset and size.
- * @return TLV_OK, TLV_ERR_NULL_ARG or TLV_ERR_INVALID_ARG for a node of
+ * @return OPENTLV_OK, OPENTLV_ERR_NULL_ARG or OPENTLV_ERR_INVALID_ARG for a node of
  * another document. On failure *location is unchanged.
  */
-TLV_NODISCARD OPENTLV_DOCUMENT_API tlv_result_t tlv_document_source_location(
-    const tlv_document_t *document, const tlv_node_t *node, tlv_source_location_t *location);
+OPENTLV_NODISCARD OPENTLV_DOCUMENT_API opentlv_result_t opentlv_document_source_location(
+    const opentlv_document_t *document, const opentlv_document_node_t *node,
+    opentlv_document_source_location_t *location);
 
 #ifdef __cplusplus
 }

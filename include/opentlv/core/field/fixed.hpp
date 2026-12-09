@@ -12,7 +12,7 @@
 #include "opentlv/core/size.hpp"
 #include <cstddef>
 
-namespace opentlv::core {
+namespace opentlv {
 
 /** Width of an opaque tag in octets. A valid identifier has positive width. */
 struct fixed_identifier {
@@ -25,22 +25,22 @@ struct fixed_length {
     byte_order order = byte_order::unknown;
 };
 
-[[nodiscard]] constexpr tlv_fixed_identifier_t to_c(fixed_identifier field) noexcept
+[[nodiscard]] constexpr opentlv_fixed_identifier_t to_c(fixed_identifier field) noexcept
 {
     return {field.size};
 }
 
-[[nodiscard]] constexpr fixed_identifier from_c(tlv_fixed_identifier_t field) noexcept
+[[nodiscard]] constexpr fixed_identifier from_c(opentlv_fixed_identifier_t field) noexcept
 {
     return {field.size};
 }
 
-[[nodiscard]] constexpr tlv_fixed_length_t to_c(fixed_length field) noexcept
+[[nodiscard]] constexpr opentlv_fixed_length_t to_c(fixed_length field) noexcept
 {
     return {field.size, to_c(field.order)};
 }
 
-[[nodiscard]] constexpr fixed_length from_c(tlv_fixed_length_t field) noexcept
+[[nodiscard]] constexpr fixed_length from_c(opentlv_fixed_length_t field) noexcept
 {
     return {field.size, from_c(field.byte_order)};
 }
@@ -54,7 +54,7 @@ struct fixed_length {
                                         logical_size &length, std::size_t &consumed) noexcept
 {
     const auto config = to_c(field);
-    return from_c(tlv_fixed_length_read(&config, input.data, input.size, &length, &consumed));
+    return from_c(opentlv_fixed_length_read(&config, input.data, input.size, &length, &consumed));
 }
 
 /**
@@ -67,9 +67,9 @@ struct fixed_length {
                                          mutable_byte_view output, std::size_t &written) noexcept
 {
     const auto config = to_c(field);
-    return from_c(tlv_fixed_length_write(&config, length, output.data, output.size, &written));
+    return from_c(opentlv_fixed_length_write(&config, length, output.data, output.size, &written));
 }
 
-} // namespace opentlv::core
+} // namespace opentlv
 
 #endif /* OPENTLV_CORE_FIELD_FIXED_HPP */

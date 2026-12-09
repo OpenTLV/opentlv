@@ -8,7 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace opentlv::core {
+namespace opentlv {
 
 /** Encoded length bytes in wire order. Copies borrow the same unchanged storage. */
 struct length_view {
@@ -16,16 +16,16 @@ struct length_view {
     std::size_t size = 0;
 };
 
-[[nodiscard]] constexpr tlv_length_t to_c(length_view length) noexcept
+[[nodiscard]] constexpr opentlv_length_t to_c(length_view length) noexcept
 {
     return {length.data, length.size};
 }
 
-[[nodiscard]] constexpr length_view from_c(tlv_length_t length) noexcept
+[[nodiscard]] constexpr length_view from_c(opentlv_length_t length) noexcept
 {
     return {length.data, length.size};
 }
 
-} // namespace opentlv::core
+} // namespace opentlv
 
 #endif /* OPENTLV_CORE_LENGTH_HPP */

@@ -27,39 +27,39 @@ constexpr size_t none = SIZE_MAX;
 // The first tag byte selects the classifier's answer. Tags 20 to 2F are
 // constructed, F0 to F2 make the classifier misbehave and every other tag
 // is primitive.
-constexpr uint8_t rejected = 0xF0;     // The classifier returns TLV_ERR_NESTING.
-constexpr uint8_t ends = 0xF1;         // The classifier returns TLV_END.
+constexpr uint8_t rejected = 0xF0;     // The classifier returns OPENTLV_ERR_NESTING.
+constexpr uint8_t ends = 0xF1;         // The classifier returns OPENTLV_END.
 constexpr uint8_t unclassified = 0xF2; // The classifier stores no kind.
 
 // The classifier that every document under test uses. Its context counts
 // the calls.
-inline tlv_result_t classify(void *context, const tlv_tag_t *tag, tlv_kind_t *kind)
+inline opentlv_result_t classify(void *context, const opentlv_tag_t *tag, opentlv_kind_t *kind)
 {
     ++*static_cast<size_t *>(context);
     switch (tag->data[0]) {
     case rejected:
-        return TLV_ERR_NESTING;
+        return OPENTLV_ERR_NESTING;
     case ends:
-        return TLV_END;
+        return OPENTLV_END;
     case unclassified:
-        return TLV_OK;
+        return OPENTLV_OK;
     default:
-        *kind = (tag->data[0] & 0xF0) == 0x20 ? TLV_KIND_CONSTRUCTED : TLV_KIND_PRIMITIVE;
-        return TLV_OK;
+        *kind = (tag->data[0] & 0xF0) == 0x20 ? OPENTLV_KIND_CONSTRUCTED : OPENTLV_KIND_PRIMITIVE;
+        return OPENTLV_OK;
     }
 }
 
 // The predicted result of an edit, and whether the edit reaches the
 // classifier, which it then calls exactly once.
 struct prediction {
-    tlv_result_t result;
+    opentlv_result_t result;
     bool classified;
 };
 
 struct node {
     bytes tag;
     bytes payload; // Empty for a constructed node.
-    tlv_kind_t kind;
+    opentlv_kind_t kind;
     size_t parent; // none for a root.
     std::vector<size_t> children;
     bool live;
@@ -69,7 +69,7 @@ struct node {
 // one node for the model's lifetime, like a valid handle.
 class model {
 public:
-    model(const tlv_fixed_format_t &format, size_t max_depth, size_t max_nodes, size_t max_size)
+    model(const opentlv_fixed_format_t &format, size_t max_depth, size_t max_nodes, size_t max_size)
         : tag_width_(format.identifier.size), header_(format.identifier.size + format.length.size),
           length_limit_(format.length.size >= 8 ? UINT64_MAX
                                                 : (uint64_t{1} << (8 * format.length.size)) - 1),
@@ -160,32 +160,33 @@ public:
         return total;
     }
 
-    prediction insert_result(size_t parent, size_t before, const tlv_element_t &element) const
+    prediction insert_result(size_t parent, size_t before, const opentlv_element_t &element) const
     {
-        if ((parent != none && nodes_[parent].kind != TLV_KIND_CONSTRUCTED) ||
+        if ((parent != none && nodes_[parent].kind != OPENTLV_KIND_CONSTRUCTED) ||
             (before != none && nodes_[before].parent != parent)) {
-            return {TLV_ERR_INVALID_ARG, false};
+            return {OPENTLV_ERR_INVALID_ARG, false};
         }
         return predict(parent, element, none);
     }
 
-    prediction replace_result(size_t id, const tlv_element_t &element) const
+    prediction replace_result(size_t id, const opentlv_element_t &element) const
     {
         return predict(nodes_[id].parent, element, id);
     }
 
     // The lookup result and match for a valid tag pointer.
-    tlv_result_t find_result(size_t parent, size_t after, const tlv_tag_t &tag, size_t &match) const
+    opentlv_result_t find_result(size_t parent, size_t after, const opentlv_tag_t &tag,
+                                 size_t &match) const
     {
         if (after != none && nodes_[after].parent != parent) {
-            return TLV_ERR_INVALID_ARG;
+            return OPENTLV_ERR_INVALID_ARG;
         }
         if (!tag.data && tag.size != 0) {
-            return TLV_ERR_NULL_ARG;
+            return OPENTLV_ERR_NULL_ARG;
         }
         // A format's tag width is positive, so a null tag never has it.
         if (!tag.data || tag.size != tag_width_) {
-            return TLV_ERR_INVALID_TAG_SIZE;
+            return OPENTLV_ERR_INVALID_TAG_SIZE;
         }
         const auto &siblings = children(parent);
         size_t i = 0;
@@ -199,11 +200,11 @@ public:
             // Every stored tag has the width that tag was checked against.
             if (std::memcmp(nodes_[siblings[i]].tag.data(), tag.data, tag.size) == 0) {
                 match = siblings[i];
-                return TLV_OK;
+                return OPENTLV_OK;
             }
         }
         match = none;
-        return TLV_OK;
+        return OPENTLV_OK;
     }
 
     // Apply an edit that the document has completed. The model keeps copies
@@ -260,7 +261,8 @@ private:
 
     size_t add(size_t parent, const bytes &tag, const bytes &payload)
     {
-        const auto kind = (tag[0] & 0xF0) == 0x20 ? TLV_KIND_CONSTRUCTED : TLV_KIND_PRIMITIVE;
+        const auto kind =
+            (tag[0] & 0xF0) == 0x20 ? OPENTLV_KIND_CONSTRUCTED : OPENTLV_KIND_PRIMITIVE;
         nodes_.push_back({tag, payload, kind, parent, {}, true});
         ++live_;
         return nodes_.size() - 1;
@@ -278,61 +280,61 @@ private:
     // The contract's failure precedence after the argument checks, for a
     // node under parent that replaces removed, or is inserted when removed
     // is none.
-    prediction predict(size_t parent, const tlv_element_t &element, size_t removed) const
+    prediction predict(size_t parent, const opentlv_element_t &element, size_t removed) const
     {
-        // 3. The element, in the order of tlv_fixed_element_size.
+        // 3. The element, in the order of opentlv_fixed_format_element_size.
         if (!element.tag.data && element.tag.size != 0) {
-            return {TLV_ERR_NULL_ARG, false};
+            return {OPENTLV_ERR_NULL_ARG, false};
         }
         // A format's tag width is positive, so a null tag never has it.
         if (!element.tag.data || element.tag.size != tag_width_) {
-            return {TLV_ERR_INVALID_TAG_SIZE, false};
+            return {OPENTLV_ERR_INVALID_TAG_SIZE, false};
         }
         if (!element.value.data && element.value.size != 0) {
-            return {TLV_ERR_NULL_ARG, false};
+            return {OPENTLV_ERR_NULL_ARG, false};
         }
         if (element.value.size > length_limit_) {
-            return {TLV_ERR_INVALID_LENGTH, false};
+            return {OPENTLV_ERR_INVALID_LENGTH, false};
         }
         // 4. Classification, then a constructed tag's value.
-        tlv_kind_t kind = TLV_KIND_PRIMITIVE;
+        opentlv_kind_t kind = OPENTLV_KIND_PRIMITIVE;
         switch (element.tag.data[0]) {
         case rejected:
-            return {TLV_ERR_NESTING, true};
+            return {OPENTLV_ERR_NESTING, true};
         case ends:
         case unclassified:
-            return {TLV_ERR_INVALID_ARG, true};
+            return {OPENTLV_ERR_INVALID_ARG, true};
         default:
             if ((element.tag.data[0] & 0xF0) == 0x20) {
-                kind = TLV_KIND_CONSTRUCTED;
+                kind = OPENTLV_KIND_CONSTRUCTED;
             }
         }
-        if (kind == TLV_KIND_CONSTRUCTED && element.value.size != 0) {
-            return {TLV_ERR_INVALID_ARG, true};
+        if (kind == OPENTLV_KIND_CONSTRUCTED && element.value.size != 0) {
+            return {OPENTLV_ERR_INVALID_ARG, true};
         }
         // 5. Depth.
         const size_t depth = parent == none ? 0 : this->depth(parent) + 1;
-        if (kind == TLV_KIND_CONSTRUCTED && depth >= max_depth_) {
-            return {TLV_ERR_DEPTH, true};
+        if (kind == OPENTLV_KIND_CONSTRUCTED && depth >= max_depth_) {
+            return {OPENTLV_ERR_DEPTH, true};
         }
         // 6. The outermost ancestor's length field.
-        const uint64_t added = header_ + (kind == TLV_KIND_PRIMITIVE ? element.value.size : 0);
+        const uint64_t added = header_ + (kind == OPENTLV_KIND_PRIMITIVE ? element.value.size : 0);
         const uint64_t dropped = removed == none ? 0 : encoded_size(removed);
         if (parent != none) {
             const uint64_t value = encoded_size(outermost(parent)) - header_;
             if (value - dropped + added > length_limit_) {
-                return {TLV_ERR_INVALID_LENGTH, true};
+                return {OPENTLV_ERR_INVALID_LENGTH, true};
             }
         }
         // 7. Live nodes, then the encoding's size.
         const size_t removed_nodes = removed == none ? 0 : subtree(removed).size();
         if (live_ - removed_nodes + 1 > max_nodes_) {
-            return {TLV_ERR_LIMIT, true};
+            return {OPENTLV_ERR_LIMIT, true};
         }
         if (encoded_size() - dropped + added > max_size_) {
-            return {TLV_ERR_LIMIT, true};
+            return {OPENTLV_ERR_LIMIT, true};
         }
-        return {TLV_OK, true};
+        return {OPENTLV_OK, true};
     }
 
     size_t tag_width_;

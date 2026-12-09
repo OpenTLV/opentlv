@@ -48,7 +48,7 @@ std::string profile(const workload &entry, const fixture &data, const std::strin
     auto destination = fixture::initial_destination();
     Adapter adapter(entry.operation, data.input(), destination.bytes.data() + data.data_offset(),
                     fixture::initial_output());
-    if (adapter.reset_cursor() != TLV_OK) {
+    if (adapter.reset_cursor() != OPENTLV_OK) {
         return "cursor initialization";
     }
 
