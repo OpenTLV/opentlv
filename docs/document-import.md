@@ -1,0 +1,438 @@
+# Document import contracts
+
+Wire import turns Fixed TLV input into an owned [Document](document.md).
+`tlv_document_parse` reads one complete input buffer into a new document.
+A builder takes [structural events](structural-io.md#structural-events) one
+at a time and publishes the document when the caller finishes it, so a
+stream of roots can be imported as its buffers arrive. Parsing frames every
+element with the [Tree Reader](structural-io.md#reading-nested-elements),
+and the builder only links nodes. Neither is a second TLV parser.
+
+`<opentlv/document/import.h>` declares the C99 interface described here.
+This page is the contract for the implementation in
+[#148](https://github.com/OpenTLV/opentlv/issues/148). Until then the
+functions are declared but not defined, so a program that calls them does
+not link. The other issues of
+[Document Parsing, Builder and Serialization](https://github.com/OpenTLV/opentlv/issues/124)
+build on this contract, as described under [later work](#later-work).
+
+## Module and headers
+
+| Header | Contents |
+| --- | --- |
+| `opentlv/document/import.h` | The opaque builder type, `tlv_document_parse` and the four builder functions. |
+
+The import header includes `opentlv/document/document.h` and Core headers
+only. Events, frames and classifiers are Core types, so a consumer compiles
+the header without IO. Parsing calls the Tree Reader, so the
+`OpenTLV::document` library will link `OpenTLV::io` once it defines these
+functions. Core and IO still never include or link Document. The C umbrella
+`<opentlv/tlv.h>` does not include the import header. The installed package
+adds Document in [#125](https://github.com/OpenTLV/opentlv/issues/125).
+
+## Example
+
+The input is the [structural example](structural-io.md#example): root `20`
+holds `01 = AA` and an empty `21`, and root `02` is empty. Tags `20` and
+`21` are constructed. The program parses the input with a workspace of two
+frames and reads the first child of the first root from the document.
+
+```c
+#include <opentlv/document/import.h>
+
+/* Tags 20 and 21 are constructed. Every other one-byte tag is primitive. */
+static tlv_result_t classify(void *context, const tlv_tag_t *tag, tlv_kind_t *kind)
+{
+    (void)context;
+    *kind = (tag->data[0] == 0x20 || tag->data[0] == 0x21) ? TLV_KIND_CONSTRUCTED
+                                                           : TLV_KIND_PRIMITIVE;
+    return TLV_OK;
+}
+
+int main(void)
+{
+    /* Format, classifier, default allocator, then depth, node and size limits. */
+    const tlv_document_options_t options = {
+        {{1}, {1, TLV_BYTE_ORDER_BIG_ENDIAN}}, {classify, NULL}, NULL, 2, 64, 255};
+    const uint8_t input[] = {0x20, 0x05, 0x01, 0x01, 0xAA, 0x21, 0x00, 0x02, 0x00};
+    tlv_frame_t frames[2]; /* One frame per level of nesting. */
+    tlv_element_t element = {{NULL, 0}, {NULL, 0}};
+    tlv_document_t *document = NULL;
+    const tlv_node_t *root = NULL, *child = NULL;
+    tlv_result_t result = tlv_document_parse(&options, input, sizeof input, frames, 2, &document);
+    if (result == TLV_OK) {
+        result = tlv_document_first_child(document, NULL, &root);
+    }
+    if (result == TLV_OK) {
+        result = tlv_document_first_child(document, root, &child);
+    }
+    if (result == TLV_OK) {
+        /* The view points into the document's copy of 01 = AA, not into input. */
+        result = tlv_document_element(document, child, &element);
+    }
+    tlv_document_destroy(document);
+    return result == TLV_OK && element.value.size == 1 ? 0 : 1;
+}
+```
+
+## Parsing a complete input
+
+`tlv_document_parse` creates a document from `options` as
+[`tlv_document_create`](document.md#creating-a-document) does. It then reads
+`data[0..size)` with a Tree Reader that uses `options->format`,
+`options->classifier` and the caller's workspace, and turns each event into
+a node.
+
+| Event | Effect |
+| --- | --- |
+| `BEGIN` | Append a constructed node with no children to the innermost open node, or as a root, and open it. |
+| `ELEMENT` | Append a primitive node with copies of the tag and payload. |
+| `END` | Close the innermost open node. |
+
+When the reader returns `TLV_END`, the parse stores the document in
+`*document` and returns `TLV_OK`. The new document has these properties:
+
+- Its roots are the input's root elements, and each node's children are
+  the element's children, in wire order. Duplicate tags stay, and nothing is
+  sorted or merged.
+- Each node has the kind that the Tree Reader's classification gave its
+  element. The parse calls the classifier once per element. Later
+  insertions call the same classifier, which must keep returning the same
+  kind for the same tag bytes.
+- Its encoding is the input. A Tree Writer that writes the document's
+  depth-first events reproduces `data[0..size)` byte for byte, because Fixed
+  TLV has [one encoding](structural-io.md#structural-events) for each
+  element sequence.
+- Its revision is 0, as for a newly created document. Its handles and views
+  become valid when the call returns.
+
+A `size` of zero parses into a document with no roots, and `data` can then
+be null. Any number of roots is valid.
+
+The document copies every tag and primitive payload during the call. The
+input need only stay valid and unchanged until the call returns, and no node
+points into it. The parse records no source offsets. Optional source
+locations belong to [#150](https://github.com/OpenTLV/opentlv/issues/150).
+
+### Workspace and limits
+
+The caller supplies the Tree Reader's workspace, `capacity` frames of
+`tlv_frame_t`, as described in [depth and workspace](structural-io.md#depth-and-workspace).
+It is scratch storage for the call, and its contents are unspecified
+afterwards. It must not overlap the input. `frames` can be null when
+`capacity` is zero, which parses flat input.
+
+A constructed element at depth *d* occupies frame *d* of the workspace and
+must lie below the document's `max_depth`, so both *d* < `capacity` and
+*d* < `max_depth` must hold. The parse returns `TLV_ERR_DEPTH` at the first
+constructed element that breaks either. Pass `max_depth` frames when that many fit in memory. With a larger
+`max_depth`, such as `SIZE_MAX`, the workspace capacity is the depth limit
+of the parse. A primitive element can be a child of the deepest open
+element.
+
+The other [document limits](document.md#limits-and-checked-arithmetic) apply
+as each node is added. `TLV_ERR_LIMIT` is returned at the first element that
+would make the live nodes exceed `max_nodes`, or the encoding exceed
+`max_size`. After each `BEGIN` or `ELEMENT`, the document's encoding is as
+long as the input up to the end of that header or payload. The size limit
+therefore stops the parse at the first `BEGIN` whose header, or `ELEMENT`
+whose payload, ends past byte `max_size` of the input. Every parsed element
+fits the format's length field, and every parent's length covers its
+children, so parsing never returns `TLV_ERR_INVALID_LENGTH` or
+`TLV_ERR_OVERFLOW` for input bytes.
+
+Parsing allocates only the document's record and its nodes' storage,
+through the options' [allocator](document.md#allocation). It allocates no
+traversal state: the Tree Reader uses the caller's frames, and the parse
+keeps only the innermost open node. Each element takes time proportional to
+its depth plus the bytes copied, as an insertion does. No step recurses, so
+stack use does not grow with depth.
+
+### Failure
+
+A failed parse publishes no document. `*document` is unchanged. Before
+returning, the call releases every block it allocated, including the nodes
+of elements that it had already imported, so the allocator's outstanding
+blocks are the same before and after the call. The classifier and the
+allocator may have been called.
+
+The parse checks, in this order:
+
+1. `TLV_ERR_NULL_ARG` for a null `options` or `document`, a missing
+   classifier callback, an allocator with a missing callback, a null `data`
+   with a nonzero `size`, or a null `frames` with a nonzero `capacity`.
+2. The format: `TLV_ERR_INVALID_ARG` or `TLV_ERR_OVERFLOW`, as in
+   `tlv_document_create`.
+3. `TLV_ERR_ALLOCATION` for the document's record, before any input is read.
+4. Each element in wire order, stopping at the first that fails. For one
+   element:
+   1. Framing within its parent's value, or within the input for a root:
+      `TLV_ERR_TRUNCATED` for a root that extends past the input, or
+      `TLV_ERR_NESTING` for a child that extends past its parent.
+   2. Classification. A classifier error is returned unchanged. `TLV_END`
+      or no valid kind becomes `TLV_ERR_INVALID_ARG`.
+   3. `TLV_ERR_DEPTH` for a constructed element at a depth of `capacity` or
+      more, or of `max_depth` or more.
+   4. `TLV_ERR_LIMIT` for `max_nodes`, then for `max_size`.
+   5. `TLV_ERR_ALLOCATION` for the node's storage.
+
+Elements after the failing one are neither read nor classified. The parse
+returns the result of a [builder](#building-from-events) that receives the
+Tree Reader's events and then finishes. The builder would classify each
+element a second time, and the parse does not.
+
+The parse reports no diagnostic. To locate malformed input, read it with
+`tlv_tree_reader_next_with_diagnostic` and pass the events to a builder.
+The classifier can cancel a parse by returning an error, for example a code
+that OpenTLV does not assign. The parse returns that code unchanged and
+publishes nothing.
+
+## Building from events
+
+A builder owns an unfinished document until it publishes it. The caller
+cannot reach the unfinished document, so it has no handles or views of it.
+
+| Function | Effect |
+| --- | --- |
+| `tlv_document_builder_create` | Validate and copy the options as `tlv_document_create` does, and create a builder with an empty, unfinished document. It returns the same results. On failure `*builder` is unchanged and nothing remains allocated. |
+| `tlv_document_builder_add` | Add one event to the unfinished document. |
+| `tlv_document_builder_finish` | Publish the document when no node is open. |
+| `tlv_document_builder_destroy` | Release the builder and any document it has not published. A null builder is ignored. |
+
+### Events
+
+The builder accepts the event sequences that a
+[Tree Writer](structural-io.md#writing-nested-elements) accepts, and reads
+the same members. A `BEGIN` appends a constructed node with no children
+to the innermost open node, or as a root, and opens it. An `ELEMENT` appends
+a primitive node with copies of its tag and payload. An `END` closes the
+innermost open node. The builder ignores the depth, the offset, the value
+of a `BEGIN` and the element of an `END`. These are reader outputs, and the
+builder derives the position and depth from the events it has accepted.
+The events can come from one Tree Reader, from several readers in turn, or
+from the caller.
+
+Each `BEGIN` or `ELEMENT` is checked like an
+[insertion](document.md#failure-precedence) at the end of the innermost
+open node, after the checks of the event itself. Adding an event checks, in
+this order:
+
+1. `TLV_ERR_NULL_ARG` for a null `builder` or `event`.
+2. `TLV_ERR_INVALID_ARG` after a successful finish, for an unknown event
+   kind, or for an `END` with no open node.
+3. The tag of a `BEGIN`, or the tag and payload of an `ELEMENT`, in the
+   order used by [`tlv_fixed_element_size`](fixed-tlv.md#checking-boundaries):
+   `TLV_ERR_NULL_ARG` for null bytes with a nonzero size,
+   `TLV_ERR_INVALID_TAG_SIZE`, `TLV_ERR_NATIVE_SIZE`,
+   `TLV_ERR_INVALID_LENGTH` and `TLV_ERR_OVERFLOW`.
+4. Classification. A classifier error is returned unchanged. `TLV_END` or
+   no valid kind becomes `TLV_ERR_INVALID_ARG`. A `BEGIN` whose tag is
+   primitive, or an `ELEMENT` whose tag is constructed, returns
+   `TLV_ERR_INVALID_ARG`, even when its payload is empty.
+5. `TLV_ERR_DEPTH` for a `BEGIN` at a depth of `max_depth` or more.
+6. `TLV_ERR_INVALID_LENGTH` when the open root's value would no longer fit
+   the length field, or `TLV_ERR_OVERFLOW` when an encoded size would exceed
+   `SIZE_MAX`.
+7. `TLV_ERR_LIMIT` for `max_nodes`, then for `max_size`.
+8. `TLV_ERR_ALLOCATION` when the allocator returns null.
+
+A `BEGIN` or `ELEMENT` calls the classifier once, before allocating. An
+`END` never classifies, allocates or fails after step 2. Each event takes
+time proportional to its depth plus the bytes copied.
+
+A failed add changes nothing. It adds and removes no nodes, keeps the open
+node and the depth, and releases every block that it allocated. The builder
+stays usable, so the caller can retry the event, continue with other events
+or destroy the builder. A failure never publishes the unfinished document.
+
+### Finishing and cancelling
+
+`tlv_document_builder_finish` returns `TLV_ERR_NULL_ARG` for a null
+`builder` or `document`. It returns `TLV_ERR_INVALID_ARG` while a `BEGIN`
+has no matching `END`, or after a successful finish. On failure the builder
+and `*document` are unchanged. On success `*document` receives the
+document, whose revision is 0. The caller owns it and releases it with
+`tlv_document_destroy`. A builder that has received no events publishes an
+empty document.
+
+After a successful finish, the builder holds no document. Later adds and
+finishes return `TLV_ERR_INVALID_ARG`. The builder must still be destroyed,
+which then releases only the builder. The published document and the
+builder are independent, so either can be destroyed first.
+
+`tlv_document_builder_destroy` cancels a build. It releases the unfinished
+document, if the builder still holds one, and then the builder. It never
+calls the classifier, never fails and does not recurse. Destroy the builder
+when an event source fails, for example when a Tree Reader returns
+`TLV_ERR_NESTING`.
+
+### Ownership and memory
+
+The builder copies each event's tag and payload during the call, so the
+event and its bytes need only survive the call. They can point into a
+reader's input, into the caller's buffer or into another document.
+
+The builder allocates its own record and the document's storage with the
+options' allocator. The number and sizes of its blocks are not part of the
+contract. The document's parent links replace a frame stack, so the builder
+needs no workspace, and its own state does not grow with depth. The
+allocator and classifier contexts must stay valid until both the builder and
+the published document have been destroyed.
+
+A builder has no internal locking. Use it from one thread at a time.
+Separate builders are independent, apart from contexts that they share. The
+classifier and the allocator must not call the builder that invoked them.
+
+## Resuming across buffers
+
+The Tree Reader [requires complete input](structural-io.md#input-and-output-policy)
+in one buffer and does not resume inside an element. The builder does not
+change that: it resumes between events, never inside an element's bytes.
+The reader publishes a root's first event only when the whole root lies in
+its buffer. It returns `TLV_ERR_TRUNCATED` only for a root, before any of
+that root's events, and leaves `reader.pos` at the root's first byte. A
+stream of roots that arrives in chunks can therefore be imported one
+complete root at a time:
+
+1. Create one builder.
+2. Read the buffered bytes with a Tree Reader and pass each event to the
+   builder.
+3. After `TLV_END` or `TLV_ERR_TRUNCATED`, every root before `reader.pos`
+   has been added and no node is open. Keep the bytes from `reader.pos`,
+   append the next chunk, and initialize a reader on that buffer.
+4. At the end of the stream, finish the builder. Bytes still kept belong to
+   a root that never completed and was never added.
+
+Every other reader result, such as `TLV_ERR_NESTING` or `TLV_ERR_DEPTH`, is
+final, because more input cannot repair a complete parent. Destroy the
+builder. The recipe relies on the reader's own `TLV_ERR_TRUNCATED`, so a
+classifier used this way must reject tags with a different result.
+
+The buffer must hold the largest root, because the reader frames a root
+only when it is complete. The header of an incomplete root is framed again
+with each new chunk, but no element is classified or added twice. The
+builder never keeps input bytes, so the caller can reuse the buffer and the
+workspace as soon as the reader is done with them.
+
+The program below imports the [example](#example) input in two chunks. The
+first chunk ends inside root `20`, so that root is added from the second
+buffer.
+
+```c
+#include <opentlv/document/import.h>
+#include <opentlv/io/reader/tree_reader.h>
+#include <string.h>
+
+static tlv_result_t classify(void *context, const tlv_tag_t *tag, tlv_kind_t *kind)
+{
+    (void)context;
+    *kind = (tag->data[0] == 0x20 || tag->data[0] == 0x21) ? TLV_KIND_CONSTRUCTED
+                                                           : TLV_KIND_PRIMITIVE;
+    return TLV_OK;
+}
+
+/* Add every complete root in buffer[0..*size) and keep the rest at its start. */
+static tlv_result_t add_roots(tlv_document_builder_t *builder, const tlv_document_options_t *options,
+                              uint8_t *buffer, size_t *size, tlv_frame_t *frames, size_t capacity)
+{
+    tlv_tree_reader_t reader;
+    tlv_event_t event;
+    tlv_result_t result = tlv_tree_reader_init(&reader, buffer, *size, &options->format,
+                                               &options->classifier, frames, capacity);
+    while (result == TLV_OK && (result = tlv_tree_reader_next(&reader, &event)) == TLV_OK) {
+        result = tlv_document_builder_add(builder, &event);
+    }
+    if (result != TLV_END && result != TLV_ERR_TRUNCATED) {
+        return result; /* Final. The caller destroys the builder. */
+    }
+    /* No node is open. Keep the bytes of an incomplete root for the next chunk. */
+    memmove(buffer, buffer + reader.pos, *size - reader.pos);
+    *size -= reader.pos;
+    return TLV_OK;
+}
+
+int main(void)
+{
+    const tlv_document_options_t options = {
+        {{1}, {1, TLV_BYTE_ORDER_BIG_ENDIAN}}, {classify, NULL}, NULL, 2, 64, 255};
+    const uint8_t input[] = {0x20, 0x05, 0x01, 0x01, 0xAA, 0x21, 0x00, 0x02, 0x00};
+    const size_t chunks[] = {4, 5}; /* The first chunk ends inside root 20. */
+    uint8_t buffer[sizeof input];   /* Room for the kept bytes and the next chunk. */
+    tlv_frame_t frames[2];
+    size_t size = 0, offset = 0, i;
+    tlv_document_builder_t *builder = NULL;
+    tlv_document_t *document = NULL;
+    tlv_result_t result = tlv_document_builder_create(&options, &builder);
+    for (i = 0; result == TLV_OK && i < 2; ++i) {
+        memcpy(buffer + size, input + offset, chunks[i]);
+        size += chunks[i];
+        offset += chunks[i];
+        result = add_roots(builder, &options, buffer, &size, frames, 2);
+    }
+    if (result == TLV_OK && size == 0) {
+        /* The document holds both roots, as if the input had been parsed at once. */
+        result = tlv_document_builder_finish(builder, &document);
+    }
+    tlv_document_builder_destroy(builder);
+    tlv_document_destroy(document);
+    return result == TLV_OK && size == 0 ? 0 : 1;
+}
+```
+
+## Later work
+
+- **Constructed values and selected subtrees.**
+  [#149](https://github.com/OpenTLV/opentlv/issues/149) adds explicit entry
+  points that import a constructed value or a selected subtree into an
+  existing document, without changing the insertion contracts. The only
+  selection that IO supports today is skipping the rest of an element with
+  [`tlv_tree_reader_skip`](structural-io.md#skipping-an-element). A builder
+  that receives a `BEGIN` and its `END` without the skipped children adds an
+  empty constructed node.
+- **Source locations.** [#150](https://github.com/OpenTLV/opentlv/issues/150)
+  records where each parsed node came from when the caller enables it. Until
+  then, event offsets are ignored.
+- **Encoding.** [#151](https://github.com/OpenTLV/opentlv/issues/151) measures
+  and encodes documents with the Tree Writer.
+
+## C++17 requirements
+
+The import header compiles as C++17, and its functions have C linkage. The
+C++17 wrappers of [#125](https://github.com/OpenTLV/opentlv/issues/125)
+follow the [Document requirements](document.md#c17-requirements). A
+move-only builder owner calls `tlv_document_builder_destroy` in its
+destructor. Parsing and finishing hand the document to a document owner.
+Wrapper operations are `noexcept` and return `[[nodiscard]] core::result`.
+
+## Compatibility
+
+The [v0.2.0 inventories](api-abi.md#additions-for-v020) record the import
+header, the opaque `tlv_document_builder_t` and the five declared functions.
+Wire import adds no record layout, option or result code. Later changes
+follow the [compatibility policy](architecture.md#compatibility).
+
+## Verification
+
+The [header check](architecture.md#verification) compiles the import header
+with only the Core and Document headers available, in C99, C11, C17, C23 and
+C++17. It compiles the [example](#example) the same way in C99 and C++17, and
+the [chunked example](#resuming-across-buffers) with the IO headers. It
+checks the five signatures against the
+[Document inventory](../tests/baselines/v0.2.0/document.h), as `abi-layout`
+does on x86 and x64. The [coverage gate](coverage.md#public-api-behavior)
+adds the import functions with their implementation in #148.
+
+The `ImportModel` integration tests check an executable statement of this
+contract, the [import model](../tests/integration/import_model.hpp). Its
+builder predicts each event's result in the order above with the
+independent [Document model](../tests/integration/document_model.hpp), and
+its parser passes the builder the events of the
+[reference reader](../tests/integration/structure_model.hpp). The tests
+parse the example, empty input, duplicate tags and wider formats, and
+encode each parsed tree back to its input. They check truncated and nested
+input, both depth limits, node and size limits at their boundaries,
+classifier errors, and allocation failures behind every other check. They
+also check builder event sequences and finishing, and the chunked recipe
+with the real Tree Reader at every split of a stream into two and three
+chunks, including streams that end inside a root or hold a nesting error.
+The implementation in #148 must reproduce the model's results and trees.

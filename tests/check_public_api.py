@@ -30,9 +30,13 @@ int probe(int n) {
 """),
 }
 UMBRELLA = "#include <opentlv/tlv.h>\n"
-DOCUMENT = "#include <opentlv/document/document.h>\n"
+DOCUMENT = ("#include <opentlv/document/document.h>\n"
+            "#include <opentlv/document/import.h>\n")
 # Compiled with only the Core and Document headers, in C99 and C++17.
-DOCUMENT_EXAMPLE = (ROOT / "docs" / "document.md", "Example")
+DOCUMENT_EXAMPLES = ((ROOT / "docs" / "document.md", "Example"),
+                     (ROOT / "docs" / "document-import.md", "Example"))
+# Reads chunks with the Tree Reader, so it compiles with every public header.
+IMPORT_CHUNKS_EXAMPLE = (ROOT / "docs" / "document-import.md", "Resuming across buffers")
 LANGUAGE_CONTRACT = r"""
 #if TLV_C99 != 199901L || TLV_C11 != 201112L || \
     TLV_C17 != 201710L || TLV_C23 != 202311L
@@ -127,7 +131,10 @@ int probe(void);
             directory = build
         expect(header, f"#include <{header}>\n" * 2 + "int probe(void);\n", directory=directory)
     if mode in ("c99", "c++17"):
-        expect("Document example", code_block(*DOCUMENT_EXAMPLE, "c"), directory=document_build)
+        for document, heading in DOCUMENT_EXAMPLES:
+            expect(f"{document.name} example", code_block(document, heading, "c"),
+                   directory=document_build)
+        expect("document-import.md chunked example", code_block(*IMPORT_CHUNKS_EXAMPLE, "c"))
     c_version = 199901 if cpp else version
     contract = UMBRELLA + f"#define EXPECTED_C_VERSION {c_version}L\n" + LANGUAGE_CONTRACT
     if clang_cl:

@@ -1,0 +1,192 @@
+#ifndef OPENTLV_TEST_INTEGRATION_IMPORT_MODEL_HPP
+#define OPENTLV_TEST_INTEGRATION_IMPORT_MODEL_HPP
+
+// Executable statement of the import contract in docs/document-import.md.
+// The builder predicts the result of each event with the Document model, in
+// the documented order, and adds the nodes of the events it accepts. Parsing
+// passes it the events of the reference reader. Neither uses the Document or
+// IO sources, so the implementation cannot share a mistake with them.
+
+#include "document_model.hpp"
+#include "structure_model.hpp"
+
+#include <opentlv/core/element.h>
+#include <opentlv/core/formats/fixed.h>
+#include <opentlv/core/result.h>
+#include <opentlv/core/structure.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <utility>
+#include <vector>
+
+namespace import_model {
+
+using document_model::bytes;
+using document_model::none;
+
+// The answers of document_model::classify, read from the first tag byte.
+inline bool misclassified(const tlv_tag_t &tag)
+{
+    return tag.data[0] == document_model::rejected || tag.data[0] == document_model::ends ||
+           tag.data[0] == document_model::unclassified;
+}
+
+inline bool constructed(const tlv_tag_t &tag)
+{
+    return (tag.data[0] & 0xF0) == 0x20;
+}
+
+// A builder whose tree holds the nodes of every accepted event. The tree uses
+// document_model::classify, so every format must give tags at least one byte.
+class builder {
+public:
+    builder(const tlv_fixed_format_t &format, size_t max_depth, size_t max_nodes, size_t max_size)
+        : tree_(format, max_depth, max_nodes, max_size)
+    {
+    }
+
+    const document_model::model &tree() const { return tree_; }
+    size_t open() const { return open_; } // The innermost open node, or none.
+    bool finished() const { return finished_; }
+
+    // Predict the event's result and apply the event when it succeeds. With
+    // refuse, the allocator returns null for the event's node.
+    tlv_result_t add(const tlv_event_t &event, bool refuse = false)
+    {
+        if (finished_) {
+            return TLV_ERR_INVALID_ARG;
+        }
+        if (event.kind == TLV_EVENT_END) {
+            if (open_ == none) {
+                return TLV_ERR_INVALID_ARG;
+            }
+            open_ = tree_.at(open_).parent;
+            return TLV_OK;
+        }
+        if (event.kind != TLV_EVENT_BEGIN && event.kind != TLV_EVENT_ELEMENT) {
+            return TLV_ERR_INVALID_ARG;
+        }
+        const bool begin = event.kind == TLV_EVENT_BEGIN;
+        // The value of a BEGIN is a reader output, which the builder ignores.
+        tlv_element_t element = event.element;
+        if (begin) {
+            element.value = {nullptr, 0};
+        }
+        // Appending to the innermost open node is an insertion at its end.
+        const auto predicted = tree_.insert_result(open_, none, element);
+        // A tag of the other kind fails after classification, before depth.
+        if (predicted.classified && !misclassified(element.tag) &&
+            constructed(element.tag) != begin) {
+            return TLV_ERR_INVALID_ARG;
+        }
+        if (predicted.result != TLV_OK) {
+            return predicted.result;
+        }
+        if (refuse) {
+            return TLV_ERR_ALLOCATION;
+        }
+        const uint8_t *tag = element.tag.data;
+        const uint8_t *payload = element.value.data;
+        const size_t id =
+            tree_.insert(open_, none, bytes(tag, tag + element.tag.size),
+                         bytes(payload, payload + static_cast<size_t>(element.value.size)));
+        if (begin) {
+            open_ = id;
+        }
+        return TLV_OK;
+    }
+
+    tlv_result_t finish()
+    {
+        if (finished_ || open_ != none) {
+            return TLV_ERR_INVALID_ARG;
+        }
+        finished_ = true;
+        return TLV_OK;
+    }
+
+private:
+    document_model::model tree_;
+    size_t open_ = none;
+    bool finished_ = false;
+};
+
+// Passed as refused, it makes the allocator refuse the document's record.
+constexpr size_t record = SIZE_MAX - 1;
+
+struct parse_result {
+    tlv_result_t result;
+    size_t accepted; // Events added before the result.
+    builder built;   // Its tree is the published document when result is TLV_OK.
+};
+
+// Parse input with a workspace of capacity frames. The allocator refuses the
+// node of event refused, the record, or nothing when refused is none. The
+// reference reader reads the whole input first, so it may classify elements
+// after a failure. That changes only the classifier's call count.
+inline parse_result parse(const bytes &input, const tlv_fixed_format_t &format,
+                          const tlv_classifier_t &classifier, size_t capacity, size_t max_depth,
+                          size_t max_nodes, size_t max_size, size_t refused = none)
+{
+    builder built(format, max_depth, max_nodes, max_size);
+    if (refused == record) {
+        return {TLV_ERR_ALLOCATION, 0, built};
+    }
+    const auto trace = structure_model::read(input, format, classifier, capacity);
+    for (size_t i = 0; i < trace.events.size(); ++i) {
+        const tlv_result_t result = built.add(trace.events[i], i == refused);
+        if (result != TLV_OK) {
+            return {result, i, built};
+        }
+    }
+    if (trace.result != TLV_END) {
+        return {trace.result, trace.events.size(), built};
+    }
+    // The reader ends with no element open, so finishing always succeeds.
+    const tlv_result_t finished = built.finish();
+    return {finished, trace.events.size(), built};
+}
+
+// The tree's events in depth-first order, the events of the document's encoding.
+inline std::vector<tlv_event_t> events(const document_model::model &tree)
+{
+    std::vector<tlv_event_t> out;
+    std::vector<std::pair<size_t, size_t>> open; // A constructed node and its next child.
+    const auto visit = [&tree, &out, &open](size_t id) {
+        const auto &node = tree.at(id);
+        const tlv_element_t element{{node.tag.data(), node.tag.size()},
+                                    {node.payload.data(), node.payload.size()}};
+        const bool begin = node.kind == TLV_KIND_CONSTRUCTED;
+        out.push_back({begin ? TLV_EVENT_BEGIN : TLV_EVENT_ELEMENT, open.size(), 0, element});
+        if (begin) {
+            open.emplace_back(id, 0);
+        }
+    };
+    for (const size_t root : tree.children(none)) {
+        visit(root);
+        while (!open.empty()) {
+            const auto &children = tree.at(open.back().first).children;
+            const size_t next = open.back().second++;
+            if (next == children.size()) {
+                open.pop_back();
+                out.push_back({TLV_EVENT_END, open.size(), 0, {}});
+            } else {
+                visit(children[next]);
+            }
+        }
+    }
+    return out;
+}
+
+// The document's encoding, as the reference writer produces it.
+inline structure_model::encoding encode(const document_model::model &tree,
+                                        const tlv_fixed_format_t &format,
+                                        const tlv_classifier_t &classifier)
+{
+    return structure_model::write(events(tree), format, classifier, SIZE_MAX);
+}
+
+} // namespace import_model
+
+#endif // OPENTLV_TEST_INTEGRATION_IMPORT_MODEL_HPP

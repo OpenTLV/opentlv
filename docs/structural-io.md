@@ -185,7 +185,9 @@ as the flat reader does. It does not resume a stream across separate chunks.
   even when more input follows. No additional input can repair a complete
   parent that declares too few bytes.
 - After `TLV_ERR_TRUNCATED`, reinitialize the cursor with a buffer that
-  holds more of the stream. Traversal then restarts at offset 0.
+  holds more of the stream. Traversal then restarts at offset 0. A
+  [Document builder](document-import.md#resuming-across-buffers) keeps the
+  roots read before the truncated one.
 
 The writer encodes into one bounded buffer. When a constructed element
 opens, it writes the tag and reserves the length field. The reserved

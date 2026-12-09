@@ -50,7 +50,10 @@ output.
 Each row names one representative CTest case. The gate compares the table
 with the public Core, IO and [Document](document.md) header declarations,
 checks that each function executed, and requires the named case to pass in
-the same coverage run. Function execution counts cover the entire suite.
+the same coverage run. The [wire import](document-import.md) declarations
+join the gate with their implementation in
+[#148](https://github.com/OpenTLV/opentlv/issues/148). Function execution
+counts cover the entire suite.
 Reviewers verify that the named test exercises the mapped function and
 asserts its expected behavior.
 
