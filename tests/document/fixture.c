@@ -6,7 +6,8 @@ tlv_result_t fixture_insert(tlv_document_t *document, const tlv_node_t *parent,
                             const tlv_node_t **node)
 {
     tlv_node_t *created;
-    const tlv_result_t result = node_create(document, element, kind, &created);
+    const tlv_source_location_t none = {0, 0};
+    const tlv_result_t result = node_create(document, element, kind, &none, &created);
     if (result != TLV_OK) {
         return result;
     }
@@ -51,6 +52,7 @@ void fixture_inspect_document(const tlv_document_t *document, fixture_document_t
     state->max_nodes = document->max_nodes;
     state->max_size = document->max_size;
     state->header_size = document->header_size;
+    state->location_size = document->location_size;
     state->first = document->first;
     state->last = document->last;
     state->nodes = document->nodes;

@@ -71,8 +71,8 @@ const tlv_element_t &leaf(const tree::fixture &stream)
 // encoded size.
 tlv_document_options_t options_for(const tree::fixture &stream, const tlv_allocator_t *allocator)
 {
-    return {stream.format(), {tree::classify, nullptr}, allocator,
-            stream.frames(), count_nodes(stream),       stream.wire().size()};
+    return {stream.format(),     {tree::classify, nullptr}, allocator, stream.frames(),
+            count_nodes(stream), stream.wire().size(),      0};
 }
 
 // Insert the stream's elements in document order. A container takes the

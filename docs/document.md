@@ -57,9 +57,9 @@ static tlv_result_t classify(void *context, const tlv_tag_t *tag, tlv_kind_t *ki
 
 int main(void)
 {
-    /* Format, classifier, default allocator, then depth, node and size limits. */
+    /* Format, classifier, default allocator, depth, node and size limits, flags. */
     const tlv_document_options_t options = {
-        {{1}, {1, TLV_BYTE_ORDER_BIG_ENDIAN}}, {classify, NULL}, NULL, 4, 64, 255};
+        {{1}, {1, TLV_BYTE_ORDER_BIG_ENDIAN}}, {classify, NULL}, NULL, 4, 64, 255, 0};
     const uint8_t container = 0x20, child = 0x01, payload[] = {0xAA, 0xBB};
     tlv_element_t element = {{&container, 1}, {NULL, 0}};
     tlv_document_t *document = NULL;
@@ -101,6 +101,7 @@ There are no hidden defaults apart from the allocator.
 | `max_depth` | Most constructed nodes on any path from a root, the number of frames a Tree Reader or Tree Writer needs for the document. |
 | `max_nodes` | Most live nodes, counting primitive and constructed nodes. |
 | `max_size` | Most bytes in the document's encoding. |
+| `flags` | Zero, or `TLV_DOCUMENT_SOURCE_LOCATIONS` to record where each node imported from wire input lay in that input. See [source locations](document-import.md#source-locations). |
 
 Pass `SIZE_MAX` for a limit that should not restrict the document beyond
 its arithmetic. A zero `max_depth` allows only primitive nodes, and a zero
@@ -110,7 +111,8 @@ Creation returns `TLV_ERR_NULL_ARG` for a null `options` or `document`, a
 missing classifier callback, or an allocator with a missing callback. An
 invalid format returns `TLV_ERR_INVALID_ARG` and a header wider than
 `SIZE_MAX` returns `TLV_ERR_OVERFLOW`, as with
-[`tlv_fixed_header_size`](fixed-tlv.md#checking-boundaries). A failed
+[`tlv_fixed_header_size`](fixed-tlv.md#checking-boundaries). A valid format
+with an unknown bit in `flags` then returns `TLV_ERR_INVALID_ARG`. A failed
 allocation returns `TLV_ERR_ALLOCATION`. On failure `*document` is unchanged
 and nothing remains allocated. Creation never calls the classifier.
 
@@ -138,7 +140,10 @@ until the document has been destroyed.
 
 The document allocates its own record during creation, and storage for
 each node and its owned bytes during insertion and replacement. The number
-and sizes of the blocks are not part of the contract. Navigation, lookup
+and sizes of the blocks are not part of the contract. A document created
+with `TLV_DOCUMENT_SOURCE_LOCATIONS` stores a `tlv_source_location_t` with
+every node, including nodes that have no location. Without the flag, a node
+stores nothing for locations. Navigation, lookup
 and reading never allocate or release. Erasing and destruction only
 release.
 
@@ -371,7 +376,7 @@ lets them follow the [C++ API conventions](cpp-api.md):
 The [v0.2.0 inventories](api-abi.md#additions-for-v020) record the Document
 headers, the 14 functions on this page and the layouts of `tlv_allocator_t`
 and `tlv_document_options_t`. The [import contracts](document-import.md#compatibility)
-add five functions. `tlv_document_t` and `tlv_node_t` are opaque. The
+add nine functions. `tlv_document_t` and `tlv_node_t` are opaque. The
 implementation may change their contents in any release. Before 1.0, a new
 option member changes the options layout and is recorded as a breaking
 change with migration guidance, following the

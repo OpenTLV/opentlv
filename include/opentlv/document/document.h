@@ -47,6 +47,12 @@ typedef struct tlv_allocator {
     void *context;              /**< Passed unchanged to both callbacks. May be null. */
 } tlv_allocator_t;
 
+/** Bits of tlv_document_options_t::flags. */
+typedef enum tlv_document_flag {
+    /** Record where each node imported from wire input lies in that input. */
+    TLV_DOCUMENT_SOURCE_LOCATIONS = 1
+} tlv_document_flag_t;
+
 /** Settings copied by tlv_document_create(). Every member must be set. */
 typedef struct tlv_document_options {
     tlv_fixed_format_t format;        /**< Tag width and the length field every node must fit. */
@@ -55,6 +61,7 @@ typedef struct tlv_document_options {
     size_t max_depth;                 /**< Frames a Tree Reader needs: constructed nesting. */
     size_t max_nodes;                 /**< Most live nodes. */
     size_t max_size;                  /**< Most bytes in the document's encoding. */
+    uint32_t flags;                   /**< Zero or TLV_DOCUMENT_SOURCE_LOCATIONS. */
 } tlv_document_options_t;
 
 #ifdef __cplusplus
@@ -67,8 +74,9 @@ extern "C" {
  * The document allocates its own record with the selected allocator. The
  * classifier context and the allocator context must stay valid until the
  * document is destroyed. Creation does not call the classifier.
- * @return TLV_OK, TLV_ERR_NULL_ARG, TLV_ERR_INVALID_ARG, TLV_ERR_OVERFLOW
- * or TLV_ERR_ALLOCATION. On failure *document is unchanged.
+ * @return TLV_OK, TLV_ERR_NULL_ARG, TLV_ERR_INVALID_ARG for an invalid
+ * format or an unknown flag, TLV_ERR_OVERFLOW or TLV_ERR_ALLOCATION. On
+ * failure *document is unchanged.
  */
 TLV_NODISCARD OPENTLV_DOCUMENT_API tlv_result_t
 tlv_document_create(const tlv_document_options_t *options, tlv_document_t **document);

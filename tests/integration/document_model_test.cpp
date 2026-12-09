@@ -118,9 +118,13 @@ struct subject {
     subject(const tlv_fixed_format_t &format, const limits &limit)
         : model(format, limit.depth, limit.nodes, limit.size)
     {
-        const tlv_document_options_t options{format,      {document_model::classify, &classified},
-                                             &allocator,  limit.depth,
-                                             limit.nodes, limit.size};
+        const tlv_document_options_t options{format,
+                                             {document_model::classify, &classified},
+                                             &allocator,
+                                             limit.depth,
+                                             limit.nodes,
+                                             limit.size,
+                                             0};
         // A failed creation leaves no block and preserves the output.
         storage.fail_at = 0;
         tlv_document_t *failed = marker_document();

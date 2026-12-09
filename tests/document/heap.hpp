@@ -67,7 +67,7 @@ constexpr tlv_fixed_format_t one_byte{{1}, {1, TLV_BYTE_ORDER_BIG_ENDIAN}};
 inline tlv_document_options_t make_options(const tlv_allocator_t *allocator, size_t *classified,
                                            const tlv_fixed_format_t &format = one_byte)
 {
-    return {format, {count_classify, classified}, allocator, SIZE_MAX, SIZE_MAX, SIZE_MAX};
+    return {format, {count_classify, classified}, allocator, SIZE_MAX, SIZE_MAX, SIZE_MAX, 0};
 }
 
 } // namespace document_test

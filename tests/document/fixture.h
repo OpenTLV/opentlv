@@ -17,6 +17,7 @@ typedef struct fixture_document {
     size_t max_nodes;
     size_t max_size;
     size_t header_size;
+    size_t location_size;
     const tlv_node_t *first;
     const tlv_node_t *last;
     size_t nodes;

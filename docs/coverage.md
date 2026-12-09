@@ -108,6 +108,7 @@ asserts its expected behavior.
 | `tlv_document_builder_destroy` | `DocumentBuilder.DestroyReleasesTheUnfinishedDocumentWithoutClassifying` |
 | `tlv_document_builder_add` | `DocumentBuilder.BuildsTheDocumentedTreeAndIgnoresTheReaderOutputs` |
 | `tlv_document_builder_finish` | `DocumentBuilder.FinishesOnlyWhenNoNodeIsOpenAndOnlyOnce` |
+| `tlv_document_source_location` | `DocumentSourceLocation.EditsKeepRecordedLocationsAndImportEachSubtreeFromItsOwnInput` |
 
 The coverage build runs the inline C++17 interfaces against the same inputs
 as their C counterparts. The CTest runner requires the equivalence cases to

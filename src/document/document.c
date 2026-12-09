@@ -34,6 +34,13 @@ tlv_result_t tlv_document_create(const tlv_document_options_t *options, tlv_docu
     if (result != TLV_OK) {
         return result;
     }
+    if ((options->flags & ~(uint32_t)TLV_DOCUMENT_SOURCE_LOCATIONS) != 0) {
+        return TLV_ERR_INVALID_ARG;
+    }
+    /* Without the flag, nodes reserve no location bytes. */
+    const size_t location_size = (options->flags & (uint32_t)TLV_DOCUMENT_SOURCE_LOCATIONS) != 0
+                                     ? sizeof(tlv_source_location_t)
+                                     : 0;
     /* Copy every option before calling the allocator. */
     const tlv_document_t state = {
         options->format,
@@ -43,6 +50,7 @@ tlv_result_t tlv_document_create(const tlv_document_options_t *options, tlv_docu
         options->max_nodes,
         options->max_size,
         header_size,
+        location_size,
         NULL,
         NULL,
         0,

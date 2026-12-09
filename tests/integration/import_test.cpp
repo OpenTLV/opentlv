@@ -15,6 +15,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 // The implementation of docs/document-import.md against the import model.
@@ -219,8 +220,8 @@ void compare_parse(const bytes &input, const tlv_fixed_format_t &format, const l
         heap storage;
         storage.fail_at = point;
         const tlv_allocator_t allocator = storage.allocator();
-        const tlv_document_options_t options{format,      {record, &tags}, &allocator,
-                                             limit.depth, limit.nodes,     limit.size};
+        const tlv_document_options_t options{format,      {record, &tags}, &allocator, limit.depth,
+                                             limit.nodes, limit.size,      0};
         std::vector<tlv_frame_t> frames(limit.capacity);
         tlv_document_t *document = unchanged_document();
         const auto result =
@@ -368,7 +369,7 @@ void compare_builder(uint64_t seed, std::map<tlv_result_t, size_t> &seen, size_t
     const tlv_allocator_t allocator = storage.allocator();
     size_t calls = 0;
     const tlv_document_options_t options{
-        format, {document_model::classify, &calls}, &allocator, depth, nodes, size};
+        format, {document_model::classify, &calls}, &allocator, depth, nodes, size, 0};
     tlv_document_builder_t *builder = nullptr;
     ASSERT_EQ(TLV_OK, tlv_document_builder_create(&options, &builder));
     tlv_document_t *published = nullptr;
@@ -455,7 +456,8 @@ resumed resume(const bytes &input, const std::vector<size_t> &cuts, size_t capac
     const tlv_classifier_t reading{document_model::classify, &read};
     const tlv_document_options_t options{one_byte,   {document_model::classify, &classified},
                                          &allocator, capacity,
-                                         unlimited,  unlimited};
+                                         unlimited,  unlimited,
+                                         0};
     tlv_document_builder_t *builder = nullptr;
     EXPECT_EQ(TLV_OK, tlv_document_builder_create(&options, &builder));
     std::vector<tlv_frame_t> frames(capacity);
@@ -509,7 +511,7 @@ TEST(DocumentImport, ResumesRootsAcrossBuffersWithTheTreeReader)
     const tlv_allocator_t allocator = storage.allocator();
     size_t calls = 0;
     const tlv_document_options_t options{
-        one_byte, {document_model::classify, &calls}, &allocator, 2, unlimited, unlimited};
+        one_byte, {document_model::classify, &calls}, &allocator, 2, unlimited, unlimited, 0};
     tlv_frame_t frames[2];
     tlv_document_t *whole = nullptr;
     ASSERT_EQ(TLV_OK,
@@ -553,6 +555,133 @@ TEST(DocumentImport, ResumesRootsAcrossBuffersWithTheTreeReader)
     }
 }
 
+// Every node's recorded location in wire order, as offset+size. The walk
+// does not recurse.
+std::vector<std::string> node_locations(const tlv_document_t *document)
+{
+    std::vector<std::string> out;
+    const tlv_node_t *node = nullptr;
+    EXPECT_EQ(TLV_OK, tlv_document_first_child(document, nullptr, &node));
+    while (node) {
+        tlv_source_location_t location{};
+        EXPECT_EQ(TLV_OK, tlv_document_source_location(document, node, &location));
+        out.push_back(std::to_string(location.offset) + '+' + std::to_string(location.size));
+        const tlv_node_t *step = nullptr;
+        EXPECT_EQ(TLV_OK, tlv_document_first_child(document, node, &step));
+        while (!step && node) {
+            EXPECT_EQ(TLV_OK, tlv_document_next_sibling(document, node, &step));
+            if (!step) {
+                EXPECT_EQ(TLV_OK, tlv_document_parent(document, node, &node));
+            }
+        }
+        node = step;
+    }
+    return out;
+}
+
+// Import input in two buffers split at cut with the Tree Reader and a
+// builder, as in the chunked recipe. Each event's offset is moved from its
+// buffer to the stream by adding the bytes consumed before that buffer.
+tlv_result_t build_located(const bytes &input, size_t cut, const tlv_fixed_format_t &format,
+                           size_t capacity, tlv_document_t **document)
+{
+    size_t calls = 0;
+    const tlv_classifier_t classifier{document_model::classify, &calls};
+    const tlv_document_options_t options{format,
+                                         classifier,
+                                         nullptr,
+                                         unlimited,
+                                         unlimited,
+                                         unlimited,
+                                         TLV_DOCUMENT_SOURCE_LOCATIONS};
+    tlv_document_builder_t *builder = nullptr;
+    tlv_result_t result = tlv_document_builder_create(&options, &builder);
+    std::vector<tlv_frame_t> frames(capacity);
+    bytes buffer;
+    size_t consumed = 0;
+    for (const auto &chunk : {std::make_pair(size_t{0}, cut), std::make_pair(cut, input.size())}) {
+        if (result != TLV_OK) {
+            break;
+        }
+        buffer.insert(buffer.end(), input.begin() + static_cast<std::ptrdiff_t>(chunk.first),
+                      input.begin() + static_cast<std::ptrdiff_t>(chunk.second));
+        tlv_tree_reader_t reader;
+        tlv_event_t event;
+        result =
+            tlv_tree_reader_init(&reader, buffer.empty() ? nullptr : buffer.data(), buffer.size(),
+                                 &format, &classifier, frames.data(), frames.size());
+        while (result == TLV_OK && (result = tlv_tree_reader_next(&reader, &event)) == TLV_OK) {
+            event.offset += consumed;
+            result = tlv_document_builder_add(builder, &event);
+        }
+        if (result == TLV_END || result == TLV_ERR_TRUNCATED) {
+            consumed += reader.pos;
+            buffer.erase(buffer.begin(), buffer.begin() + static_cast<std::ptrdiff_t>(reader.pos));
+            result = TLV_OK;
+        }
+    }
+    if (result == TLV_OK) {
+        result =
+            buffer.empty() ? tlv_document_builder_finish(builder, document) : TLV_ERR_TRUNCATED;
+    }
+    tlv_document_builder_destroy(builder);
+    return result;
+}
+
+TEST(DocumentImport, LocatesEveryParsedAndBuiltNodeAtItsReferenceReaderExtent)
+{
+    constexpr size_t capacity = 4;
+    size_t located = 0;
+    for (uint64_t seed = 1; seed <= 300 && !HasFailure(); ++seed) {
+        SCOPED_TRACE(testing::Message() << "seed " << seed);
+        generator g(seed);
+        const auto &format = formats[g.below(4)];
+        const bytes input = random_input(g, format);
+        size_t calls = 0;
+        const tlv_classifier_t counted{document_model::classify, &calls};
+        const auto trace = structure_model::read(input, format, counted, capacity);
+        // The reference reader's extent of each BEGIN or ELEMENT.
+        std::vector<std::string> expected;
+        for (const auto &event : trace.events) {
+            if (event.kind != TLV_EVENT_END) {
+                const size_t size = structure_model::header_size(format) +
+                                    static_cast<size_t>(event.element.value.size);
+                expected.push_back(std::to_string(event.offset) + '+' + std::to_string(size));
+            }
+        }
+
+        const tlv_document_options_t options{format,
+                                             counted,
+                                             nullptr,
+                                             unlimited,
+                                             unlimited,
+                                             unlimited,
+                                             TLV_DOCUMENT_SOURCE_LOCATIONS};
+        std::vector<tlv_frame_t> frames(capacity);
+        tlv_document_t *parsed = nullptr;
+        const auto result = tlv_document_parse(&options, input.empty() ? nullptr : input.data(),
+                                               input.size(), frames.data(), frames.size(), &parsed);
+        const std::unique_ptr<tlv_document_t, decltype(&tlv_document_destroy)> owned(
+            parsed, tlv_document_destroy);
+        if (trace.result != TLV_END) {
+            EXPECT_NE(TLV_OK, result);
+            continue;
+        }
+        ASSERT_EQ(TLV_OK, result);
+        EXPECT_EQ(expected, node_locations(parsed));
+        located += expected.size();
+
+        // A random split gives the whole input's locations in stream coordinates.
+        const size_t cut = g.below(input.size() + 1);
+        SCOPED_TRACE(testing::Message() << "cut " << cut);
+        tlv_document_t *built = nullptr;
+        ASSERT_EQ(TLV_OK, build_located(input, cut, format, capacity, &built));
+        EXPECT_EQ(expected, node_locations(built));
+        tlv_document_destroy(built);
+    }
+    EXPECT_LT(500U, located);
+}
+
 TEST(DocumentImport, MaterializesOnlyTheSelectedTreeReaderElement)
 {
     const auto &format = formats[1];
@@ -578,7 +707,7 @@ TEST(DocumentImport, MaterializesOnlyTheSelectedTreeReaderElement)
     ASSERT_EQ(1U, event.depth);
 
     std::string imported_tags;
-    const tlv_document_options_t options{format, {record, &imported_tags}, nullptr, 1, 3, 14};
+    const tlv_document_options_t options{format, {record, &imported_tags}, nullptr, 1, 3, 14, 0};
     tlv_document_t *document = nullptr;
     ASSERT_EQ(TLV_OK, tlv_document_create(&options, &document));
     const std::unique_ptr<tlv_document_t, decltype(&tlv_document_destroy)> owned(

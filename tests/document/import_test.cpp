@@ -174,9 +174,10 @@ struct context {
     }
 
     tlv_document_options_t options(const tlv_fixed_format_t &format = one_byte,
-                                   const limits &limit = {})
+                                   const limits &limit = {}, uint32_t flags = 0)
     {
-        return {format, {classify, &classified}, &allocator, limit.depth, limit.nodes, limit.size};
+        return {format, {classify, &classified}, &allocator, limit.depth, limit.nodes, limit.size,
+                flags};
     }
 
     heap storage;
@@ -239,9 +240,10 @@ std::vector<tlv_event_t> documented_events()
 
 // A builder whose allocator checks every block when the test ends.
 struct build {
-    explicit build(const tlv_fixed_format_t &format = one_byte, const limits &limit = {})
+    explicit build(const tlv_fixed_format_t &format = one_byte, const limits &limit = {},
+                   uint32_t flags = 0)
     {
-        const auto options = c.options(format, limit);
+        const auto options = c.options(format, limit, flags);
         EXPECT_EQ(TLV_OK, tlv_document_builder_create(&options, &builder));
     }
 
@@ -1255,6 +1257,300 @@ TEST(DocumentWireEdit, ReleasesDetachedNodesAfterEveryAllocationFailure)
         return tlv_document_insert_subtree(document, root, child, documented.data(), 7, frames, 2,
                                            node);
     });
+}
+
+constexpr uint32_t located = TLV_DOCUMENT_SOURCE_LOCATIONS;
+
+// node's location as offset+size, or - when it has none.
+std::string location_of(const tlv_document_t *document, const tlv_node_t *node)
+{
+    tlv_source_location_t location{SIZE_MAX, SIZE_MAX};
+    EXPECT_EQ(TLV_OK, tlv_document_source_location(document, node, &location));
+    if (location.size == 0) {
+        EXPECT_EQ(0U, location.offset);
+        return "-";
+    }
+    return std::to_string(location.offset) + '+' + std::to_string(location.size);
+}
+
+// Every node in wire order, without recursion.
+std::vector<const tlv_node_t *> preorder(const tlv_document_t *document)
+{
+    std::vector<const tlv_node_t *> out;
+    for (auto node = first(document, nullptr); node;) {
+        out.push_back(node);
+        if (const auto child = first(document, node)) {
+            node = child;
+            continue;
+        }
+        auto sibling = next(document, node);
+        while (!sibling && (node = parent_of(document, node)) != nullptr) {
+            sibling = next(document, node);
+        }
+        node = sibling;
+    }
+    return out;
+}
+
+// The location of every node in wire order.
+std::string locations(const tlv_document_t *document)
+{
+    std::string out;
+    for (const auto node : preorder(document)) {
+        out += (out.empty() ? "" : " ") + location_of(document, node);
+    }
+    return out;
+}
+
+TEST(DocumentSourceLocation, RecordsParsedExtentsOnlyInTheBlocksOfADocumentThatAsks)
+{
+    context plain, recorded;
+    tlv_document_t *without = nullptr, *with = nullptr;
+    ASSERT_EQ(TLV_OK, parse(plain.options(), documented, 2, &without));
+    const owned_document owned_without(without, tlv_document_destroy);
+    ASSERT_EQ(TLV_OK, parse(recorded.options(one_byte, {}, located), documented, 2, &with));
+    const owned_document owned_with(with, tlv_document_destroy);
+    EXPECT_EQ("- - - -", locations(without));
+    EXPECT_EQ("0+7 2+3 5+2 7+2", locations(with));
+    EXPECT_EQ(describe(without), describe(with));
+    EXPECT_EQ(plain.classified, recorded.classified);
+    EXPECT_EQ(0U, revision_of(with));
+
+    fixture_document_t state{};
+    fixture_inspect_document(without, &state);
+    EXPECT_EQ(0U, state.location_size);
+    fixture_inspect_document(with, &state);
+    EXPECT_EQ(sizeof(tlv_source_location_t), state.location_size);
+    // Both documents allocate one block per node, but only the second one
+    // makes each block larger.
+    const auto bare_nodes = preorder(without), located_nodes = preorder(with);
+    ASSERT_EQ(4U, bare_nodes.size());
+    ASSERT_EQ(4U, located_nodes.size());
+    EXPECT_EQ(plain.storage.live.size(), recorded.storage.live.size());
+    for (size_t i = 0; i < bare_nodes.size(); ++i) {
+        SCOPED_TRACE(i);
+        fixture_node_t bare{}, extended{};
+        fixture_inspect_node(without, bare_nodes[i], &bare);
+        fixture_inspect_node(with, located_nodes[i], &extended);
+        // Without locations, the block ends with the tag or the payload.
+        const auto end = bare.element.tag.data + bare.element.tag.size +
+                         static_cast<size_t>(bare.element.value.size);
+        EXPECT_EQ(static_cast<const uint8_t *>(bare.block) + bare.block_size, end);
+        EXPECT_EQ(plain.storage.live.at(bare.block), bare.block_size);
+        EXPECT_EQ(bare.block_size + sizeof(tlv_source_location_t), extended.block_size);
+        EXPECT_EQ(recorded.storage.live.at(extended.block), extended.block_size);
+    }
+}
+
+TEST(DocumentSourceLocation, RejectsUnknownFlagsAfterTheFormatAndBeforeAllocating)
+{
+    context c;
+    tlv_document_t *document = unchanged_document();
+    tlv_document_builder_t *builder = unchanged_builder();
+    for (const uint32_t flags : {2U, 0x80000000U, located | 4U}) {
+        SCOPED_TRACE(flags);
+        const auto options = c.options(one_byte, {}, flags);
+        EXPECT_EQ(TLV_ERR_INVALID_ARG, tlv_document_create(&options, &document));
+        EXPECT_EQ(TLV_ERR_INVALID_ARG, parse(options, documented, 2, &document));
+        EXPECT_EQ(TLV_ERR_INVALID_ARG, tlv_document_builder_create(&options, &builder));
+        // An invalid format is reported first.
+        const auto overflowing = c.options({{SIZE_MAX}, {1, TLV_BYTE_ORDER_BIG_ENDIAN}}, {}, flags);
+        EXPECT_EQ(TLV_ERR_OVERFLOW, tlv_document_create(&overflowing, &document));
+    }
+    EXPECT_EQ(unchanged_document(), document);
+    EXPECT_EQ(unchanged_builder(), builder);
+    EXPECT_EQ(0U, c.storage.requests);
+    EXPECT_EQ(0U, c.classified);
+}
+
+TEST(DocumentSourceLocation, RejectsMissingArgumentsAndNodesOfAnotherDocument)
+{
+    context c;
+    const auto options = c.options(one_byte, {}, located);
+    tlv_document_t *document = nullptr, *other = nullptr;
+    ASSERT_EQ(TLV_OK, parse(options, documented, 2, &document));
+    const owned_document owned(document, tlv_document_destroy);
+    ASSERT_EQ(TLV_OK, parse(options, documented, 2, &other));
+    const owned_document owned_other(other, tlv_document_destroy);
+    const auto root = first(document, nullptr);
+    tlv_source_location_t location{11, 13};
+    EXPECT_EQ(TLV_ERR_NULL_ARG, tlv_document_source_location(nullptr, root, &location));
+    EXPECT_EQ(TLV_ERR_NULL_ARG, tlv_document_source_location(document, nullptr, &location));
+    EXPECT_EQ(TLV_ERR_NULL_ARG, tlv_document_source_location(document, root, nullptr));
+    EXPECT_EQ(TLV_ERR_INVALID_ARG, tlv_document_source_location(other, root, &location));
+    EXPECT_EQ(11U, location.offset);
+    EXPECT_EQ(13U, location.size);
+    EXPECT_EQ(0U, revision_of(document));
+}
+
+TEST(DocumentSourceLocation, BuilderRecordsEachEventsOffsetAndDeclaredSize)
+{
+    // The documented events at their offsets in a stream, after 100 other bytes.
+    auto events = documented_events();
+    const size_t offsets[] = {100, 102, 105, 105, 100, 107};
+    for (size_t i = 0; i < events.size(); ++i) {
+        events[i].offset = offsets[i];
+    }
+    events[0].element.value = {nullptr, 5};
+    for (const uint32_t flags : {0U, located}) {
+        SCOPED_TRACE(flags);
+        build b(one_byte, {}, flags);
+        for (const auto &event : events) {
+            ASSERT_EQ(TLV_OK, b.add(event));
+        }
+        EXPECT_EQ(flags ? "100+7 102+3 105+2 107+2" : "- - - -", locations(b.finish()));
+    }
+    // A BEGIN's declared size is recorded without comparing it to its children.
+    build b(one_byte, {}, located);
+    auto container = begin(t20);
+    container.offset = 3;
+    container.element.value.size = 77;
+    ASSERT_EQ(TLV_OK, b.add(container));
+    ASSERT_EQ(TLV_OK, b.add(element(t01, aa)));
+    ASSERT_EQ(TLV_OK, b.add(end()));
+    EXPECT_EQ("3+79 0+3", locations(b.finish()));
+    EXPECT_EQ("20[01=AA]", describe(b.published));
+}
+
+TEST(DocumentSourceLocation, BuilderRejectsALocationPastSIZE_MAXBeforeClassifying)
+{
+    build b(one_byte, {}, located);
+    // The last element of the address space ends exactly at SIZE_MAX.
+    auto last = element(t01, aa);
+    last.offset = SIZE_MAX - 3;
+    ASSERT_EQ(TLV_OK, b.add(last));
+    ++last.offset;
+    expect_add_error(b, TLV_ERR_OVERFLOW, last, 0);
+    // A BEGIN's header and declared value size must fit, and so must its end.
+    auto container = begin(t20);
+    container.element.value.size = SIZE_MAX - 2;
+    ASSERT_EQ(TLV_OK, b.add(container));
+    ASSERT_EQ(TLV_OK, b.add(end()));
+    container.offset = 1;
+    expect_add_error(b, TLV_ERR_OVERFLOW, container, 0);
+    container.offset = 0;
+    container.element.value.size = SIZE_MAX - 1;
+    expect_add_error(b, TLV_ERR_OVERFLOW, container, 0);
+    container.element.value.size = UINT64_MAX;
+    expect_add_error(b, TLV_ERR_OVERFLOW, container, 0);
+    // The event's own checks come first, and the location check precedes the
+    // classifier.
+    const bytes wide{0x01, 0x02}, refused{rejected};
+    auto mismatched = element(wide);
+    mismatched.offset = SIZE_MAX;
+    expect_add_error(b, TLV_ERR_INVALID_TAG_SIZE, mismatched, 0);
+    auto unclassified_event = element(refused);
+    unclassified_event.offset = SIZE_MAX;
+    expect_add_error(b, TLV_ERR_OVERFLOW, unclassified_event, 0);
+    EXPECT_EQ(std::to_string(SIZE_MAX - 3) + "+3 0+" + std::to_string(SIZE_MAX),
+              locations(b.finish()));
+
+    // Without locations, the builder ignores the offset and the declared size.
+    build plain;
+    last.offset = SIZE_MAX;
+    ASSERT_EQ(TLV_OK, plain.add(last));
+    container.offset = SIZE_MAX;
+    ASSERT_EQ(TLV_OK, plain.add(container));
+    ASSERT_EQ(TLV_OK, plain.add(end()));
+    EXPECT_EQ("- -", locations(plain.finish()));
+}
+
+TEST(DocumentSourceLocation, EditsKeepRecordedLocationsAndImportEachSubtreeFromItsOwnInput)
+{
+    context c;
+    tlv_document_t *document = nullptr;
+    ASSERT_EQ(TLV_OK, parse(c.options(one_byte, {}, located), documented, 2, &document));
+    const owned_document owned(document, tlv_document_destroy);
+    const auto root = first(document, nullptr);
+    const auto child = first(document, root);
+    const auto tail = next(document, root);
+    tlv_frame_t frames[2]{};
+
+    // The new node lies at 0 of its encoding, and its children follow its header.
+    const bytes t22{0x22}, children{0x23, 0x03, 0x03, 0x01, 0xBB, 0x01, 0x00};
+    const auto nested = element(t22, children);
+    const tlv_node_t *inserted = nullptr;
+    ASSERT_EQ(TLV_OK, tlv_document_insert_constructed(document, root, child, &nested.element,
+                                                      frames, 2, &inserted));
+    EXPECT_EQ("20[22[23[03=BB] 01=] 01=AA 21[]] 02=", describe(document));
+    // Root 20 has grown, but it keeps its extent in the parsed input.
+    EXPECT_EQ("0+7 0+9 2+5 4+3 7+2 2+3 5+2 7+2", locations(document));
+
+    // A selected span starts at 0, wherever it lies in the caller's buffer.
+    const bytes source{0x02, 0x00, 0x20, 0x05, 0x01, 0x01, 0xAA, 0x21, 0x00};
+    ASSERT_EQ(TLV_OK, tlv_document_insert_subtree(document, nullptr, nullptr, source.data() + 2, 7,
+                                                  frames, 2, nullptr));
+    EXPECT_EQ("0+7 0+9 2+5 4+3 7+2 2+3 5+2 7+2 0+7 2+3 5+2", locations(document));
+
+    // Nodes copied from an element have no location.
+    const bytes t04{0x04};
+    const tlv_element_t plain{{t04.data(), 1}, {nullptr, 0}};
+    ASSERT_EQ(TLV_OK, tlv_document_insert(document, root, nullptr, &plain, nullptr));
+    ASSERT_EQ(TLV_OK, tlv_document_replace(document, child, &plain, nullptr));
+    ASSERT_EQ(TLV_OK, tlv_document_replace_constructed(document, tail, &nested.element, frames, 2,
+                                                       nullptr));
+    ASSERT_EQ(TLV_OK, tlv_document_erase(document, inserted));
+    EXPECT_EQ("20[04= 21[] 04=] 22[23[03=BB] 01=] 20[01=AA 21[]]", describe(document));
+    EXPECT_EQ("0+7 - 5+2 - 0+9 2+5 4+3 7+2 0+7 2+3 5+2", locations(document));
+    EXPECT_EQ(6U, revision_of(document));
+    expect_accounting(document);
+}
+
+TEST(DocumentSourceLocation, ReleasesEveryLocatedBlockAfterEachAllocationFailure)
+{
+    // The parse requests the record and then one block per node.
+    for (size_t request = 0; request < 5; ++request) {
+        SCOPED_TRACE(request);
+        context c;
+        c.storage.fail_at = request;
+        tlv_document_t *document = unchanged_document();
+        EXPECT_EQ(TLV_ERR_ALLOCATION,
+                  parse(c.options(one_byte, {}, located), documented, 2, &document));
+        EXPECT_EQ(unchanged_document(), document);
+        EXPECT_TRUE(c.storage.live.empty());
+    }
+    context c;
+    tlv_document_t *document = nullptr;
+    ASSERT_EQ(TLV_OK, parse(c.options(one_byte, {}, located), documented, 2, &document));
+    const owned_document owned(document, tlv_document_destroy);
+    const auto state = take(document, c);
+    tlv_frame_t frames[2]{};
+    for (size_t request = 0; request < 3; ++request) {
+        SCOPED_TRACE(request);
+        c.storage.fail_at = c.storage.requests + request;
+        EXPECT_EQ(TLV_ERR_ALLOCATION,
+                  tlv_document_insert_subtree(document, nullptr, nullptr, documented.data(), 7,
+                                              frames, 2, nullptr));
+        EXPECT_TRUE(state == take(document, c));
+        EXPECT_EQ("0+7 2+3 5+2 7+2", locations(document));
+    }
+}
+
+TEST(DocumentSourceLocation, CountsTheLocationInTheLargestRepresentableBlock)
+{
+    // The payload is never read, because no block is allocated for it.
+    static const uint8_t unread = 0x01;
+    // An empty primitive's block holds the node's record and a one-byte tag.
+    size_t record = 0;
+    {
+        build b(widest);
+        ASSERT_EQ(TLV_OK, b.add(element(t01)));
+        fixture_node_t state{};
+        fixture_inspect_node(b.unfinished(), first(b.unfinished(), nullptr), &state);
+        record = state.block_size - 1;
+    }
+    // This payload makes a block of exactly SIZE_MAX bytes without a
+    // location, so the allocator is asked for it and refuses.
+    const tlv_event_t payload{
+        TLV_EVENT_ELEMENT, 0, 0, {{&unread, 1}, {&unread, SIZE_MAX - record - 1}}};
+    {
+        build b(widest);
+        b.c.storage.fail_at = b.c.storage.requests;
+        expect_add_error(b, TLV_ERR_ALLOCATION, payload, 1, 1);
+    }
+    // A location would make the same block larger than SIZE_MAX.
+    build b(widest, {}, located);
+    expect_add_error(b, TLV_ERR_ALLOCATION, payload, 1, 0);
 }
 
 } // namespace

@@ -24,6 +24,15 @@
  */
 typedef struct tlv_document_builder tlv_document_builder_t;
 
+/**
+ * The bytes that an imported node's element occupied in the input of the
+ * call that imported it. A zero size means that the node has no location.
+ */
+typedef struct tlv_source_location {
+    size_t offset; /**< First tag byte, relative to the start of that input. */
+    size_t size;   /**< Header and declared value bytes. */
+} tlv_source_location_t;
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -35,8 +44,9 @@ extern "C" {
  * Reader frames and classifies each element with the options' classifier and
  * the caller's workspace of capacity frames. Each element becomes a node, in
  * wire order. The document copies every tag and primitive payload, so the
- * input and the workspace need only last for the call. data may be null when
- * size is zero, and frames may be null when capacity is zero.
+ * input and the workspace need only last for the call. Source locations,
+ * when recorded, are relative to data. data may be null when size is zero,
+ * and frames may be null when capacity is zero.
  * @pre The workspace must not overlap the input.
  * @return TLV_OK, a result of tlv_document_create(), TLV_ERR_TRUNCATED,
  * TLV_ERR_NESTING, a classifier error, TLV_ERR_INVALID_ARG for an invalid
@@ -55,7 +65,9 @@ tlv_document_parse(const tlv_document_options_t *options, const uint8_t *data, s
  * classify as constructed. The value holds zero or more complete Fixed TLV
  * elements in the document's format. The supplied frames are scratch space
  * for constructed descendants of the new node. The document's depth limit
- * also counts the new node and its ancestors. frames may be null when
+ * also counts the new node and its ancestors. Source locations, when
+ * recorded, are relative to the element's encoding: the new node lies at
+ * offset 0 and its children follow its header. frames may be null when
  * capacity is zero. node may be null when the handle is not needed.
  * @pre The workspace must not overlap input or document storage. Input may
  * borrow the document's tag or primitive value bytes.
@@ -95,8 +107,9 @@ TLV_NODISCARD OPENTLV_DOCUMENT_API tlv_result_t tlv_document_replace_constructed
  * The Tree Reader uses the document's format and classifier. The scratch
  * workspace counts constructed levels from the selected root, including
  * that root when constructed. The document's depth limit includes the
- * destination ancestors. frames may be null when capacity is zero. node
- * may be null when the handle is not needed.
+ * destination ancestors. Source locations, when recorded, are relative to
+ * data, so the selected element lies at offset 0. frames may be null when
+ * capacity is zero. node may be null when the handle is not needed.
  * @pre The workspace must not overlap input or document storage. Input may
  * borrow the document's tag or primitive value bytes.
  * @return TLV_OK, TLV_ERR_NULL_ARG, TLV_ERR_INVALID_ARG for an empty span,
@@ -138,11 +151,15 @@ OPENTLV_DOCUMENT_API void tlv_document_builder_destroy(tlv_document_builder_t *b
  * A BEGIN appends an empty constructed node to the innermost open node, or
  * as a root, and opens it. An ELEMENT appends a primitive node there. An END
  * closes the innermost open node. Like a Tree Writer, the builder ignores
- * the depth, the offset, a BEGIN value and the element of an END. The event
- * and its bytes need only last for the call.
+ * the depth, a BEGIN value and the element of an END. It ignores the offset
+ * and a BEGIN's value size too, unless the document records source
+ * locations: a BEGIN or ELEMENT then records offset as the node's location,
+ * which spans the header and the value size. The event and its bytes need
+ * only last for the call.
  * @return TLV_OK, TLV_ERR_NULL_ARG, TLV_ERR_INVALID_ARG,
  * TLV_ERR_INVALID_TAG_SIZE, TLV_ERR_NATIVE_SIZE, TLV_ERR_INVALID_LENGTH,
- * TLV_ERR_OVERFLOW, a classifier error, TLV_ERR_DEPTH, TLV_ERR_LIMIT or
+ * TLV_ERR_OVERFLOW, also for a location that ends past SIZE_MAX, a
+ * classifier error, TLV_ERR_DEPTH, TLV_ERR_LIMIT or
  * TLV_ERR_ALLOCATION. On failure the builder and its unfinished document are
  * unchanged.
  */
@@ -162,6 +179,20 @@ tlv_document_builder_add(tlv_document_builder_t *builder, const tlv_event_t *eve
  */
 TLV_NODISCARD OPENTLV_DOCUMENT_API tlv_result_t
 tlv_document_builder_finish(tlv_document_builder_t *builder, tlv_document_t **document);
+
+/**
+ * @brief Store where node's element lay in the input that imported it.
+ *
+ * A document created with TLV_DOCUMENT_SOURCE_LOCATIONS records the
+ * location of each node that a parse, a builder event or a wire-backed edit
+ * creates. Later edits never change a recorded location. A node inserted
+ * from an element, and every node of a document without the flag, has no
+ * location: the call stores a zero offset and size.
+ * @return TLV_OK, TLV_ERR_NULL_ARG or TLV_ERR_INVALID_ARG for a node of
+ * another document. On failure *location is unchanged.
+ */
+TLV_NODISCARD OPENTLV_DOCUMENT_API tlv_result_t tlv_document_source_location(
+    const tlv_document_t *document, const tlv_node_t *node, tlv_source_location_t *location);
 
 #ifdef __cplusplus
 }
