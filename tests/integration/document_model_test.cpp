@@ -10,7 +10,6 @@
 #include <cstdlib>
 #include <map>
 #include <set>
-#include <string>
 #include <vector>
 
 namespace {
@@ -333,13 +332,18 @@ template<class Call> void expect_rejected(subject &s, const prediction &expected
 // request, then its second, and so on, until it makes no request that fails
 // and completes. Each failed attempt must return TLV_ERR_ALLOCATION and
 // leave the document, its blocks and the output as they were.
+//
+// Each failed attempt must reach the request that fails, so an edit that
+// makes N requests completes at attempt N, having failed each request once.
+// The completed edit must make exactly that many requests.
 template<class Call> const tlv_node_t *expect_completed(subject &s, Call call)
 {
-    for (size_t point = 0; point < 8; ++point) {
+    for (size_t point = 0;; ++point) {
         const auto blocks = s.storage.mark();
         const auto classified = s.classified;
         const auto failures = s.storage.failures;
-        s.storage.fail_at = s.storage.requests + point;
+        const auto requests = s.storage.requests;
+        s.storage.fail_at = requests + point;
         const tlv_node_t *output = marker();
         const auto result = call(&output);
         s.storage.fail_at = SIZE_MAX;
@@ -347,6 +351,7 @@ template<class Call> const tlv_node_t *expect_completed(subject &s, Call call)
         if (result == TLV_OK) {
             // A new node needs storage, so at least one request was made.
             EXPECT_NE(0U, point);
+            EXPECT_EQ(point, s.storage.requests - requests);
             EXPECT_NE(marker(), output);
             EXPECT_NE(nullptr, output);
             return output;
@@ -366,8 +371,6 @@ template<class Call> const tlv_node_t *expect_completed(subject &s, Call call)
             return nullptr;
         }
     }
-    ADD_FAILURE() << "the edit failed at more allocation points than expected";
-    return nullptr;
 }
 
 // Insert element into parent before before, as the model predicts. Store the
@@ -650,45 +653,54 @@ const tlv_fixed_format_t formats[] = {
     {{3}, {1, TLV_BYTE_ORDER_LITTLE_ENDIAN}},
 };
 
-TEST(DocumentModel, MatchesRandomEditsWithAnAllocationFailureAtEveryRequest)
+// Run the 200 random calls of one seed. Count the result of each insertion
+// and replacement in seen, and the injected allocation failures in injected.
+void check_sequence(uint64_t seed, std::map<tlv_result_t, size_t> &seen, size_t &injected)
 {
     // Limits from zero to unlimited, so that each boundary is reached.
     const size_t depths[] = {0, 1, 2, 4, SIZE_MAX};
     const size_t node_limits[] = {0, 1, 8, 40, SIZE_MAX};
     const size_t sizes[] = {0, 16, 160, 900, SIZE_MAX};
+    generator g(seed);
+    const auto &format = formats[g.below(4)];
+    const limits limit{depths[g.below(5)], node_limits[g.below(5)], sizes[g.below(5)]};
+    subject s(format, limit);
+    subject other(format, {});
+    size_t container = none;
+    ASSERT_EQ(TLV_OK, insert(other, none, none, other.tags.back(), {}, &container));
+    ASSERT_EQ(TLV_OK, insert(other, container, none, other.tags.front(), {1}));
+    ASSERT_EQ(TLV_OK, insert(other, none, none, other.tags.front(), {}));
+    for (size_t i = 0; i < 200 && !::testing::Test::HasFailure(); ++i) {
+        const size_t roll = g.below(20);
+        if (roll < 10) {
+            ++seen[random_insert(s, g)];
+        } else if (roll < 14) {
+            ++seen[random_replace(s, g)];
+        } else if (roll < 16) {
+            const size_t target = pick(s, g, 0);
+            if (target != none) {
+                erase(s, target);
+            }
+        } else if (roll < 18) {
+            random_lookup_error(s, g);
+        } else {
+            foreign_calls(s, other, g);
+        }
+        expect_same_tree(s);
+    }
+    expect_emptied(s);
+    injected += s.storage.failures - 1; // Creation's failure is counted separately.
+}
+
+TEST(DocumentModel, MatchesRandomEditsWithAnAllocationFailureAtEveryRequest)
+{
     std::map<tlv_result_t, size_t> seen;
     size_t injected = 0;
     for (uint64_t seed = 1; seed <= 64 && !HasFailure(); ++seed) {
-        SCOPED_TRACE("seed " + std::to_string(seed));
-        generator g(seed);
-        const auto &format = formats[g.below(4)];
-        const limits limit{depths[g.below(5)], node_limits[g.below(5)], sizes[g.below(5)]};
-        subject s(format, limit);
-        subject other(format, {});
-        size_t container = none;
-        ASSERT_EQ(TLV_OK, insert(other, none, none, other.tags.back(), {}, &container));
-        ASSERT_EQ(TLV_OK, insert(other, container, none, other.tags.front(), {1}));
-        ASSERT_EQ(TLV_OK, insert(other, none, none, other.tags.front(), {}));
-        for (size_t i = 0; i < 200 && !HasFailure(); ++i) {
-            const size_t roll = g.below(20);
-            if (roll < 10) {
-                ++seen[random_insert(s, g)];
-            } else if (roll < 14) {
-                ++seen[random_replace(s, g)];
-            } else if (roll < 16) {
-                const size_t target = pick(s, g, 0);
-                if (target != none) {
-                    erase(s, target);
-                }
-            } else if (roll < 18) {
-                random_lookup_error(s, g);
-            } else {
-                foreign_calls(s, other, g);
-            }
-            expect_same_tree(s);
+        check_sequence(seed, seen, injected);
+        if (HasFailure()) {
+            ADD_FAILURE() << "The failures above come from seed " << seed << '.';
         }
-        expect_emptied(s);
-        injected += s.storage.failures - 1; // Creation's failure is counted separately.
     }
     // The sequences reach every documented outcome of an edit.
     for (const auto result :
@@ -712,7 +724,9 @@ TEST(DocumentModel, MatchesAChainTwoThousandConstructedNodesDeep)
                                  &parent));
         chain.push_back(parent);
     }
-    // The deepest constructed node is at depth 1,999. A primitive fits below it.
+    // The deepest constructed node is at depth 1,999. The depth limit applies
+    // only to constructed nodes: a primitive node can be a child of any
+    // constructed node (docs/document.md, Limits and checked arithmetic).
     EXPECT_EQ(TLV_ERR_DEPTH, insert(s, parent, none, bytes{0x20}));
     for (uint8_t i = 0; i < 8; ++i) {
         ASSERT_EQ(TLV_OK, insert(s, parent, none, bytes{0x01}, {i}));

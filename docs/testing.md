@@ -245,24 +245,23 @@ tree fits exactly: its nesting as `max_depth`, its nodes and its encoded
 size. Like the structural catalog, it is separate from the v1 workloads and
 the flat performance comparison.
 
-| Workload ID | Operation |
-| --- | --- |
-| `c99/v1/build/<shape>` | Insert every node of an empty document in document order, climbing back with `tlv_document_parent`. |
-| `c99/v1/walk/<shape>` | Visit every node depth first with navigation, reading its kind and element. |
-| `c99/v1/find/<shape>` | Find every child of the roots and of each container by tag, repeating each lookup after the previous match to visit duplicates. |
-| `c99/v1/erase/<shape>` | Erase every root of a built document, releasing the whole tree. |
-| `c99/v1/replace/<shape>` | Replace every root of a built document with one primitive leaf. |
+| Workload ID | Timed operation | Prepared outside the timed interval |
+| --- | --- | --- |
+| `c99/v1/build/<shape>` | Insert every node in document order, climbing back with `tlv_document_parent`. | A new empty document for each operation, so creating it is not timed. |
+| `c99/v1/walk/<shape>` | Visit every node depth first with navigation, reading its kind and element. | One built document, reused by every operation. |
+| `c99/v1/find/<shape>` | Find every child of the roots and of each container by tag, repeating each lookup after the previous match to visit duplicates. | One built document and the list of its containers, reused by every operation. |
+| `c99/v1/erase/<shape>` | Erase every root, releasing the whole tree. | A newly built document for each operation. |
+| `c99/v1/replace/<shape>` | Replace every root with one primitive leaf. | A newly built document for each operation. |
 
 `--list` checks every workload and prints the sorted IDs. Before timing,
-the runner checks one run against the stream: each node's kind, depth and
-owned bytes, the revision, and the nodes that an erasure or replacement
-leaves. After timing, it checks the result and the document of each of the
-32 prepared documents. Creating and destroying documents, and building the
-documents that reads and edits start from, happen outside the timed
-interval. Read workloads build their documents once and reuse them in every
-iteration. One iteration is one operation, and `items_per_second` counts
-the nodes built, visited, found or removed, so 10⁹ divided by it is the
-time per node. Timings include the default allocator's calls.
+the runner checks one run against the stream: the number of nodes built,
+visited or found, each node's kind, depth and owned bytes, the revision,
+and the nodes that an erasure or replacement leaves. After timing, it
+checks the result and the document of each of the 32 prepared documents.
+Destroying documents is not timed either. One iteration is one operation,
+and `items_per_second` counts the nodes built, visited, found or removed,
+so 10⁹ divided by it is the time per node. Timings include the default
+allocator's calls.
 
 The storage counters come from building each tree once more through a
 counting allocator before timing. `document_bytes` and `document_blocks`

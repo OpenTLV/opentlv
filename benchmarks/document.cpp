@@ -349,7 +349,8 @@ tlv_result_t runner::build(observation *seen)
 tlv_result_t runner::reset()
 {
     const auto op = data_.entry().op;
-    // Reads keep their document. Edits start again from a new one.
+    // Reads keep their built document. Build starts from a new empty
+    // document, and erase and replace from a newly built one.
     if (document_ && (op == operation::walk || op == operation::find)) {
         return TLV_OK;
     }
