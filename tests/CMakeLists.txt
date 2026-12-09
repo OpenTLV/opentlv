@@ -85,12 +85,14 @@ target_link_libraries(opentlv_document_tests PRIVATE opentlv_document_fixture)
 add_executable(opentlv_integration_tests
     integration/document_model_test.cpp
     integration/fixed_round_trip_test.cpp
+    integration/import_model_test.cpp
     integration/structural_round_trip_test.cpp
     integration/structure_model_test.cpp
     integration/tree_reader_test.cpp
     integration/tree_writer_test.cpp
 )
-# The Document model test runs beside the wire round trips, without wire import.
+# The Document and import model tests run beside the wire round trips. The import
+# model test reads with the Tree Reader and does not call wire import.
 target_link_libraries(opentlv_integration_tests PRIVATE OpenTLV::document)
 add_subdirectory(abi)
 

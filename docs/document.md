@@ -12,28 +12,31 @@ This page is the contract for the implementation issues of the
 storage and lifecycle ([#138](https://github.com/OpenTLV/opentlv/issues/138)),
 navigation and lookup ([#139](https://github.com/OpenTLV/opentlv/issues/139))
 and editing ([#140](https://github.com/OpenTLV/opentlv/issues/140)). The
-`OpenTLV::document` target of the source build defines every declared
-function.
+`OpenTLV::document` target of the source build defines every function that
+this header declares.
 The installed package adds Document with its C++17 API in
 [#125](https://github.com/OpenTLV/opentlv/issues/125).
 
-Parsing, encoding, queries, schemas and other wire formats are outside this
-contract. [Document Parsing, Builder and Serialization](https://github.com/OpenTLV/opentlv/issues/124)
+Wire import, encoding, queries, schemas and other wire formats are outside
+this contract. [Document Parsing, Builder and Serialization](https://github.com/OpenTLV/opentlv/issues/124)
 connects the tree to the [Tree Reader and Tree Writer](structural-io.md).
+The [Document import contracts](document-import.md) define how a document is
+parsed from Fixed TLV input or built from structural events.
 
 ## Module and headers
 
 | Header | Contents |
 | --- | --- |
-| `opentlv/document/document.h` | Opaque document and node types, the allocator and options records, and every Document function. |
+| `opentlv/document/document.h` | Opaque document and node types, the allocator and options records, and the functions on this page. |
 | `opentlv/document/export.h` | `OPENTLV_DOCUMENT_API`, the visibility annotation of Document functions. |
+| `opentlv/document/import.h` | The builder type and the wire import functions of the [import contracts](document-import.md). |
 
-The Document headers include only Core headers. Document links Core and
-never IO, so a Document consumer does not need the readers and writers.
-Core and IO never include or link Document. If wire import and export later
-use the Tree Reader and Tree Writer, Document will depend on IO, never the
-reverse. The C umbrella `<opentlv/tlv.h>` keeps exposing Core and IO only.
-Include the Document header directly.
+The Document headers include only Core and Document headers, so a Document
+consumer compiles without the IO headers. The Document library links Core.
+Once [#148](https://github.com/OpenTLV/opentlv/issues/148) implements wire
+import, it also links IO for the Tree Reader, never the reverse. Core and IO
+never include or link Document. The C umbrella `<opentlv/tlv.h>` keeps
+exposing Core and IO only. Include the Document headers directly.
 
 ## Example
 
@@ -366,8 +369,9 @@ lets them follow the [C++ API conventions](cpp-api.md):
 ## Compatibility
 
 The [v0.2.0 inventories](api-abi.md#additions-for-v020) record the Document
-headers, the 14 declared functions and the layouts of `tlv_allocator_t` and
-`tlv_document_options_t`. `tlv_document_t` and `tlv_node_t` are opaque. The
+headers, the 14 functions on this page and the layouts of `tlv_allocator_t`
+and `tlv_document_options_t`. The [import contracts](document-import.md#compatibility)
+add five functions. `tlv_document_t` and `tlv_node_t` are opaque. The
 implementation may change their contents in any release. Before 1.0, a new
 option member changes the options layout and is recorded as a breaking
 change with migration guidance, following the

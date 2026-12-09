@@ -1,4 +1,5 @@
 #include <opentlv/document/document.h>
+#include <opentlv/document/import.h>
 #include <opentlv/tlv.h>
 
 #include <cstddef>

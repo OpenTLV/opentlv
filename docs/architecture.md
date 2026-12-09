@@ -22,9 +22,11 @@ adds classification, length backpatching and the same kind of workspace.
 
 Document is a separate module for owned, editable trees of nodes. Its
 headers live under `opentlv/document/` and its functions use
-`OPENTLV_DOCUMENT_API`. Document depends on Core alone. Core and IO never
-depend on Document, and the C umbrella header does not include it. See the
-[Document contracts](document.md).
+`OPENTLV_DOCUMENT_API`. Document depends on Core. Its
+[wire import](document-import.md) reads with the IO Tree Reader, so the
+Document library will also link IO once that import is implemented. Core and
+IO never depend on Document, and the C umbrella header does not include it.
+See the [Document contracts](document.md).
 
 Core defines the result codes, their categories and messages, and the
 `tlv_diagnostic_t` record. Validators can report a result without IO.
@@ -175,8 +177,10 @@ C17 and C23 when the compiler provides those modes. Core headers compile
 with only Core available, and Document headers with only Core and Document.
 In C99, Core sources compile with only Core headers and Document sources
 without IO.
-The documented [Document example](document.md#example) compiles the same way
-in C99 and C++17. All public `.hpp` headers must compile in C++17. Separate probes verify that including the
+The documented [Document example](document.md#example) and
+[import example](document-import.md#example) compile the same way in C99 and
+C++17. The [chunked import example](document-import.md#resuming-across-buffers)
+uses the Tree Reader and compiles with every public header. All public `.hpp` headers must compile in C++17. Separate probes verify that including the
 C++ umbrella in C++11 or C++14 reports the required standard.
 
 Run the package checks with CMake, a native build tool, and C99
