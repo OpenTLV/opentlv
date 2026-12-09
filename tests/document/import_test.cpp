@@ -730,6 +730,16 @@ TEST(DocumentBuilder, LimitsTheLiveNodesAndTheEncodedSize)
         ASSERT_EQ(TLV_OK, b.add(element(t02)));
         EXPECT_EQ("01= 02=", describe(b.finish()));
     }
+    // Only an open root's encoding overflows. An encoding longer than
+    // SIZE_MAX exceeds every max_size, so a root past it reaches the limit.
+    build huge(widest);
+    ASSERT_EQ(TLV_OK, huge.add(begin(t20)));
+    // 9 header bytes plus the value make the closed root's encoding SIZE_MAX - 9.
+    fixture_grow(huge.unfinished(), huge.open(), SIZE_MAX - 18);
+    ASSERT_EQ(TLV_OK, huge.add(end()));
+    // A 9-byte root makes the encoding exactly SIZE_MAX.
+    ASSERT_EQ(TLV_OK, huge.add(element(t01)));
+    expect_add_error(huge, TLV_ERR_LIMIT, element(t02), 1);
 }
 
 TEST(DocumentBuilder, RejectsAnUnrepresentableBlockWithoutCallingTheAllocator)

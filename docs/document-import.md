@@ -231,9 +231,10 @@ this order:
    `TLV_ERR_INVALID_ARG`, even when its payload is empty.
 5. `TLV_ERR_DEPTH` for a `BEGIN` at a depth of `max_depth` or more.
 6. `TLV_ERR_INVALID_LENGTH` when the open root's value would no longer fit
-   the length field, or `TLV_ERR_OVERFLOW` when an encoded size would exceed
-   `SIZE_MAX`.
-7. `TLV_ERR_LIMIT` for `max_nodes`, then for `max_size`.
+   the length field, or `TLV_ERR_OVERFLOW` when the open root's encoded size
+   would exceed `SIZE_MAX`.
+7. `TLV_ERR_LIMIT` for `max_nodes`, then for `max_size`. An encoding longer
+   than `SIZE_MAX` exceeds every `max_size`.
 8. `TLV_ERR_ALLOCATION` when the allocator returns null.
 
 A `BEGIN` or `ELEMENT` calls the classifier once, before allocating. An
