@@ -2,6 +2,7 @@
 #define OPENTLV_TEST_DOCUMENT_FIXTURE_H
 
 #include <opentlv/document/document.h>
+#include <opentlv/document/import.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -70,6 +71,12 @@ void fixture_inspect_document(const tlv_document_t *document, fixture_document_t
 
 void fixture_inspect_node(const tlv_document_t *document, const tlv_node_t *node,
                           fixture_node_t *state);
+
+/* The unfinished document of builder, or null once finish has published it. */
+tlv_document_t *fixture_builder_document(const tlv_document_builder_t *builder);
+
+/* The innermost open node of builder, or null when no node is open. */
+const tlv_node_t *fixture_builder_open(const tlv_document_builder_t *builder);
 
 #ifdef __cplusplus
 }

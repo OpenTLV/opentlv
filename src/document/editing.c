@@ -12,49 +12,6 @@
  */
 
 /*
- * Check depth, wire lengths and limits for a new node of the given kind and
- * encoded size under parent, as if removed bytes had already left parent's
- * ancestors and the document. A replacement removes at least the node it
- * replaces, so only an insertion can add to the live nodes.
- */
-static tlv_result_t check_limits(const tlv_document_t *document, const tlv_node_t *parent,
-                                 tlv_kind_t kind, size_t added, size_t removed, int adds_node)
-{
-    /* One climb finds the new node's depth and its outermost ancestor. */
-    size_t depth = 0;
-    const tlv_node_t *outermost = NULL;
-    for (const tlv_node_t *ancestor = parent; ancestor; ancestor = ancestor->parent) {
-        ++depth;
-        outermost = ancestor;
-    }
-    if (kind == TLV_KIND_CONSTRUCTED && depth >= document->max_depth) {
-        return TLV_ERR_DEPTH;
-    }
-    if (outermost) {
-        /* The outermost ancestor has the longest value, as in the Tree Writer.
-         * It contains the removed bytes, so the subtraction cannot wrap. */
-        const tlv_size_t length = outermost->value_size - removed;
-        const tlv_size_t limit = TLV_SIZE_MAX >> (8 * (8 - document->format.length.size));
-        if (added > limit || length > limit - added) {
-            return TLV_ERR_INVALID_LENGTH;
-        }
-        if (length + added > SIZE_MAX - document->header_size) {
-            return TLV_ERR_OVERFLOW;
-        }
-    }
-    if (adds_node && document->nodes >= document->max_nodes) {
-        return TLV_ERR_LIMIT;
-    }
-    /* The document's size contains the removed bytes. A sum above SIZE_MAX
-     * exceeds max_size too, so the order of these comparisons avoids it. */
-    const size_t size = document->size - removed;
-    if (added > document->max_size || size > document->max_size - added) {
-        return TLV_ERR_LIMIT;
-    }
-    return TLV_OK;
-}
-
-/*
  * Validate and classify element, check it against the limits for a node
  * under parent, then allocate an unlinked copy. removed is the encoded size
  * of the subtree that a replacement drops, or zero for an insertion.
@@ -76,7 +33,10 @@ static tlv_result_t create_checked(tlv_document_t *document, const tlv_node_t *p
     if (kind == TLV_KIND_CONSTRUCTED && element->value.size != 0) {
         return TLV_ERR_INVALID_ARG;
     }
-    result = check_limits(document, parent, kind, added, removed, removed == 0);
+    /* A replacement removes at least one node, and only it removes bytes.
+     * The document holds that node, so the count cannot wrap. */
+    const size_t nodes = removed == 0 ? document->nodes : document->nodes - 1;
+    result = check_limits(document, parent, kind, added, removed, nodes);
     if (result != TLV_OK) {
         return result;
     }

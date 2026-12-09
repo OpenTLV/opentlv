@@ -81,3 +81,13 @@ void fixture_inspect_node(const tlv_document_t *document, const tlv_node_t *node
     state->block = node;
     state->block_size = node_block_size(document, node);
 }
+
+tlv_document_t *fixture_builder_document(const tlv_document_builder_t *builder)
+{
+    return builder->document;
+}
+
+const tlv_node_t *fixture_builder_open(const tlv_document_builder_t *builder)
+{
+    return builder->open;
+}

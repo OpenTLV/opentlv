@@ -64,10 +64,8 @@ def aggregate_counts(by_source):
 
 def public_api():
     declared = set()
-    # Wire import is declared ahead of its implementation and joins the gate with #148.
     headers = [header for module in ("core", "io", "document")
-               for header in (ROOT / "include" / "opentlv" / module).rglob("*.h")
-               if header.name != "import.h"]
+               for header in (ROOT / "include" / "opentlv" / module).rglob("*.h")]
     for header in headers:
         code = re.sub(r"/\*.*?\*/|//[^\n]*", "", header.read_text(encoding="utf-8"), flags=re.S)
         # Skip typedef names such as the tlv_classify_fn_t function pointer type.

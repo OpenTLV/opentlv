@@ -29,47 +29,20 @@ const bytes documented{0x20, 0x05, 0x01, 0x01, 0xAA, 0x21, 0x00, 0x02, 0x00};
 
 std::string hex(const bytes &data)
 {
-    static const char digits[] = "0123456789ABCDEF";
-    std::string out;
-    for (const uint8_t byte : data) {
-        out += digits[byte >> 4];
-        out += digits[byte & 0x0F];
-    }
-    return out;
+    return import_model::hex(data.data(), data.size());
 }
 
-// The tree in wire order: a primitive is tag=payload and a constructed node
-// lists its children in brackets, so the documented input is "20[01=AA 21[]] 02=".
+// The tree in wire order, so the documented input is "20[01=AA 21[]] 02=".
 std::string describe(const document_model::model &tree)
 {
-    std::string out;
-    bool separate = false;
-    for (const tlv_event_t &event : import_model::events(tree)) {
-        if (event.kind == TLV_EVENT_END) {
-            out += ']';
-            separate = true;
-            continue;
-        }
-        const tlv_element_t &element = event.element;
-        out += separate ? " " : "";
-        out += hex(bytes(element.tag.data, element.tag.data + element.tag.size));
-        if (event.kind == TLV_EVENT_BEGIN) {
-            out += '[';
-            separate = false;
-        } else {
-            const uint8_t *payload = element.value.data;
-            out += '=' + hex(bytes(payload, payload + static_cast<size_t>(element.value.size)));
-            separate = true;
-        }
-    }
-    return out;
+    return import_model::describe(import_model::events(tree));
 }
 
 // The policy's answers, recording each tag in the order it is classified.
 tlv_result_t record(void *context, const tlv_tag_t *tag, tlv_kind_t *kind)
 {
     auto &tags = *static_cast<std::string *>(context);
-    tags += (tags.empty() ? "" : " ") + hex(bytes(tag->data, tag->data + tag->size));
+    tags += (tags.empty() ? "" : " ") + import_model::hex(tag->data, tag->size);
     size_t calls = 0;
     return document_model::classify(&calls, tag, kind);
 }

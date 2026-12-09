@@ -32,10 +32,9 @@ parsed from Fixed TLV input or built from structural events.
 | `opentlv/document/import.h` | The builder type and the wire import functions of the [import contracts](document-import.md). |
 
 The Document headers include only Core and Document headers, so a Document
-consumer compiles without the IO headers. The Document library links Core.
-Once [#148](https://github.com/OpenTLV/opentlv/issues/148) implements wire
-import, it also links IO for the Tree Reader, never the reverse. Core and IO
-never include or link Document. The C umbrella `<opentlv/tlv.h>` keeps
+consumer compiles without the IO headers. The Document library links Core,
+and IO for the Tree Reader that [wire import](document-import.md) uses, never
+the reverse. Core and IO never include or link Document. The C umbrella `<opentlv/tlv.h>` keeps
 exposing Core and IO only. Include the Document headers directly.
 
 ## Example

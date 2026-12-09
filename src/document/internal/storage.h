@@ -37,6 +37,13 @@ struct tlv_document {
     uint64_t revision;
 };
 
+/* A builder owns its unfinished document until finish publishes it. */
+struct tlv_document_builder {
+    tlv_document_t *document;  /* Null once finish has published the document. */
+    tlv_node_t *open;          /* The innermost open node, or null between roots. */
+    tlv_allocator_t allocator; /* Releases the builder after its document is gone. */
+};
+
 static inline void *document_allocate(tlv_document_t *document, size_t size)
 {
     return document->allocator.allocate(document->allocator.context, size);
@@ -112,35 +119,107 @@ static inline tlv_result_t node_create(tlv_document_t *document, const tlv_eleme
 }
 
 /*
- * Link a new childless node into parent, or among the roots when parent is
- * null, before before, or last when before is null. Add the node's encoded
- * size to every ancestor and to the document, and count the node. The caller
- * has checked the parent, position and limits, so no sum overflows.
+ * Check depth, wire lengths and limits for a new node of the given kind and
+ * encoded size under parent, or among the roots when parent is null, as if
+ * removed bytes had already left parent's ancestors and the document. nodes
+ * counts the live nodes that the new node joins. A replacement removes at
+ * least the node it replaces, so it passes one fewer than the document holds.
  */
-static inline void node_link(tlv_document_t *document, tlv_node_t *parent, tlv_node_t *before,
-                             tlv_node_t *node)
+static inline tlv_result_t check_limits(const tlv_document_t *document, const tlv_node_t *parent,
+                                        tlv_kind_t kind, size_t added, size_t removed, size_t nodes)
 {
-    tlv_node_t **first = parent ? &parent->first_child : &document->first;
-    tlv_node_t **last = parent ? &parent->last_child : &document->last;
+    /* One climb finds the new node's depth and its outermost ancestor. */
+    size_t depth = 0;
+    const tlv_node_t *outermost = NULL;
+    for (const tlv_node_t *ancestor = parent; ancestor; ancestor = ancestor->parent) {
+        ++depth;
+        outermost = ancestor;
+    }
+    if (kind == TLV_KIND_CONSTRUCTED && depth >= document->max_depth) {
+        return TLV_ERR_DEPTH;
+    }
+    if (outermost) {
+        /* The outermost ancestor has the longest value, as in the Tree Writer.
+         * It contains the removed bytes, so the subtraction cannot wrap. */
+        const tlv_size_t length = outermost->value_size - removed;
+        const tlv_size_t limit = TLV_SIZE_MAX >> (8 * (8 - document->format.length.size));
+        if (added > limit || length > limit - added) {
+            return TLV_ERR_INVALID_LENGTH;
+        }
+        if (length + added > SIZE_MAX - document->header_size) {
+            return TLV_ERR_OVERFLOW;
+        }
+    }
+    if (nodes >= document->max_nodes) {
+        return TLV_ERR_LIMIT;
+    }
+    /* The document's size contains the removed bytes. A sum above SIZE_MAX
+     * exceeds max_size too, so the order of these comparisons avoids it. */
+    const size_t size = document->size - removed;
+    if (added > document->max_size || size > document->max_size - added) {
+        return TLV_ERR_LIMIT;
+    }
+    return TLV_OK;
+}
+
+/*
+ * Add a newly linked node's encoded size to every ancestor and to the
+ * document, and count the node. The caller has checked the limits, so no sum
+ * overflows.
+ */
+static inline void node_count(tlv_document_t *document, tlv_node_t *node)
+{
     const size_t size = node_encoded_size(document, node);
-    node->parent = parent;
-    node->prev = before ? before->prev : *last;
-    node->next = before;
-    if (node->prev) {
-        node->prev->next = node;
-    } else {
-        *first = node;
-    }
-    if (before) {
-        before->prev = node;
-    } else {
-        *last = node;
-    }
-    for (tlv_node_t *ancestor = parent; ancestor; ancestor = ancestor->parent) {
+    for (tlv_node_t *ancestor = node->parent; ancestor; ancestor = ancestor->parent) {
         ancestor->value_size += size;
     }
     document->size += size;
     ++document->nodes;
+}
+
+/*
+ * Link a new childless node as the last child of parent, or as the last root
+ * when parent is null, and count it.
+ */
+static inline void node_append(tlv_document_t *document, tlv_node_t *parent, tlv_node_t *node)
+{
+    tlv_node_t **first = parent ? &parent->first_child : &document->first;
+    tlv_node_t **last = parent ? &parent->last_child : &document->last;
+    node->parent = parent;
+    node->prev = *last;
+    node->next = NULL;
+    if (*last) {
+        (*last)->next = node;
+    } else {
+        *first = node;
+    }
+    *last = node;
+    node_count(document, node);
+}
+
+/*
+ * Link a new childless node into parent, or among the roots when parent is
+ * null, before before, or last when before is null, and count it. The caller
+ * has checked the parent and the position.
+ */
+static inline void node_link(tlv_document_t *document, tlv_node_t *parent, tlv_node_t *before,
+                             tlv_node_t *node)
+{
+    if (!before) {
+        node_append(document, parent, node);
+        return;
+    }
+    tlv_node_t **first = parent ? &parent->first_child : &document->first;
+    node->parent = parent;
+    node->prev = before->prev;
+    node->next = before;
+    if (before->prev) {
+        before->prev->next = node;
+    } else {
+        *first = node;
+    }
+    before->prev = node;
+    node_count(document, node);
 }
 
 /*

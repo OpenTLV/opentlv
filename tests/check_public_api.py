@@ -152,9 +152,10 @@ int probe(void);
                     signatures += inventory.read_text(encoding="utf-8")
             expect(f"{baseline.name} C function pointer types", signatures)
         # Copy the implementations so relative includes cannot reach src/io.
-        # Document sources may use Core's private headers, never IO's.
+        # Document sources may use Core's private headers and IO's public
+        # headers for the Tree Reader, never IO's private headers.
         for module, headers_build, modules in (("core", core_build, ("core",)),
-                                               ("document", document_build, ("core", "document"))):
+                                               ("document", build, ("core", "document"))):
             source_build = headers_build.parent / f"{module}-implementation"
             for dependency in modules:
                 shutil.copytree(ROOT / "src" / dependency, source_build / "src" / dependency)
@@ -165,7 +166,7 @@ int probe(void);
                 if result.returncode:
                     raise SystemExit(f"{mode} failed {relative} in isolation\n{result.stdout}")
         print("PASS c99: Core sources compile with only Core headers, "
-              "and Document sources without IO")
+              "and Document sources without IO sources")
 
     for macro, (attribute, warning, use) in ATTRIBUTES.items():
         if mode in ("c99", "c++17"):

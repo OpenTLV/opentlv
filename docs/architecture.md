@@ -24,8 +24,8 @@ Document is a separate module for owned, editable trees of nodes. Its
 headers live under `opentlv/document/` and its functions use
 `OPENTLV_DOCUMENT_API`. Document depends on Core. Its
 [wire import](document-import.md) reads with the IO Tree Reader, so the
-Document library will also link IO once that import is implemented. Core and
-IO never depend on Document, and the C umbrella header does not include it.
+Document library also links IO. Core and IO never depend on Document, and
+the C umbrella header does not include it.
 See the [Document contracts](document.md).
 
 Core defines the result codes, their categories and messages, and the
@@ -175,8 +175,8 @@ to exercise its dependencies and include guard. It checks public `.h` files
 and C API attribute diagnostics in C99 and C++17. It also exercises C11,
 C17 and C23 when the compiler provides those modes. Core headers compile
 with only Core available, and Document headers with only Core and Document.
-In C99, Core sources compile with only Core headers and Document sources
-without IO.
+In C99, Core sources compile with only Core headers, and Document sources
+with the public headers but without IO's private headers.
 The documented [Document example](document.md#example) and
 [import example](document-import.md#example) compile the same way in C99 and
 C++17. The [chunked import example](document-import.md#resuming-across-buffers)

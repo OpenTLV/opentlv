@@ -248,9 +248,8 @@ add no exports. The [structural contracts](structural-io.md) describe the
 behavior.
 
 The source build's `opentlv_document` library exports the 14 functions of
-the Document model. The five import functions are declared for
-[#148](https://github.com/OpenTLV/opentlv/issues/148), which defines them.
-The header check and `abi-layout` compile every signature. The library is not installed yet, so the symbol and package checks
+the Document model and the five import functions, and links `opentlv_io` for
+the Tree Reader. The header check and `abi-layout` compile every signature. The library is not installed yet, so the symbol and package checks
 cover Core and IO only until the package exports Document.
 The [Document contracts](document.md) and the
 [Document import contracts](document-import.md) describe the behavior.
