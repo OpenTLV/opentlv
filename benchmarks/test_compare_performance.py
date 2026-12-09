@@ -11,7 +11,8 @@ import unittest
 from pathlib import Path
 
 from check_results import bytes_per_operation
-from compare_performance import FORMAT_ONLY_PROTOCOLS, FORMATTED_REFERENCE
+from compare_performance import (FORMAT_ONLY_PROTOCOLS, FORMATTED_REFERENCE, RENAME_ONLY_PROTOCOLS,
+                                 RENAMED_REFERENCE)
 from performance_build import TARGETS
 from run_callgrind import OPTIONS, VERSION
 
@@ -193,6 +194,34 @@ class PerformanceComparisonTests(unittest.TestCase):
         write_evidence(self.baseline, other_revision, ns=20)
         self.set_protocols(*FORMAT_ONLY_PROTOCOLS)
         self.assertIn("protocol", self.compare("invalid", baseline_revision=other_revision)["error"])
+
+    def use_renamed_reference(self):
+        self.baseline = self.baseline.with_name("renamed-reference")
+        write_evidence(self.baseline, RENAMED_REFERENCE, ns=20)
+
+    def test_rename_only_protocol_transition_preserves_raw_hashes(self):
+        self.use_renamed_reference()
+        self.set_protocols(*RENAME_ONLY_PROTOCOLS)
+        report = self.compare("pass", baseline_revision=RENAMED_REFERENCE)
+        self.assertEqual(report["protocol_sha256"], dict(zip(("baseline", "candidate"), RENAME_ONLY_PROTOCOLS)))
+        self.assertEqual(report["configuration"]["protocol_sha256"], RENAME_ONLY_PROTOCOLS[0])
+
+    def test_rename_only_protocol_transition_still_reports_increases(self):
+        self.use_renamed_reference()
+        self.set_protocols(*RENAME_ONLY_PROTOCOLS)
+        self.change_counts(121)
+        report = self.compare("regression", baseline_revision=RENAMED_REFERENCE)
+        self.assertEqual(len(report["regressions"]), 1)
+
+    def test_each_protocol_transition_requires_its_own_reference(self):
+        self.set_protocols(*RENAME_ONLY_PROTOCOLS)
+        self.assertIn("protocol", self.compare("invalid")["error"])
+        self.use_renamed_reference()
+        for protocols in (FORMAT_ONLY_PROTOCOLS, tuple(reversed(RENAME_ONLY_PROTOCOLS)),
+                          (RENAME_ONLY_PROTOCOLS[0], "c" * 64)):
+            with self.subTest(protocols=protocols):
+                self.set_protocols(*protocols)
+                self.assertIn("protocol", self.compare("invalid", baseline_revision=RENAMED_REFERENCE)["error"])
 
     def test_faster_counts_and_slower_timings_pass(self):
         self.change_counts(119)

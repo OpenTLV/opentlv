@@ -120,6 +120,47 @@ for name in PROTOCOL_FILES:
 PY
 ```
 
+The comparator also accepts one pair for reference
+`694da92958cf5861d2aac43778cb61cb993f82d6`: baseline protocol
+`59415b783d5d5f3b6629244a2732fdfc2c84c189f893834c35f519635ca73b41` and
+candidate protocol
+`ab4f90959d251814ee4b08116dd0165c9ad11b8d83dec3a232c2abe366b57eac`. The
+candidate protocol differs from the reference only by the identifier renames
+of [#159](https://github.com/OpenTLV/opentlv/issues/159). Applying the
+[rename map](../tests/baselines/v0.2.0/renames.h) and the move from
+`opentlv::core` and `opentlv::io` into `opentlv` to the reference's tokens
+reproduces the candidate's tokens, apart from whitespace. The one other
+change is the identifier in the error message of `examples/write.c`. The
+same thresholds apply, so longer exported names count as size increases.
+
+To verify the rename transition, run this from the repository root.
+
+```bash
+PYTHONPATH=benchmarks python3 -B - <<'PY'
+import re
+import subprocess
+from pathlib import Path
+from collect_performance import PROTOCOL_FILES
+
+revision = "694da92958cf5861d2aac43778cb61cb993f82d6"
+names = dict(re.findall(r"^#define\s+(tlv_\w+|TLV_\w+)\s+(\w+)$",
+                        Path("tests/baselines/v0.2.0/renames.h").read_text(), re.M))
+names["tlv_write: %s\\n"] = "opentlv_element_write: %s\\n"
+scopes = [(r"^\s*namespace (core|io) = opentlv::(core|io);\s*$", ""),
+          (r"\bopentlv::(core|io)::", "opentlv::"), (r"(?<![\w:])(core|io)::", "opentlv::")]
+token = re.compile(r'[A-Za-z_]\w*|\d\w*|"((?:\\.|[^"\\])*)"|\S')
+def tokens(text):
+    return [match.group(1) if match.group(1) is not None else match.group(0)
+            for match in token.finditer(text)]
+for name in PROTOCOL_FILES:
+    reference = subprocess.check_output(["git", "show", f"{revision}:{name}"], text=True)
+    for pattern, replacement in scopes:
+        reference = re.sub(pattern, replacement, reference, flags=re.M)
+    if [names.get(t, t) for t in tokens(reference)] != tokens(Path(name).read_text()):
+        raise SystemExit(f"Protocol differs from the renamed reference: {name}")
+PY
+```
+
 ## Review a baseline update
 
 Keep the current pin while measuring a proposed change. Include the report
