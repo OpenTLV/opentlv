@@ -240,8 +240,10 @@ maps each function to a behavioral test.
 The `DocumentEncode` [unit tests](../tests/document/encode_test.cpp) encode
 the example, each of its subtrees, an empty document without a buffer, flat
 roots with duplicate tags, and trees after insertions, replacements and
-erasures. They write the same tree with one-, two-, four- and eight-byte
-lengths in both byte orders. A root value of exactly 255 bytes fits a
+erasures. A nested node with siblings before and after it, and each of
+its descendants, encodes to exactly its own span, without a sibling or
+an ancestor. They write the same tree with one-, two-, four- and
+eight-byte lengths in both byte orders. A root value of exactly 255 bytes fits a
 one-byte field, and 256 bytes in a payload or in a constructed value does
 not. Roots grown to `SIZE_MAX` without storage check the overflow at its
 boundary. Every short capacity reports the required size, and too few frames

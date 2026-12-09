@@ -160,6 +160,37 @@ TEST(DocumentEncode, EncodesTheDocumentedExampleAndEachSubtree)
     EXPECT_EQ((bytes{0x21, 0x00}), encoded(d.document, empty, one_byte, 1));
 }
 
+TEST(DocumentEncode, StopsEachNestedSubtreeAtItsOwnEnd)
+{
+    // Root 20 holds 01 = AA, then 21, then 05 = DD, and root 06 = EE follows.
+    // 21 holds 22, whose only child is 03 = BB, and then 04 = CC.
+    const bytes nested{0x20, 0x10, 0x01, 0x01, 0xAA, 0x21, 0x08, 0x22, 0x03, 0x03, 0x01,
+                       0xBB, 0x04, 0x01, 0xCC, 0x05, 0x01, 0xDD, 0x06, 0x01, 0xEE};
+    doc d(nested);
+    const auto root = first(d.document, nullptr);
+    const auto middle = next(d.document, first(d.document, root));
+    const auto inner = first(d.document, middle);
+    const auto deepest = first(d.document, inner);
+    const auto last = next(d.document, inner);
+    const auto span = [&nested](size_t offset, size_t size) {
+        return bytes(nested.begin() + offset, nested.begin() + offset + size);
+    };
+    EXPECT_EQ(nested, encoded(d.document, nullptr, one_byte));
+    EXPECT_EQ(span(0, 18), encoded(d.document, root, one_byte));
+    // 21 has siblings on both sides. Its encoding ends after 04 = CC, before 05.
+    EXPECT_EQ(span(5, 10), encoded(d.document, middle, one_byte));
+    // 22 is followed by 04, but climbing back from 03 ends at 22's END.
+    EXPECT_EQ(span(7, 5), encoded(d.document, inner, one_byte));
+    EXPECT_EQ(span(9, 3), encoded(d.document, deepest, one_byte));
+    EXPECT_EQ(span(12, 3), encoded(d.document, last, one_byte));
+    // The same spans with exactly the frames each subtree needs, which also
+    // runs the depth pass, and with another length field.
+    EXPECT_EQ(span(5, 10), encoded(d.document, middle, one_byte, 2));
+    EXPECT_EQ(span(7, 5), encoded(d.document, inner, one_byte, 1));
+    EXPECT_EQ((bytes{0x22, 0x04, 0x00, 0x03, 0x01, 0x00, 0xBB}),
+              encoded(d.document, inner, two_little, 1));
+}
+
 TEST(DocumentEncode, EncodesAnEmptyDocumentWithoutABufferOrAWorkspace)
 {
     doc d({});
