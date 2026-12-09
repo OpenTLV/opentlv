@@ -53,7 +53,8 @@ static opentlv_result_t append(opentlv_document_t *document, opentlv_document_t 
                                opentlv_kind_t kind, size_t added,
                                const opentlv_document_source_location_t *location)
 {
-    opentlv_result_t result = opentlv_document_check_limits(tree, *open, kind, added, 0, tree->nodes);
+    opentlv_result_t result =
+        opentlv_document_check_limits(tree, *open, kind, added, 0, tree->nodes);
     if (result != OPENTLV_OK) {
         return result;
     }
@@ -138,7 +139,8 @@ import_subtree(opentlv_document_t *document, opentlv_document_node_t *parent,
     const size_t removed = target ? opentlv_document_node_encoded_size(document, target) : 0;
     const size_t retained = document->nodes - (target ? opentlv_document_subtree_nodes(target) : 0);
     const size_t added = document->header_size + (size_t)root->value.size;
-    opentlv_result_t result = opentlv_document_check_limits(document, parent, kind, added, removed, retained);
+    opentlv_result_t result =
+        opentlv_document_check_limits(document, parent, kind, added, removed, retained);
     if (result != OPENTLV_OK) {
         return result;
     }

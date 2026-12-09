@@ -65,8 +65,8 @@ opentlv_result_t opentlv_document_insert(opentlv_document_t *document,
         return result;
     }
     /* The document owns its nodes, so it may modify them through its handles. */
-    opentlv_document_node_link(document, (opentlv_document_node_t *)parent, (opentlv_document_node_t *)before,
-              created, 1);
+    opentlv_document_node_link(document, (opentlv_document_node_t *)parent,
+                               (opentlv_document_node_t *)before, created, 1);
     ++document->revision;
     if (node) {
         *node = created;
@@ -105,8 +105,9 @@ opentlv_result_t opentlv_document_replace(opentlv_document_t *document,
     opentlv_document_node_t *created;
     /* Copy element, which may borrow target's bytes, before releasing target.
      * A node's encoded size includes its header, so removed is never zero. */
-    const opentlv_result_t result = create_checked(document, target->parent, element,
-                                                   opentlv_document_node_encoded_size(document, target), &created);
+    const opentlv_result_t result =
+        create_checked(document, target->parent, element,
+                       opentlv_document_node_encoded_size(document, target), &created);
     if (result != OPENTLV_OK) {
         return result;
     }

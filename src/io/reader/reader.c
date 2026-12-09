@@ -23,11 +23,12 @@ static opentlv_result_t read_element(const uint8_t *data, size_t size,
         if (diagnostic) {
             const size_t tag_size = format->identifier.size;
             if (size < tag_size) {
-                opentlv_diagnostic_set_field(diagnostic, OPENTLV_ERR_TRUNCATED, OPENTLV_DIAGNOSTIC_FIELD_TAG, 0,
-                          tag_size, size);
+                opentlv_diagnostic_set_field(diagnostic, OPENTLV_ERR_TRUNCATED,
+                                             OPENTLV_DIAGNOSTIC_FIELD_TAG, 0, tag_size, size);
             } else {
-                opentlv_diagnostic_set_field(diagnostic, OPENTLV_ERR_TRUNCATED, OPENTLV_DIAGNOSTIC_FIELD_LENGTH,
-                          tag_size, format->length.size, size - tag_size);
+                opentlv_diagnostic_set_field(diagnostic, OPENTLV_ERR_TRUNCATED,
+                                             OPENTLV_DIAGNOSTIC_FIELD_LENGTH, tag_size,
+                                             format->length.size, size - tag_size);
             }
         }
         return OPENTLV_ERR_TRUNCATED;
@@ -39,8 +40,9 @@ static opentlv_result_t read_element(const uint8_t *data, size_t size,
     /* Compare before narrowing the wire count or adding it to an offset. */
     if (value_size > size - header_size) {
         if (diagnostic) {
-            opentlv_diagnostic_set_field(diagnostic, OPENTLV_ERR_TRUNCATED, OPENTLV_DIAGNOSTIC_FIELD_VALUE,
-                      header_size, value_size, size - header_size);
+            opentlv_diagnostic_set_field(diagnostic, OPENTLV_ERR_TRUNCATED,
+                                         OPENTLV_DIAGNOSTIC_FIELD_VALUE, header_size, value_size,
+                                         size - header_size);
         }
         return OPENTLV_ERR_TRUNCATED;
     }

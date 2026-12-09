@@ -60,23 +60,24 @@ static inline void opentlv_document_release(opentlv_document_t *document, void *
 
 /* A null handle names the root sequence or no position, never a node. */
 static inline int opentlv_document_node_foreign(const opentlv_document_t *document,
-                               const opentlv_document_node_t *node)
+                                                const opentlv_document_node_t *node)
 {
     return node && node->document != document;
 }
 
 static inline int opentlv_document_invalid_position(const opentlv_document_t *document,
-                                   const opentlv_document_node_t *parent,
-                                   const opentlv_document_node_t *before)
+                                                    const opentlv_document_node_t *parent,
+                                                    const opentlv_document_node_t *before)
 {
-    return opentlv_document_node_foreign(document, parent) || opentlv_document_node_foreign(document, before) ||
+    return opentlv_document_node_foreign(document, parent) ||
+           opentlv_document_node_foreign(document, before) ||
            (parent && parent->kind != OPENTLV_KIND_CONSTRUCTED) ||
            (before && before->parent != parent);
 }
 
 /* The bytes the node and its descendants occupy in the document's encoding. */
 static inline size_t opentlv_document_node_encoded_size(const opentlv_document_t *document,
-                                       const opentlv_document_node_t *node)
+                                                        const opentlv_document_node_t *node)
 {
     return document->header_size + node->value_size;
 }
@@ -110,7 +111,7 @@ static inline const uint8_t *opentlv_document_node_bytes(const opentlv_document_
 
 /* The bytes of the node's block after the record: the tag and a primitive's payload. */
 static inline size_t opentlv_document_node_bytes_size(const opentlv_document_t *document,
-                                     const opentlv_document_node_t *node)
+                                                      const opentlv_document_node_t *node)
 {
     const size_t payload = node->kind == OPENTLV_KIND_PRIMITIVE ? node->value_size : 0;
     return document->format.identifier.size + payload;
@@ -118,19 +119,22 @@ static inline size_t opentlv_document_node_bytes_size(const opentlv_document_t *
 
 /* The size requested for the node's block. opentlv_document_node_create checked that it fits. */
 static inline size_t opentlv_document_node_block_size(const opentlv_document_t *document,
-                                     const opentlv_document_node_t *node)
+                                                      const opentlv_document_node_t *node)
 {
     return sizeof(opentlv_document_node_t) + opentlv_document_node_bytes_size(document, node) +
            document->location_size;
 }
 
 /* The node's recorded location. A document without locations has none. */
-static inline opentlv_document_source_location_t opentlv_document_node_location(const opentlv_document_t *document,
-                                                               const opentlv_document_node_t *node)
+static inline opentlv_document_source_location_t
+opentlv_document_node_location(const opentlv_document_t *document,
+                               const opentlv_document_node_t *node)
 {
     opentlv_document_source_location_t location = {0, 0};
     if (document->location_size != 0) {
-        memcpy(&location, opentlv_document_node_bytes(node) + opentlv_document_node_bytes_size(document, node), sizeof location);
+        memcpy(&location,
+               opentlv_document_node_bytes(node) + opentlv_document_node_bytes_size(document, node),
+               sizeof location);
     }
     return location;
 }
@@ -143,10 +147,9 @@ static inline opentlv_document_source_location_t opentlv_document_node_location(
  * A document that records locations stores location, which is zero for a
  * node without one. On failure nothing is allocated and *node is unchanged.
  */
-static inline opentlv_result_t opentlv_document_node_create(opentlv_document_t *document,
-                                           const opentlv_element_t *element, opentlv_kind_t kind,
-                                           const opentlv_document_source_location_t *location,
-                                           opentlv_document_node_t **node)
+static inline opentlv_result_t opentlv_document_node_create(
+    opentlv_document_t *document, const opentlv_element_t *element, opentlv_kind_t kind,
+    const opentlv_document_source_location_t *location, opentlv_document_node_t **node)
 {
     const size_t tag_size = document->format.identifier.size;
     const size_t payload = kind == OPENTLV_KIND_PRIMITIVE ? (size_t)element->value.size : 0;
@@ -188,9 +191,9 @@ static inline opentlv_result_t opentlv_document_node_create(opentlv_document_t *
  * least the node it replaces, so it passes one fewer than the document holds.
  */
 static inline opentlv_result_t opentlv_document_check_limits(const opentlv_document_t *document,
-                                            const opentlv_document_node_t *parent,
-                                            opentlv_kind_t kind, size_t added, size_t removed,
-                                            size_t nodes)
+                                                             const opentlv_document_node_t *parent,
+                                                             opentlv_kind_t kind, size_t added,
+                                                             size_t removed, size_t nodes)
 {
     /* One climb finds the new node's depth and its outermost ancestor. */
     size_t depth = 0;
@@ -231,8 +234,8 @@ static inline opentlv_result_t opentlv_document_check_limits(const opentlv_docum
  * document, and count its nodes. The caller has checked the limits, so no sum
  * overflows.
  */
-static inline void opentlv_document_node_count(opentlv_document_t *document, opentlv_document_node_t *node,
-                              size_t nodes)
+static inline void opentlv_document_node_count(opentlv_document_t *document,
+                                               opentlv_document_node_t *node, size_t nodes)
 {
     const size_t size = opentlv_document_node_encoded_size(document, node);
     for (opentlv_document_node_t *ancestor = node->parent; ancestor; ancestor = ancestor->parent) {
@@ -246,8 +249,9 @@ static inline void opentlv_document_node_count(opentlv_document_t *document, ope
  * Link a detached subtree as the last child of parent, or as the last root
  * when parent is null, and count its nodes.
  */
-static inline void opentlv_document_node_append(opentlv_document_t *document, opentlv_document_node_t *parent,
-                               opentlv_document_node_t *node, size_t nodes)
+static inline void opentlv_document_node_append(opentlv_document_t *document,
+                                                opentlv_document_node_t *parent,
+                                                opentlv_document_node_t *node, size_t nodes)
 {
     opentlv_document_node_t **first = parent ? &parent->first_child : &document->first;
     opentlv_document_node_t **last = parent ? &parent->last_child : &document->last;
@@ -268,9 +272,10 @@ static inline void opentlv_document_node_append(opentlv_document_t *document, op
  * null, before before, or last when before is null, and count its nodes.
  * The caller has checked the parent and the position.
  */
-static inline void opentlv_document_node_link(opentlv_document_t *document, opentlv_document_node_t *parent,
-                             opentlv_document_node_t *before, opentlv_document_node_t *node,
-                             size_t nodes)
+static inline void opentlv_document_node_link(opentlv_document_t *document,
+                                              opentlv_document_node_t *parent,
+                                              opentlv_document_node_t *before,
+                                              opentlv_document_node_t *node, size_t nodes)
 {
     if (!before) {
         opentlv_document_node_append(document, parent, node, nodes);
@@ -295,7 +300,8 @@ static inline void opentlv_document_node_link(opentlv_document_t *document, open
  * document. The node count is left to the caller, which learns it from
  * opentlv_document_release_subtree. node keeps its parent link and its descendants.
  */
-static inline void opentlv_document_node_unlink(opentlv_document_t *document, opentlv_document_node_t *node)
+static inline void opentlv_document_node_unlink(opentlv_document_t *document,
+                                                opentlv_document_node_t *node)
 {
     opentlv_document_node_t *parent = node->parent;
     opentlv_document_node_t **first = parent ? &parent->first_child : &document->first;
@@ -326,7 +332,8 @@ static inline void opentlv_document_node_unlink(opentlv_document_t *document, op
  * so every surviving node keeps its links. Released nodes' links are left
  * stale because nothing reads them again.
  */
-static inline size_t opentlv_document_release_subtree(opentlv_document_t *document, opentlv_document_node_t *node)
+static inline size_t opentlv_document_release_subtree(opentlv_document_t *document,
+                                                      opentlv_document_node_t *node)
 {
     opentlv_document_node_t *current = node;
     size_t released = 0;
@@ -341,7 +348,8 @@ static inline size_t opentlv_document_release_subtree(opentlv_document_t *docume
              * Released children are dropped, so current is its first child. */
             parent->first_child = current->next;
         }
-        opentlv_document_release(document, current, opentlv_document_node_block_size(document, current));
+        opentlv_document_release(document, current,
+                                 opentlv_document_node_block_size(document, current));
         ++released;
         if (done) {
             return released;
@@ -351,8 +359,9 @@ static inline size_t opentlv_document_release_subtree(opentlv_document_t *docume
 }
 
 /* Commit a prepared replacement in the old subtree's position. */
-static inline void opentlv_document_node_replace(opentlv_document_t *document, opentlv_document_node_t *target,
-                                opentlv_document_node_t *node, size_t nodes)
+static inline void opentlv_document_node_replace(opentlv_document_t *document,
+                                                 opentlv_document_node_t *target,
+                                                 opentlv_document_node_t *node, size_t nodes)
 {
     opentlv_document_node_t *parent = target->parent;
     opentlv_document_node_t *before = target->next;

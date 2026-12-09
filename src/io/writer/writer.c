@@ -25,8 +25,8 @@ static opentlv_result_t write_element(uint8_t *data, size_t capacity,
     if (required > capacity) {
         *written = required;
         if (diagnostic) {
-            opentlv_diagnostic_set_field(diagnostic, OPENTLV_ERR_BUFFER_TOO_SHORT, OPENTLV_DIAGNOSTIC_FIELD_ELEMENT, 0,
-                      required, capacity);
+            opentlv_diagnostic_set_field(diagnostic, OPENTLV_ERR_BUFFER_TOO_SHORT,
+                                         OPENTLV_DIAGNOSTIC_FIELD_ELEMENT, 0, required, capacity);
         }
         return OPENTLV_ERR_BUFFER_TOO_SHORT;
     }

@@ -126,7 +126,8 @@ static opentlv_result_t measure(const opentlv_document_t *document,
     if (format->identifier.size != document->format.identifier.size) {
         return OPENTLV_ERR_INVALID_TAG_SIZE;
     }
-    const size_t stored = node ? opentlv_document_node_encoded_size(document, node) : document->size;
+    const size_t stored =
+        node ? opentlv_document_node_encoded_size(document, node) : document->size;
     if (header >= document->header_size) {
         /*
          * Each descendant takes at least 1 + n bytes of a value whose
@@ -157,7 +158,8 @@ static opentlv_result_t measure(const opentlv_document_t *document,
     size_t total = 0;
     const opentlv_document_node_t *root = node ? node : document->first;
     while (root) {
-        const size_t encoded = opentlv_document_node_encoded_size(document, root) - opentlv_document_subtree_nodes(root) * shrink;
+        const size_t encoded = opentlv_document_node_encoded_size(document, root) -
+                               opentlv_document_subtree_nodes(root) * shrink;
         if (encoded - header > limit) {
             return OPENTLV_ERR_INVALID_LENGTH;
         }

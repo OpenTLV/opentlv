@@ -8,13 +8,14 @@ opentlv_result_t fixture_insert(opentlv_document_t *document, const opentlv_docu
 {
     opentlv_document_node_t *created;
     const opentlv_document_source_location_t none = {0, 0};
-    const opentlv_result_t result = opentlv_document_node_create(document, element, kind, &none, &created);
+    const opentlv_result_t result =
+        opentlv_document_node_create(document, element, kind, &none, &created);
     if (result != OPENTLV_OK) {
         return result;
     }
     /* The document owns its nodes, so it may modify them through its handles. */
-    opentlv_document_node_link(document, (opentlv_document_node_t *)parent, (opentlv_document_node_t *)before,
-              created, 1);
+    opentlv_document_node_link(document, (opentlv_document_node_t *)parent,
+                               (opentlv_document_node_t *)before, created, 1);
     *node = created;
     return OPENTLV_OK;
 }

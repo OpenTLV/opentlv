@@ -133,8 +133,8 @@ opentlv_result_t opentlv_document_find_child(const opentlv_document_t *document,
         return OPENTLV_ERR_NULL_ARG;
     }
     /* after must be a direct child of parent, or a root when parent is null. */
-    if (opentlv_document_node_foreign(document, parent) || opentlv_document_node_foreign(document, after) ||
-        (after && after->parent != parent)) {
+    if (opentlv_document_node_foreign(document, parent) ||
+        opentlv_document_node_foreign(document, after) || (after && after->parent != parent)) {
         return OPENTLV_ERR_INVALID_ARG;
     }
     /* The tag is checked in the order of opentlv_fixed_format_element_size. */
