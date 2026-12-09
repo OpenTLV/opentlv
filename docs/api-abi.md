@@ -230,7 +230,7 @@ compiles both layout probes. The CTest runner still requires every v0.1.0 case.
 | Document types | Opaque `tlv_document_t`, `tlv_node_t` and `tlv_document_builder_t`. Callback types `tlv_allocate_fn_t`, a pointer to `void *(void *, size_t)`, and `tlv_release_fn_t`, a pointer to `void (void *, void *, size_t)`. |
 | `tlv_allocator_t` | `tlv_allocate_fn_t allocate`, `tlv_release_fn_t release`, `void *context` |
 | `tlv_document_options_t` | `tlv_fixed_format_t format`, `tlv_classifier_t classifier`, `const tlv_allocator_t *allocator`, `size_t max_depth`, `size_t max_nodes`, `size_t max_size` |
-| Document functions | The 19 declarations in the [Document inventory](../tests/baselines/v0.2.0/document.h): creation, destruction and revision, six navigation and read functions, lookup, insertion, erasure and replacement, then parsing and the builder's creation, destruction, events and finishing. |
+| Document functions | The 22 declarations in the [Document inventory](../tests/baselines/v0.2.0/document.h) cover lifecycle, navigation, editing, parsing, the builder and wire-backed edits. |
 
 On x86-64, `tlv_classifier_t` and `tlv_frame_t` occupy 16 bytes and
 `tlv_event_t` occupies 56 bytes with the element at offset 24. On Win32 with
@@ -248,7 +248,7 @@ add no exports. The [structural contracts](structural-io.md) describe the
 behavior.
 
 The source build's `opentlv_document` library exports the 14 functions of
-the Document model and the five import functions, and links `opentlv_io` for
+the Document model and the eight import functions, and links `opentlv_io` for
 the Tree Reader. The header check and `abi-layout` compile every signature. The library is not installed yet, so the symbol and package checks
 cover Core and IO only until the package exports Document.
 The [Document contracts](document.md) and the

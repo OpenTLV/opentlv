@@ -101,6 +101,9 @@ asserts its expected behavior.
 | `tlv_document_erase` | `DocumentErase.RemovesANodeWithItsDescendantsAndReleasesTheirBlocks` |
 | `tlv_document_replace` | `DocumentReplace.PutsTheNewNodeInTheOldPositionAndCanChangeItsKind` |
 | `tlv_document_parse` | `DocumentParse.ParsesTheDocumentedExampleInWireOrder` |
+| `tlv_document_insert_constructed` | `DocumentWireEdit.InsertsNestedAndEmptyConstructedValuesInOrder` |
+| `tlv_document_replace_constructed` | `DocumentWireEdit.ReplacesInPlaceAndCopiesBytesBorrowedFromTheRemovedSubtree` |
+| `tlv_document_insert_subtree` | `DocumentImport.MaterializesOnlyTheSelectedTreeReaderElement` |
 | `tlv_document_builder_create` | `DocumentBuilderCreate.ValidatesLikeDocumentCreateAndLeavesNothingOnFailure` |
 | `tlv_document_builder_destroy` | `DocumentBuilder.DestroyReleasesTheUnfinishedDocumentWithoutClassifying` |
 | `tlv_document_builder_add` | `DocumentBuilder.BuildsTheDocumentedTreeAndIgnoresTheReaderOutputs` |
