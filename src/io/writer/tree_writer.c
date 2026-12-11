@@ -5,7 +5,7 @@
 #include "opentlv/io/writer/writer.h"
 #include "../internal/diagnostic.h"
 
-static opentlv_result_t check_cursor(const opentlv_tree_writer_t *writer)
+OPENTLV_NODISCARD static opentlv_result_t check_cursor(const opentlv_tree_writer_t *writer)
 {
     if (!writer || (!writer->data && writer->capacity != 0) ||
         (!writer->frames && writer->frame_capacity != 0)) {
@@ -18,8 +18,9 @@ static opentlv_result_t check_cursor(const opentlv_tree_writer_t *writer)
 }
 
 /* Bound the frame before using its start for subtraction or a backpatch. */
-static opentlv_result_t open_value_size(const opentlv_tree_writer_t *writer, size_t start,
-                                        size_t header, size_t *value_size)
+OPENTLV_NODISCARD static opentlv_result_t open_value_size(const opentlv_tree_writer_t *writer,
+                                                          size_t start, size_t header,
+                                                          size_t *value_size)
 {
     if (start > writer->pos || writer->pos - start < header) {
         return OPENTLV_ERR_INVALID_ARG;
@@ -28,7 +29,7 @@ static opentlv_result_t open_value_size(const opentlv_tree_writer_t *writer, siz
     return OPENTLV_OK;
 }
 
-static opentlv_result_t close_element(opentlv_tree_writer_t *writer)
+OPENTLV_NODISCARD static opentlv_result_t close_element(opentlv_tree_writer_t *writer)
 {
     if (writer->depth == 0) {
         return OPENTLV_ERR_INVALID_ARG;
@@ -57,8 +58,8 @@ static opentlv_result_t close_element(opentlv_tree_writer_t *writer)
 /* All open values use the same length width. The outermost contains every
  * other open value, so bounding its growth also guarantees every END fits.
  */
-static opentlv_result_t check_growth(const opentlv_tree_writer_t *writer, size_t header,
-                                     size_t required)
+OPENTLV_NODISCARD static opentlv_result_t check_growth(const opentlv_tree_writer_t *writer,
+                                                       size_t header, size_t required)
 {
     size_t length;
     const opentlv_result_t result =

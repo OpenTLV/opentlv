@@ -6,7 +6,8 @@
 
 #include "opentlv/core/size.h"
 
-static inline opentlv_result_t opentlv_value_check(const uint8_t *data, opentlv_size_t size)
+OPENTLV_NODISCARD static inline opentlv_result_t opentlv_value_check(const uint8_t *data,
+                                                                     opentlv_size_t size)
 {
     if (!data && size != 0) {
         return OPENTLV_ERR_NULL_ARG;

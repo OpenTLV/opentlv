@@ -6,10 +6,9 @@
 #include "../internal/diagnostic.h"
 
 /* Both entry points supply valid output pointers and a bounded input slice. */
-static opentlv_result_t read_element(const uint8_t *data, size_t size,
-                                     const opentlv_fixed_format_t *format,
-                                     opentlv_element_t *out_element, size_t *consumed,
-                                     opentlv_diagnostic_t *diagnostic)
+OPENTLV_NODISCARD static opentlv_result_t
+read_element(const uint8_t *data, size_t size, const opentlv_fixed_format_t *format,
+             opentlv_element_t *out_element, size_t *consumed, opentlv_diagnostic_t *diagnostic)
 {
     size_t header_size;
     opentlv_result_t result = opentlv_fixed_format_header_size(format, &header_size);

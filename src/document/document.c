@@ -5,7 +5,7 @@
 #include "internal/storage.h"
 #include <stdlib.h>
 
-static void *default_allocate(void *context, size_t size)
+OPENTLV_NODISCARD static void *default_allocate(void *context, size_t size)
 {
     (void)context;
     return malloc(size);

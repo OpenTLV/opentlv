@@ -5,7 +5,7 @@
 #include "internal/fixed.h"
 #include "internal/validation.h"
 
-static int valid_length_field(opentlv_fixed_length_t field)
+OPENTLV_NODISCARD static int valid_length_field(opentlv_fixed_length_t field)
 {
     return field.size >= 1 && field.size <= 8 &&
            (field.byte_order == OPENTLV_BYTE_ORDER_BIG_ENDIAN ||
@@ -13,7 +13,7 @@ static int valid_length_field(opentlv_fixed_length_t field)
 }
 
 /* A full-width count always fits. Narrower fields use at most a 56-bit shift. */
-static int length_fits(size_t width, opentlv_size_t length)
+OPENTLV_NODISCARD static int length_fits(size_t width, opentlv_size_t length)
 {
     return width == 8 || length < (UINT64_C(1) << (8 * width));
 }
@@ -62,12 +62,12 @@ opentlv_result_t opentlv_fixed_length_write(const opentlv_fixed_length_t *config
     return OPENTLV_OK;
 }
 
-static int valid_format(const opentlv_fixed_format_t *format)
+OPENTLV_NODISCARD static int valid_format(const opentlv_fixed_format_t *format)
 {
     return format->identifier.size != 0 && valid_length_field(format->length);
 }
 
-static opentlv_result_t add_native_sizes(size_t a, size_t b, size_t *sum)
+OPENTLV_NODISCARD static opentlv_result_t add_native_sizes(size_t a, size_t b, size_t *sum)
 {
     if (a > SIZE_MAX - b) {
         return OPENTLV_ERR_OVERFLOW;

@@ -22,7 +22,8 @@
  * The element and kind of a BEGIN or ELEMENT. A BEGIN's value is a reader
  * output that the node does not copy, so its element has an empty value.
  */
-static opentlv_kind_t event_element(const opentlv_event_t *event, opentlv_element_t *element)
+OPENTLV_NODISCARD static opentlv_kind_t event_element(const opentlv_event_t *event,
+                                                      opentlv_element_t *element)
 {
     *element = event->element;
     if (event->kind != OPENTLV_EVENT_KIND_BEGIN) {
@@ -34,7 +35,7 @@ static opentlv_kind_t event_element(const opentlv_event_t *event, opentlv_elemen
 }
 
 /* Close the innermost open node, if there is one. */
-static opentlv_result_t close_node(opentlv_document_node_t **open)
+OPENTLV_NODISCARD static opentlv_result_t close_node(opentlv_document_node_t **open)
 {
     if (!*open) {
         return OPENTLV_ERR_INVALID_ARG;
@@ -48,10 +49,10 @@ static opentlv_result_t close_node(opentlv_document_node_t **open)
  * For an edit, tree holds only the detached subtree. A constructed node
  * becomes the innermost open node. added is the node's initial encoded size.
  */
-static opentlv_result_t append(opentlv_document_t *document, opentlv_document_t *tree,
-                               opentlv_document_node_t **open, const opentlv_element_t *element,
-                               opentlv_kind_t kind, size_t added,
-                               const opentlv_document_source_location_t *location)
+OPENTLV_NODISCARD static opentlv_result_t
+append(opentlv_document_t *document, opentlv_document_t *tree, opentlv_document_node_t **open,
+       const opentlv_element_t *element, opentlv_kind_t kind, size_t added,
+       const opentlv_document_source_location_t *location)
 {
     opentlv_result_t result =
         opentlv_document_check_limits(tree, *open, kind, added, 0, tree->nodes);
@@ -75,9 +76,9 @@ static opentlv_result_t append(opentlv_document_t *document, opentlv_document_t 
  * the position of the reader's input within the input of the import. The
  * reader's input ends within that input, so no location sum wraps.
  */
-static opentlv_result_t read_events(opentlv_document_t *document, opentlv_document_t *tree,
-                                    opentlv_tree_reader_t *reader, opentlv_document_node_t **open,
-                                    size_t base, opentlv_result_t result)
+OPENTLV_NODISCARD static opentlv_result_t
+read_events(opentlv_document_t *document, opentlv_document_t *tree, opentlv_tree_reader_t *reader,
+            opentlv_document_node_t **open, size_t base, opentlv_result_t result)
 {
     opentlv_event_t event;
     while (result == OPENTLV_OK &&
@@ -130,7 +131,7 @@ opentlv_result_t opentlv_document_parse(const opentlv_document_options_t *option
  * The root lies at offset 0 of the import's input, and the reader's input
  * starts at base within it.
  */
-static opentlv_result_t
+OPENTLV_NODISCARD static opentlv_result_t
 import_subtree(opentlv_document_t *document, opentlv_document_node_t *parent,
                opentlv_document_node_t *before, opentlv_document_node_t *target,
                opentlv_tree_reader_t *reader, size_t base, const opentlv_element_t *root,
@@ -187,7 +188,7 @@ import_subtree(opentlv_document_t *document, opentlv_document_node_t *parent,
     return OPENTLV_OK;
 }
 
-static opentlv_result_t
+OPENTLV_NODISCARD static opentlv_result_t
 import_constructed(opentlv_document_t *document, opentlv_document_node_t *parent,
                    opentlv_document_node_t *before, opentlv_document_node_t *target,
                    const opentlv_element_t *element, opentlv_frame_t *frames, size_t capacity,
@@ -292,9 +293,9 @@ opentlv_result_t opentlv_document_insert_subtree(opentlv_document_t *document,
  * opentlv_fixed_format_element_size, so an ELEMENT's encoding fits size_t, but a
  * BEGIN's declared value size has not been checked.
  */
-static opentlv_result_t event_location(const opentlv_document_t *document,
-                                       const opentlv_event_t *event,
-                                       opentlv_document_source_location_t *location)
+OPENTLV_NODISCARD static opentlv_result_t
+event_location(const opentlv_document_t *document, const opentlv_event_t *event,
+               opentlv_document_source_location_t *location)
 {
     const opentlv_size_t declared = event->element.value.size;
     if (declared > SIZE_MAX - document->header_size) {

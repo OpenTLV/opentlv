@@ -11,8 +11,9 @@
  */
 
 /* The checks of a read that requires a node and an output, in contract order. */
-static opentlv_result_t check_node(const opentlv_document_t *document,
-                                   const opentlv_document_node_t *node, const void *output)
+OPENTLV_NODISCARD static opentlv_result_t check_node(const opentlv_document_t *document,
+                                                     const opentlv_document_node_t *node,
+                                                     const void *output)
 {
     if (!document || !node || !output) {
         return OPENTLV_ERR_NULL_ARG;
@@ -21,8 +22,9 @@ static opentlv_result_t check_node(const opentlv_document_t *document,
 }
 
 /* The checks of a read whose parent may be null for the roots. */
-static opentlv_result_t check_parent(const opentlv_document_t *document,
-                                     const opentlv_document_node_t *parent, const void *output)
+OPENTLV_NODISCARD static opentlv_result_t check_parent(const opentlv_document_t *document,
+                                                       const opentlv_document_node_t *parent,
+                                                       const void *output)
 {
     if (!document || !output) {
         return OPENTLV_ERR_NULL_ARG;
@@ -31,8 +33,8 @@ static opentlv_result_t check_parent(const opentlv_document_t *document,
 }
 
 /* A primitive node never links children, so both of its ends are null. */
-static const opentlv_document_node_t *first_of(const opentlv_document_t *document,
-                                               const opentlv_document_node_t *parent)
+OPENTLV_NODISCARD static const opentlv_document_node_t *
+first_of(const opentlv_document_t *document, const opentlv_document_node_t *parent)
 {
     return parent ? parent->first_child : document->first;
 }
