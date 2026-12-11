@@ -137,11 +137,11 @@ members and parameters, because C++ callers compile the C headers.
 
 An operation on one instance is a member, as in `reader::next`. An
 operation that needs no instance, or that combines values, is a free
-function, as in `read` and `category`. The free functions `read_length`,
-`write_length`, `header_size`, `element_size`, `validate` and `classify`
-predate this rule. The C++ API design in
-[#161](https://github.com/OpenTLV/opentlv/issues/161) decides whether they
-become members.
+function, as in `read` and `category`. Keep `read_length`, `write_length`
+and `element_size` free because they combine field or format settings with
+separate inputs. Retain the published free functions `header_size`,
+`validate` and `classify` for source compatibility. New operations on a
+single format, view or classifier follow the member rule.
 
 ### Platform macros
 
@@ -166,10 +166,8 @@ Unprefixed public names also avoid other common platform macros, such as
 `destroy`, and every acquiring `init` with `deinit`. In C++, a class that
 owns a created object calls `destroy` in its destructor. Copying such a
 class uses the C `copy` operation if there is one. Otherwise the class
-cannot be copied. Fallible construction follows the
-[error-handling contract](docs/error-handling.md#c-policy-and-compatibility).
-The choice of construction interface belongs to the
-[C++17 RAII contract](https://github.com/OpenTLV/opentlv/issues/161).
+cannot be copied. Use a checked `init` for borrowed cursors and a checked
+factory for an owning handle. See [fallible construction](docs/cpp-api.md#fallible-construction).
 
 ## Headers
 

@@ -136,10 +136,10 @@ closes. The cursor maintains the frame members. The caller must not read or
 modify them while the cursor uses the workspace.
 
 Store the workspace outside the input and output buffers, the cursor, and
-the event and diagnostic outputs. A cursor owns its workspace from
-initialization until its last use or reinitialization. Copying a cursor
-object does not copy the workspace, so use only one copy after the
-copy is made. Two cursors cannot share a workspace.
+the event and diagnostic outputs. A cursor borrows its workspace exclusively
+from successful initialization until its last use or successful
+reinitialization. Copies of a C cursor share the frames, so use only one
+copy after copying. Two active cursors cannot share a workspace.
 
 ## Borrowed lifetimes
 

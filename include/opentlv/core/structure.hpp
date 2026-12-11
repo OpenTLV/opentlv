@@ -65,7 +65,7 @@ struct event {
     return {from_c(item.kind), item.depth, item.offset, from_c(item.element)};
 }
 
-/** One open constructed element. The cursor that owns the workspace maintains it. */
+/** One open constructed element. The active cursor maintains the caller's frame. */
 using frame = opentlv_frame_t;
 
 /** Caller-owned frames for a Tree Reader or Tree Writer. The size is the depth limit. */

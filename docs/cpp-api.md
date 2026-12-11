@@ -215,7 +215,7 @@ details as the C functions. Before the first successful `init`, `next`,
 `write` and `finish` return `invalid_arg` without calling C, and a requested
 diagnostic contains that result with `diagnostic_field::none` and zero counts.
 `skip` returns `invalid_arg` because no element is open. The tree cursors
-cannot be copied or moved because each one owns its workspace.
+cannot be copied or moved. Each cursor needs exclusive use of its caller's frames.
 
 ## Headers, namespaces and linking
 
@@ -358,17 +358,88 @@ remain visible in a particular build.
 
 ## Ownership and lifetimes
 
-The C++17 wrappers use caller-provided storage. Destroying a view or cursor
-leaves its buffer with the caller. For example, if a vector supplies the
-input, a reallocation invalidates every reader and view into its old storage.
-A copied reader retains its own position. The writer and both tree cursors
-disable copying and moving. A tree cursor borrows its workspace in the same
-way as its buffer, and a classifier refers to its policy without owning it. A diagnostic contains only scalar values and can outlive the buffer.
-See the [shared Core and IO contract](architecture.md#ownership-contract)
-for lifetimes, permitted overlap and the outputs set on each result.
+Keep borrowed storage alive at a stable address through its last use. For
+example, reallocating a vector invalidates every cursor and view into its old
+storage. The C and C++ interfaces share the same rules for buffer overlap
+and borrowed lifetimes. See the [Core and IO contract](architecture.md#ownership-contract)
+and the [C ownership contract](c-ownership-lifecycle.md).
 
-If a future type acquires a resource, give it RAII ownership and document
-its copy, move and destruction behavior.
+| Wrapper | What a copy or move does | Lifetime and cleanup |
+| --- | --- | --- |
+| Counts, enums, fixed-format settings, diagnostics and individual frames | Copies the fields by value. | Self-contained. A diagnostic can outlive the stream. |
+| Byte, tag, length, value and element views, and structural events | Copies descriptors. Copies of a mutable view address the same destination. | Views borrow bytes. Read results can outlive the reader while their input remains valid and unchanged. |
+| `classifier` and `frame_workspace` | Copies the callback and context pointers, or the frame pointer and count. | Keep the policy or C context alive while any cursor uses it. Each active tree cursor needs exclusive use of its frame storage. |
+| `reader` | Copy and move copy the inline position and format. The cursors advance independently over the same input. | Destruction leaves the input with its caller. |
+| `writer`, `tree_reader` and `tree_writer` | Copy and move are disabled. A shallow transfer would leave two cursors able to modify the same output or frames. | The caller supplies and releases storage. Check `tree_writer::finish()` to detect open containers before consuming the output. |
+
+### Owning handles
+
+Document and its builder expose opaque C handles. A C++ owner uses RAII
+to pair each successful acquisition with exactly one call to the
+matching C `destroy` function from a `noexcept` destructor or deleter.
+Likewise, an owner of a resource acquired in caller storage would pair its
+acquiring `init` with `deinit`. The current Core and IO cursors need no
+such cleanup. Keep any allocator and classifier contexts alive through
+destruction, including after moving the owner.
+
+Allow ownership transfer only when it preserves the resource and its
+borrows. For an opaque pointer, a nonthrowing move transfers the handle
+and leaves the source empty and safe to destroy or reuse. Move assignment
+also releases the destination's prior resource. Destruction or replacement
+of a Document invalidates its node handles and views. Moving the owner
+without destroying the Document preserves them.
+
+An owning type may support copying only if it can produce an independent
+resource. Expose a fallible deep copy as a checked operation. Document and
+builder provide no C copy operation, so their owners disable copying.
+Keep fallible completion explicit. A successful builder `finish` publishes
+a Document with its own lifetime. The builder owner must still destroy the
+builder. The same destructor also cleans up an abandoned build.
+
+### Fallible construction
+
+Use an infallible default constructor and an explicit `[[nodiscard]]`,
+`noexcept` operation returning `opentlv::result`. For caller-stored cursors,
+use the existing `init` member. Check it before using the cursor. A failed
+first call permits a retry, and a failed reinitialization preserves the
+active stream. This lets even an immovable tree cursor initialize in place.
+
+For a new owning handle, use a named factory taking an output owner by
+reference. Acquire into a local handle and replace the output only on
+success. A failed first acquisition leaves an empty owner empty, and a
+failed replacement leaves the original resource usable. The factory can
+return the exact C failure with exceptions disabled. A throwing constructor
+would require another error path, and a nullable handle alone would lose the
+reason for failure.
+
+This application-side factory illustrates the contract with the source
+build's `OpenTLV::document` target. The owner itself needs no allocation.
+
+```cpp
+#include <opentlv/core/result.hpp>
+#include <opentlv/document/document.h>
+#include <memory>
+
+struct document_deleter {
+    void operator()(opentlv_document_t *document) const noexcept
+    {
+        opentlv_document_destroy(document);
+    }
+};
+
+using document_owner = std::unique_ptr<opentlv_document_t, document_deleter>;
+
+[[nodiscard]] opentlv::result create_document(const opentlv_document_options_t &options,
+                                              document_owner &out) noexcept
+{
+    opentlv_document_t *created = nullptr;
+    const auto code = opentlv_document_create(&options, &created);
+    if (code == OPENTLV_OK) {
+        out.reset(created);
+    }
+    return opentlv::from_c(code);
+}
+```
 
 ## Results and exceptions
 
@@ -414,6 +485,13 @@ two remain, the diagnostic contains `opentlv::result::buffer_too_short`,
 `opentlv::diagnostic_field::element`, `offset == 4`, `required == 5` and `available == 2`.
 
 ## Checking the contract
+
+The [reader tests](../tests/io/cpp_reader_test.cpp) check independent cursor
+copies, views surviving cursor destruction and failed reinitialization.
+The [tree writer tests](../tests/io/cpp_tree_writer_test.cpp) check the
+disabled copy and move operations at compile time and exercise failed
+completion and retry. The [Document lifecycle tests](../tests/document/lifecycle_test.cpp)
+check the C factory's failure output and allocator cleanup.
 
 Run `python tests/check_public_api.py` from the repository root to compile
 each public header on its own. The check compiles every `.h` header in

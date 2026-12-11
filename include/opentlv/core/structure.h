@@ -59,7 +59,7 @@ typedef struct opentlv_event {
 
 /**
  * One open constructed element in a caller-owned traversal workspace. The
- * cursor that owns the workspace maintains the members. Do not read or
+ * cursor using the workspace maintains the members. Do not read or
  * modify them while that cursor uses the workspace.
  */
 typedef struct opentlv_frame {
