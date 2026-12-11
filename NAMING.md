@@ -88,8 +88,8 @@ tests them. Its categories follow the rule as `OPENTLV_RESULT_CATEGORY_<NAME>`.
 | Include guard | See [headers](#headers) | `OPENTLV_CORE_RESULT_H` |
 
 Undefine a header-local helper at the end of the header where possible. The
-compiler and attribute inventory, and its fallbacks, belong to the compiler
-portability policy in [#165](https://github.com/OpenTLV/opentlv/issues/165).
+compiler and attribute inventory, approved uses and fallbacks are documented
+in the [compiler portability policy](docs/compiler-portability.md).
 
 ### Reserved forms
 

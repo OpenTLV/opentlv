@@ -59,6 +59,8 @@ should be checked with `OPENTLV_NODISCARD`, intentionally unused declarations
 with `OPENTLV_MAYBE_UNUSED`, and intentional fallthrough between switch cases
 with `OPENTLV_FALLTHROUGH;`. OpenTLV reserves all three attribute names.
 Predefining any of them before including the header is a compilation error.
+The [compiler portability policy](compiler-portability.md) records the approved
+inventory, fallback rules and compiler coverage.
 
 Expose `include/` as the consumer include path. Keep each module's public
 headers under `include/opentlv/<module>/`, implementations in
