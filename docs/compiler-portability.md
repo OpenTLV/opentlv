@@ -24,7 +24,7 @@ Public macros use `OPENTLV_`. Private portability helpers use
 when possible. Put shared implementation-only helpers under
 `src/<module>/internal/`, outside the installation. Use a unique path-derived
 include guard and reject user predefinitions of public attributes and the
-planned assertion before defining them. Keep native `static inline` for
+assertion before defining them. Keep native `static inline` for
 header-defined functions. Keep language detection in `compiler.h` to avoid
 duplicating it in a separate `language.h`.
 The [naming conventions](../NAMING.md#macros) cover export annotations,
@@ -32,7 +32,7 @@ reserved identifiers and header guards.
 
 ## Public inventory
 
-The first three macros are available from
+The four approved macros are available from
 [`opentlv/core/attributes.h`](../include/opentlv/core/attributes.h).
 A diagnostic macro may expand to nothing because a caller can still perform
 the operation correctly. A semantic macro must enforce its documented
@@ -43,20 +43,44 @@ guarantee in every supported mode or reject the unsupported use at compile time.
 | `OPENTLV_NODISCARD` | Retain | Prefix a function declaration, e.g. `OPENTLV_NODISCARD int read_value(void);`, when callers must inspect its result. Use `[[nodiscard]]` in C++17 or C23, then detected `warn_unused_result`, then an empty expansion. |
 | `OPENTLV_MAYBE_UNUSED` | Retain | Prefix an intentionally unused declaration, e.g. `OPENTLV_MAYBE_UNUSED int value;`. Use `[[maybe_unused]]` in C++17 or C23, then detected `unused`, then an empty expansion. |
 | `OPENTLV_FALLTHROUGH` | Retain | Write `OPENTLV_FALLTHROUGH;` immediately before the next case label after intentional fallthrough. Use `[[fallthrough]]` in C++17 or C23, then detected `fallthrough`. With an empty expansion the caller's semicolon forms a null statement. |
-| `OPENTLV_STATIC_ASSERT(expr, msg)` | Approve for #167 | A C99 consumer can check the ABI of caller-owned storage in a header shared with C++. For example, on the supported x86/x64 profiles, `OPENTLV_STATIC_ASSERT(offsetof(opentlv_frame_t, end) == sizeof(size_t), "frame layout");` checks the workspace member offset. |
+| `OPENTLV_STATIC_ASSERT(expr, msg)` | Approve | Check a compile-time invariant in a header shared by C and C++. See the workspace layout example below. |
 | `OPENTLV_DEPRECATED` | Defer | Introduce a diagnostic and its message syntax when a supported public declaration has a replacement and a deprecation period. |
 | `OPENTLV_NORETURN` | Defer | The public error paths return result codes. A future declaration needs a proven non-returning contract before callers or compilers may rely on it. |
 | `OPENTLV_ALIGNAS` | Defer | Current caller-owned records use their native alignment. An explicit requirement would affect allocation and ABI and needs a concrete record and matching allocator contract. |
 | `OPENTLV_ALIGNOF` | Defer | Consumers supply typed workspace arrays and the Document allocator promises malloc-compatible storage. The existing C++ ABI probe can query alignment directly. Revisit for a C API that needs a type alignment value. |
 
-For #167, the assertion takes an integer constant expression and a string
-literal, with a caller-supplied semicolon at file or block scope. Use
+### Workspace layout assertion
+
+The assertion takes an integer constant expression and a string
+literal, with a caller-supplied semicolon at file or block scope. It uses
 `static_assert` in C++17 and C23 and `_Static_assert` in C11/C17.
-The C99 fallback must diagnose a false or nonconstant expression at compile
-time, introduce no storage, and compile cleanly across repeated declarations
-and headers with assertions on the same line number. Its diagnostic may omit
-the message text. Keep the existing public include paths. Native C++ template
-checks can continue to use `static_assert`.
+In C99 each successful assertion declares the same function returning a
+pointer to a one-element array. A false expression gives a negative bound.
+A runtime bound would make the function type variably modified, which C99
+forbids for a declaration with linkage. The declaration requires no storage.
+The C99 diagnostic may omit the message text. Native C++ template checks can
+continue to use `static_assert`.
+
+A consumer targeting the x86/x64 ABI profiles can check its traversal frame
+storage at compile time. Placing a frame after one byte also checks the padding
+that these profiles require for its alignment.
+
+```c
+#include <opentlv/core/attributes.h>
+#include <opentlv/core/structure.h>
+#include <stddef.h>
+
+#if defined(_M_X64) || (defined(__x86_64__) && !defined(__ILP32__)) || defined(_M_IX86)
+struct frame_slot {
+    char prefix;
+    opentlv_frame_t frame;
+};
+OPENTLV_STATIC_ASSERT(sizeof(opentlv_frame_t) == 2 * sizeof(size_t), "frame size");
+OPENTLV_STATIC_ASSERT(offsetof(struct frame_slot, frame) == sizeof(size_t), "frame alignment");
+OPENTLV_STATIC_ASSERT(offsetof(opentlv_frame_t, start) == 0, "frame start");
+OPENTLV_STATIC_ASSERT(offsetof(opentlv_frame_t, end) == sizeof(size_t), "frame end");
+#endif
+```
 
 ## Private inventory
 
@@ -94,19 +118,23 @@ With GCC's `warn_unused_result`, even a cast to `void` can still warn.
 
 ## Implementation and coverage
 
-The source inventory below uses revision `bb5ab93`.
+The production usage counts below use revision `bb5ab93` as their audit baseline.
 Track definitions, documentation and verification probes against the approved
 macro inventory. Count usage against applicable production sites for each
 macro. Record compiler/mode skips alongside probe results.
 Use N/A for usage only after identifying why there is no relevant site.
 
-- **Public definitions and probes ([#167](https://github.com/OpenTLV/opentlv/issues/167)).**
-  Of four approved public candidates, three are defined, four are documented
-  here, and three have [verification probes](../tests/check_public_api.py).
-  Implement the assertion, test true, false and nonconstant expressions, predefinition,
-  and repeated use in strict C99 and supported C/C++ modes. Exercise a C
-  consumer against the [layout baseline](../tests/baselines/v0.2.0/abi_layout.cpp)
-  and retain its size, alignment and member-offset checks.
+- **Public definitions and documentation.** Of four approved macros, four
+  are defined in `attributes.h` and four are documented in the public inventory.
+- **Verification ([#167](https://github.com/OpenTLV/opentlv/issues/167)).**
+  All four have [compiler probes](../tests/check_public_api.py). Assertion
+  probes cover true, false and nonconstant expressions, reserved predefinition,
+  declarations on matching lines in separate headers and repeated block use.
+- **Assertion usage.** The probes compile the [workspace example](#workspace-layout-assertion)
+  against the frame size, alignment and offsets from the
+  [layout baseline](../tests/baselines/v0.2.0/abi_layout.cpp). Production usage
+  is N/A. C code uses typed frame members directly, and the two C++ classifier
+  template checks use native `static_assert`.
 - **Applicable result checks ([#166](https://github.com/OpenTLV/opentlv/issues/166)).**
   The public headers have 52 annotated C exports and 74 annotated C++
   declarations or definitions including helpers. The [internal C audit](#internal-c-results)
@@ -115,11 +143,20 @@ Use N/A for usage only after identifying why there is no relevant site.
   switches return from every case, so fallthrough usage is N/A.
   `OPENTLV_MAYBE_UNUSED` has zero production uses. The Document callbacks
   explicitly discard unused parameters, which also handles compilers with
-  empty attribute expansions. The assertion's C consumer check is pending #167.
+  empty attribute expansions.
 - **Private definitions ([#168](https://github.com/OpenTLV/opentlv/issues/168)).**
   All five candidates are deferred. The approved private inventory is empty,
   so this decision requires zero definitions, probes or production uses.
   Reopen a candidate when its evidence meets the criteria above.
+
+### Local assertion checks
+
+GCC and Clang passed the public header probes in C99, C11, C17, C23 and
+C++17 on Linux x64. Separate MSVC x86 and x64 probes passed under `/W4 /WX`
+in default C, C11, C17 and C++17. They compiled the frame example and repeated
+assertions and rejected a false condition, a runtime parameter and a reserved
+predefinition. The C++17 ABI layout executable passed on all four targets.
+The local run did not exercise clang-cl.
 
 ## Internal C results
 

@@ -53,6 +53,7 @@ LANGUAGE_CONTRACT = r"""
 #error "Incorrect C feature detection"
 #endif
 OPENTLV_NODISCARD int probe(void);
+OPENTLV_STATIC_ASSERT(OPENTLV_C_VERSION >= OPENTLV_C99, "C version");
 """
 EMPTY_FALLBACK = """
 #include <opentlv/core/compiler.h>
@@ -147,6 +148,26 @@ int probe(void);
     if clang_cl:
         contract += "#if !defined(_MSC_VER) || !defined(_WIN32)\n#error Expected MSVC target\n#endif\n"
     expect("umbrella", contract)
+
+    assertion_header = "#include <opentlv/core/attributes.h>\n"
+    layout = code_block(ROOT / "docs" / "compiler-portability.md", "Workspace layout assertion", "c")
+    expect("workspace layout assertion", layout, directory=core_build)
+    assertion = 'OPENTLV_STATIC_ASSERT(-1, "nonzero");'
+    for header in ("first.h", "second.h"):
+        (build / header).write_text(assertion_header + assertion + "\n", encoding="utf-8")
+    expect("repeated assertions", '#include "first.h"\n#include "second.h"\n'
+           + f"void probe(void) {{ {assertion} {assertion} }}")
+    expect("assertion predefinition", "#define OPENTLV_STATIC_ASSERT\n" + assertion_header,
+           diagnostic=("OpenTLV reserves", "OPENTLV_STATIC_ASSERT"))
+    expect("false assertion", assertion_header + 'OPENTLV_STATIC_ASSERT(0, "false assertion");',
+           diagnostic=("negative" if mode == "c99" else "false assertion",))
+    expect("nonconstant block assertion", assertion_header + """
+void probe(int value) {
+    (void)value;
+    OPENTLV_STATIC_ASSERT(value, "nonconstant assertion");
+}
+""", diagnostic=("variably modified" if mode == "c99" else "constant",))
+
     if mode == "c99":
         expect("empty attribute fallback", EMPTY_FALLBACK)
         # Released signatures must still compile, under their reviewed names,
@@ -211,7 +232,7 @@ int probe(void);
         expect(macro, UMBRELLA + use.replace("ATTR", macro), warning_flag,
                diagnostic=(warning,) if adds_warning else None)
 
-    print(f"PASS {mode}: {len(headers)} package headers and attribute contracts")
+    print(f"PASS {mode}: {len(headers)} package headers, attributes and static assertions")
 
 
 def main():
