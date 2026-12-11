@@ -102,8 +102,9 @@ different form, such as a double underscore or a leading underscore.
 Private headers under `src/<library>/internal/` use the same rules, for
 example `opentlv_document_node_create` and `opentlv_diagnostic_report`.
 A helper with internal linkage that one `.c` file defines and uses may keep
-a short name. Builds that combine several files into one translation unit
-are covered by [#169](https://github.com/OpenTLV/opentlv/issues/169).
+a short name. Qualify it with the object when names would collide in a
+combined translation unit, as in `tree_reader_close_element` and
+`tree_writer_close_element`.
 
 ## C++ identifiers
 
