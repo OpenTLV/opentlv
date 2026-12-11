@@ -103,7 +103,7 @@
  * A false constant gives a negative bound. Every true constant declares the
  * same function returning a pointer to char[1], with no definition needed. */
 #define OPENTLV_STATIC_ASSERT(expr, msg)                                                           \
-    extern char (*opentlv_detail_static_assert(void))[(expr) ? 1 : -1]
+    extern char(*opentlv_detail_static_assert(void))[(expr) ? 1 : -1]
 #endif
 
 /** @} */

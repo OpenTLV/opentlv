@@ -62,15 +62,22 @@ def aggregate_counts(by_source):
     return lines, branches, calls
 
 
+def declared_functions(source):
+    # Join continued lines so a macro's entire replacement list is skipped.
+    code = source.replace("\\\n", "")
+    code = re.sub(r"/\*.*?\*/|//[^\n]*", " ", code, flags=re.S)
+    code = re.sub(r"^[ \t]*#[ \t]*define\b.*", "", code, flags=re.M)
+    # Skip typedef names such as the opentlv_classifier_classify_fn_t function pointer type.
+    return {name for name in re.findall(r"\b(opentlv_\w+)\s*\(", code)
+            if not name.endswith("_t")}
+
+
 def public_api():
     declared = set()
     headers = [header for module in ("core", "io", "document")
                for header in (ROOT / "include" / "opentlv" / module).rglob("*.h")]
     for header in headers:
-        code = re.sub(r"/\*.*?\*/|//[^\n]*", "", header.read_text(encoding="utf-8"), flags=re.S)
-        # Skip typedef names such as the opentlv_classifier_classify_fn_t function pointer type.
-        declared.update(name for name in re.findall(r"\b(opentlv_\w+)\s*\(", code)
-                        if not name.endswith("_t"))
+        declared.update(declared_functions(header.read_text(encoding="utf-8")))
     mapping = dict(re.findall(r"^\| `(opentlv_\w+)` \| `([^`]+)` \|$",
                               (ROOT / "docs/coverage.md").read_text(encoding="utf-8"), re.M))
     if not declared:
