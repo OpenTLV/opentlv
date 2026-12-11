@@ -61,6 +61,8 @@ The C source interface also includes the language and feature macros
 `OPENTLV_HAS_C11`, `OPENTLV_HAS_C17`, `OPENTLV_HAS_C23`, `OPENTLV_HAS_ATTRIBUTE`,
 `OPENTLV_HAS_BUILTIN` and `OPENTLV_HAS_DECLSPEC_ATTRIBUTE`. The declaration and
 statement attributes are `OPENTLV_NODISCARD`, `OPENTLV_MAYBE_UNUSED` and `OPENTLV_FALLTHROUGH`.
+Use `OPENTLV_STATIC_ASSERT(expr, msg)` from `opentlv/core/attributes.h` for compile-time
+checks in shared C and C++ headers. See the [workspace layout example](compiler-portability.md#workspace-layout-assertion).
 
 ## C++17 source interface
 

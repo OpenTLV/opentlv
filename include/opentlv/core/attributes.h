@@ -9,12 +9,12 @@
 /**
  * @file
  * @ingroup core
- * @brief Portable declaration attributes built on opentlv/core/compiler.h.
+ * @brief Portable attributes and compile-time assertions built on opentlv/core/compiler.h.
  *
  * OpenTLV supplies OPENTLV_NODISCARD, OPENTLV_MAYBE_UNUSED and OPENTLV_FALLTHROUGH.
- * Defining any of them before the first inclusion of this header is an error.
  * Each expands to a standard attribute in C23 and C++17 or later, a compiler
  * attribute in earlier modes when supported, or an empty replacement otherwise.
+ * These names and OPENTLV_STATIC_ASSERT are reserved on first inclusion.
  */
 
 /** @addtogroup core
@@ -23,6 +23,10 @@
 
 #if defined(OPENTLV_NODISCARD) || defined(OPENTLV_MAYBE_UNUSED) || defined(OPENTLV_FALLTHROUGH)
 #error "OpenTLV reserves OPENTLV_NODISCARD, OPENTLV_MAYBE_UNUSED and OPENTLV_FALLTHROUGH"
+#endif
+
+#ifdef OPENTLV_STATIC_ASSERT
+#error "OpenTLV reserves OPENTLV_STATIC_ASSERT"
 #endif
 
 /* MSVC reports the selected C++ standard in _MSVC_LANG even when
@@ -83,6 +87,24 @@
 #endif
 
 #undef OPENTLV_DETAIL_HAS_STD_ATTR
+
+/**
+ * @brief Requires a nonzero integer constant expression at file or block scope.
+ *
+ * Supply a string literal for the diagnostic and end the declaration with a
+ * semicolon. In C99 the diagnostic may omit the message.
+ */
+#if defined(__cplusplus) || OPENTLV_HAS_C23
+#define OPENTLV_STATIC_ASSERT(expr, msg) static_assert((expr), msg)
+#elif OPENTLV_HAS_C11
+#define OPENTLV_STATIC_ASSERT(expr, msg) _Static_assert((expr), msg)
+#else
+/* A function with linkage cannot have a variably modified return type.
+ * A false constant gives a negative bound. Every true constant declares the
+ * same function returning a pointer to char[1], with no definition needed. */
+#define OPENTLV_STATIC_ASSERT(expr, msg)                                                           \
+    extern char(*opentlv_detail_static_assert(void))[(expr) ? 1 : -1]
+#endif
 
 /** @} */
 
