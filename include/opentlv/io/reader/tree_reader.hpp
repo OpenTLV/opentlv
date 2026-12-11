@@ -5,9 +5,9 @@
 #define OPENTLV_IO_READER_TREE_READER_HPP
 
 #include "opentlv/core/bytes.hpp"
-#include "opentlv/core/diagnostic.hpp"
 #include "opentlv/core/formats/fixed.hpp"
 #include "opentlv/core/structure.hpp"
+#include "opentlv/io/detail/diagnostic_access.hpp"
 #include "opentlv/io/reader/tree_reader.h"
 #include <cstddef>
 
@@ -45,25 +45,15 @@ public:
     [[nodiscard]] result next(event &event, diagnostic *details = nullptr) noexcept
     {
         if (!initialized()) {
-            if (details) {
-                *details = {result::invalid_arg};
-            }
-            return result::invalid_arg;
+            return detail::diagnostic_access::uninitialized(details);
         }
         opentlv_event_t native_event;
-        opentlv_result_t code;
-        if (details) {
-            opentlv_diagnostic_t native_details;
-            code =
-                opentlv_tree_reader_next_with_diagnostic(&cursor_, &native_event, &native_details);
-            *details = from_c(native_details);
-        } else {
-            code = opentlv_tree_reader_next_with_diagnostic(&cursor_, &native_event, nullptr);
-        }
-        if (code == OPENTLV_OK) {
+        const auto code = detail::diagnostic_access::call<opentlv_tree_reader_next_with_diagnostic>(
+            details, &cursor_, &native_event);
+        if (code == result::ok) {
             event = from_c(native_event);
         }
-        return from_c(code);
+        return code;
     }
 
     /** Move to the end of the innermost open element. The next event is its

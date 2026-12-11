@@ -305,7 +305,10 @@ extent.
 
 `opentlv::to_c(x)` returns the corresponding C type by value, and
 `opentlv::from_c(x)` returns the C++ type by value. Both are `constexpr`
-and `noexcept`. Each pair of types below has both overloads.
+and `noexcept`. The table lists every supported pair for mixed C/C++ callers.
+Include the public header that defines the C++ type or the umbrella header.
+Names in `opentlv::detail` and headers under a module's `detail/` directory
+are internal to the wrappers.
 
 | C++ type | C type |
 | --- | --- |

@@ -5,8 +5,8 @@
 #define OPENTLV_IO_READER_READER_HPP
 
 #include "opentlv/core/bytes.hpp"
-#include "opentlv/core/diagnostic.hpp"
 #include "opentlv/core/formats/fixed.hpp"
+#include "opentlv/io/detail/diagnostic_access.hpp"
 #include "opentlv/io/reader/reader.h"
 #include <cstddef>
 
@@ -22,20 +22,12 @@ namespace opentlv {
 {
     const auto config = to_c(format);
     opentlv_element_t native_element;
-    opentlv_result_t code;
-    if (details) {
-        opentlv_diagnostic_t native_details;
-        code = opentlv_element_read_with_diagnostic(input.data, input.size, &config,
-                                                    &native_element, &consumed, &native_details);
-        *details = from_c(native_details);
-    } else {
-        code = opentlv_element_read_with_diagnostic(input.data, input.size, &config,
-                                                    &native_element, &consumed, nullptr);
-    }
-    if (code == OPENTLV_OK) {
+    const auto code = detail::diagnostic_access::call<opentlv_element_read_with_diagnostic>(
+        details, input.data, input.size, &config, &native_element, &consumed);
+    if (code == result::ok) {
         element = from_c(native_element);
     }
-    return from_c(code);
+    return code;
 }
 
 /** A cursor over borrowed input. Copies have independent positions. Keep the
@@ -60,18 +52,12 @@ public:
     [[nodiscard]] result next(element_view &element, diagnostic *details = nullptr) noexcept
     {
         opentlv_element_t native_element;
-        opentlv_result_t code;
-        if (details) {
-            opentlv_diagnostic_t native_details;
-            code = opentlv_reader_next_with_diagnostic(&cursor_, &native_element, &native_details);
-            *details = from_c(native_details);
-        } else {
-            code = opentlv_reader_next_with_diagnostic(&cursor_, &native_element, nullptr);
-        }
-        if (code == OPENTLV_OK) {
+        const auto code = detail::diagnostic_access::call<opentlv_reader_next_with_diagnostic>(
+            details, &cursor_, &native_element);
+        if (code == result::ok) {
             element = from_c(native_element);
         }
-        return from_c(code);
+        return code;
     }
 
     [[nodiscard]] std::size_t position() const noexcept { return cursor_.pos; }

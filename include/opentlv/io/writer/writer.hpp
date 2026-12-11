@@ -5,8 +5,8 @@
 #define OPENTLV_IO_WRITER_WRITER_HPP
 
 #include "opentlv/core/bytes.hpp"
-#include "opentlv/core/diagnostic.hpp"
 #include "opentlv/core/formats/fixed.hpp"
+#include "opentlv/io/detail/diagnostic_access.hpp"
 #include "opentlv/io/writer/writer.h"
 
 namespace opentlv {
@@ -23,15 +23,8 @@ namespace opentlv {
 {
     const auto config = to_c(format);
     const auto source = to_c(element);
-    if (!details) {
-        return from_c(opentlv_element_write_with_diagnostic(output.data, output.size, &config,
-                                                            &source, &written, nullptr));
-    }
-    opentlv_diagnostic_t diagnostic;
-    const auto code = opentlv_element_write_with_diagnostic(output.data, output.size, &config,
-                                                            &source, &written, &diagnostic);
-    *details = from_c(diagnostic);
-    return from_c(code);
+    return detail::diagnostic_access::call<opentlv_element_write_with_diagnostic>(
+        details, output.data, output.size, &config, &source, &written);
 }
 
 /** A non-copyable cursor borrowing a writable buffer. */
@@ -57,19 +50,11 @@ public:
     {
         // A successfully initialized Fixed TLV format has a nonzero tag width.
         if (cursor_.format.identifier.size == 0) {
-            if (details) {
-                *details = {result::invalid_arg};
-            }
-            return result::invalid_arg;
+            return detail::diagnostic_access::uninitialized(details);
         }
         const auto source = to_c(element);
-        if (!details) {
-            return from_c(opentlv_writer_write_with_diagnostic(&cursor_, &source, nullptr));
-        }
-        opentlv_diagnostic_t diagnostic;
-        const auto code = opentlv_writer_write_with_diagnostic(&cursor_, &source, &diagnostic);
-        *details = from_c(diagnostic);
-        return from_c(code);
+        return detail::diagnostic_access::call<opentlv_writer_write_with_diagnostic>(
+            details, &cursor_, &source);
     }
 
     [[nodiscard]] std::size_t position() const noexcept { return cursor_.pos; }

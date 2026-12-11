@@ -10,7 +10,7 @@ from pathlib import Path
 
 from check_doc_examples import code_block, readme_outputs, write_cpp_examples
 from check_symbols import check_symbols
-from release_baseline import public_headers
+from release_baseline import package_headers
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,7 +34,7 @@ def build_project(source, build, *options, c_only=False):
 
 
 def check_install_tree(relocated, private_paths):
-    expected = {"include/" + header for header in public_headers(ROOT / "include")}
+    expected = {"include/" + header for header in package_headers(ROOT / "include")}
     for path in relocated.rglob("*"):
         relative = path.relative_to(relocated)
         if path.is_file() and path.suffix in (".h", ".hpp"):
@@ -54,7 +54,7 @@ def check_install_tree(relocated, private_paths):
             if os.path.normcase(private_path.as_posix()) in normalized:
                 raise SystemExit(f"{relative} contains private path {private_path}")
     if expected:
-        raise SystemExit(f"Missing installed public headers: {sorted(expected)}")
+        raise SystemExit(f"Missing installed headers: {sorted(expected)}")
 
 
 def runtime_environment(prefix):

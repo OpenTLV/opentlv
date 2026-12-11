@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Core now adapts structural events and classifiers through a private access class. Flat and tree IO wrappers share the optional diagnostic handling. All documented C++ conversion signatures, lifetimes and error contracts are preserved. (#171)
 - **Breaking change.** All C and C++ names now follow the [naming conventions](NAMING.md): C names use the `opentlv_` and `OPENTLV_` roots, as in `opentlv_reader_next` and `OPENTLV_OK`, and C++ declarations move from `opentlv::core` and `opentlv::io` into `opentlv`. There are no compatibility aliases, so rebuild callers with the new names as described in [migrating from v0.1.0](docs/api-abi.md#migrating-from-v010). (#159)
 
 ### Added

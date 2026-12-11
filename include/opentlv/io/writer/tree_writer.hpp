@@ -5,9 +5,9 @@
 #define OPENTLV_IO_WRITER_TREE_WRITER_HPP
 
 #include "opentlv/core/bytes.hpp"
-#include "opentlv/core/diagnostic.hpp"
 #include "opentlv/core/formats/fixed.hpp"
 #include "opentlv/core/structure.hpp"
+#include "opentlv/io/detail/diagnostic_access.hpp"
 #include "opentlv/io/writer/tree_writer.h"
 #include <cstddef>
 
@@ -46,19 +46,11 @@ public:
     [[nodiscard]] result write(const event &event, diagnostic *details = nullptr) noexcept
     {
         if (!initialized()) {
-            if (details) {
-                *details = {result::invalid_arg};
-            }
-            return result::invalid_arg;
+            return detail::diagnostic_access::uninitialized(details);
         }
         const auto source = to_c(event);
-        if (!details) {
-            return from_c(opentlv_tree_writer_write_with_diagnostic(&cursor_, &source, nullptr));
-        }
-        opentlv_diagnostic_t diagnostic;
-        const auto code = opentlv_tree_writer_write_with_diagnostic(&cursor_, &source, &diagnostic);
-        *details = from_c(diagnostic);
-        return from_c(code);
+        return detail::diagnostic_access::call<opentlv_tree_writer_write_with_diagnostic>(
+            details, &cursor_, &source);
     }
 
     /** Return ok when every BEGIN has closed, or invalid_arg while an element

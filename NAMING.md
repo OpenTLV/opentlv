@@ -113,6 +113,16 @@ Write template parameters in `CamelCase`, as in `Policy`. End a private data
 member with an underscore, as in `cursor_`. Put implementation details in
 `opentlv::detail`, or `opentlv::<domain>::detail` within a domain.
 
+Keep supported wrapper types and functions in the flat public namespace.
+Group implementation-only conversions and representation access in
+`opentlv::detail` classes named for the operation or representation they
+adapt, such as `structure_access`. Use static methods and grant friendship
+only where a method needs private state. Keep a helper used by a single
+header with its types. Put shared C++ helpers in
+`include/opentlv/<module>/detail/` and private C headers in
+`src/<module>/internal/`. Public interoperation overloads are listed in
+the [C++ API guide](docs/cpp-api.md#types-and-c-interoperability).
+
 ### Mapping C names
 
 A C++ name drops `opentlv_` and `_t` from the C name it wraps:
