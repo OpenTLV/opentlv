@@ -372,7 +372,7 @@ lets them follow the [C++ API conventions](cpp-api.md):
   the C callback. It returns an error from the classifier or null from
   `allocate`. No exception crosses the C ABI.
 - **Results.** Wrapper operations are `noexcept` and return
-  `[[nodiscard]] opentlv::result`, including `result::allocation` and
+  `OPENTLV_NODISCARD opentlv::result`, including `result::allocation` and
   `result::limit`.
 
 ## Compatibility

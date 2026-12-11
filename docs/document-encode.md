@@ -219,7 +219,7 @@ document's storage, including the tag and payload views that
 The encoding header compiles as C++17, and its functions have C linkage.
 The C++17 wrappers of [#125](https://github.com/OpenTLV/opentlv/issues/125)
 follow the [Document requirements](document.md#c17-requirements). Wrapper
-operations are `noexcept` and return `[[nodiscard]] opentlv::result`.
+operations are `noexcept` and return `OPENTLV_NODISCARD opentlv::result`.
 
 ## Compatibility
 

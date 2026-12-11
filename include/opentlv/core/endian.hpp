@@ -4,6 +4,7 @@
 #ifndef OPENTLV_CORE_ENDIAN_HPP
 #define OPENTLV_CORE_ENDIAN_HPP
 
+#include "opentlv/core/attributes.h"
 #include "opentlv/core/endian.h"
 
 namespace opentlv {
@@ -15,7 +16,7 @@ enum class byte_order {
 };
 
 /** Pass unsupported orders to the C format validator as unknown. */
-[[nodiscard]] constexpr opentlv_byte_order_t to_c(byte_order order) noexcept
+OPENTLV_NODISCARD constexpr opentlv_byte_order_t to_c(byte_order order) noexcept
 {
     switch (order) {
     case byte_order::big_endian:
@@ -27,7 +28,7 @@ enum class byte_order {
     }
 }
 
-[[nodiscard]] constexpr byte_order from_c(opentlv_byte_order_t order) noexcept
+OPENTLV_NODISCARD constexpr byte_order from_c(opentlv_byte_order_t order) noexcept
 {
     return static_cast<byte_order>(order);
 }

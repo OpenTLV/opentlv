@@ -4,6 +4,7 @@
 #ifndef OPENTLV_IO_READER_TREE_READER_HPP
 #define OPENTLV_IO_READER_TREE_READER_HPP
 
+#include "opentlv/core/attributes.h"
 #include "opentlv/core/bytes.hpp"
 #include "opentlv/core/formats/fixed.hpp"
 #include "opentlv/core/structure.hpp"
@@ -28,8 +29,8 @@ public:
      * start at byte zero with no element open. Keep the classifier's policy
      * alive. Failure preserves the current stream, position and workspace.
      */
-    [[nodiscard]] result init(const fixed_format &format, byte_view input,
-                              const classifier &classifier, frame_workspace workspace) noexcept
+    OPENTLV_NODISCARD result init(const fixed_format &format, byte_view input,
+                                  const classifier &classifier, frame_workspace workspace) noexcept
     {
         const auto config = to_c(format);
         const auto policy = to_c(classifier);
@@ -42,7 +43,7 @@ public:
      * position and workspace. A supplied diagnostic is refreshed on every call.
      * Store the event and diagnostic outside the input, cursor and workspace.
      */
-    [[nodiscard]] result next(event &event, diagnostic *details = nullptr) noexcept
+    OPENTLV_NODISCARD result next(event &event, diagnostic *details = nullptr) noexcept
     {
         if (!initialized()) {
             detail::diagnostic_access::report_uninitialized(details);
@@ -60,19 +61,19 @@ public:
     /** Move to the end of the innermost open element. The next event is its
      * END. Without an open element, return invalid_arg and keep the position.
      */
-    [[nodiscard]] result skip() noexcept { return from_c(opentlv_tree_reader_skip(&cursor_)); }
+    OPENTLV_NODISCARD result skip() noexcept { return from_c(opentlv_tree_reader_skip(&cursor_)); }
 
     /** Offset of the next element, or of the end of the innermost open value. */
-    [[nodiscard]] std::size_t position() const noexcept { return cursor_.pos; }
+    OPENTLV_NODISCARD std::size_t position() const noexcept { return cursor_.pos; }
 
     /** Number of open constructed elements. */
-    [[nodiscard]] std::size_t depth() const noexcept { return cursor_.depth; }
+    OPENTLV_NODISCARD std::size_t depth() const noexcept { return cursor_.depth; }
 
-    [[nodiscard]] fixed_format format() const noexcept { return from_c(cursor_.format); }
+    OPENTLV_NODISCARD fixed_format format() const noexcept { return from_c(cursor_.format); }
 
 private:
     // A successful initialization always stores a classifier callback.
-    [[nodiscard]] bool initialized() const noexcept
+    OPENTLV_NODISCARD bool initialized() const noexcept
     {
         return cursor_.classifier.classify != nullptr;
     }

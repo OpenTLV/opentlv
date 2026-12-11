@@ -4,6 +4,7 @@
 #ifndef OPENTLV_CORE_FIELD_FIXED_HPP
 #define OPENTLV_CORE_FIELD_FIXED_HPP
 
+#include "opentlv/core/attributes.h"
 #include "opentlv/core/bytes.hpp"
 #include "opentlv/core/endian.hpp"
 #include "opentlv/core/field/fixed.h"
@@ -25,22 +26,22 @@ struct fixed_length {
     byte_order order = byte_order::unknown;
 };
 
-[[nodiscard]] constexpr opentlv_fixed_identifier_t to_c(fixed_identifier field) noexcept
+OPENTLV_NODISCARD constexpr opentlv_fixed_identifier_t to_c(fixed_identifier field) noexcept
 {
     return {field.size};
 }
 
-[[nodiscard]] constexpr fixed_identifier from_c(opentlv_fixed_identifier_t field) noexcept
+OPENTLV_NODISCARD constexpr fixed_identifier from_c(opentlv_fixed_identifier_t field) noexcept
 {
     return {field.size};
 }
 
-[[nodiscard]] constexpr opentlv_fixed_length_t to_c(fixed_length field) noexcept
+OPENTLV_NODISCARD constexpr opentlv_fixed_length_t to_c(fixed_length field) noexcept
 {
     return {field.size, to_c(field.order)};
 }
 
-[[nodiscard]] constexpr fixed_length from_c(opentlv_fixed_length_t field) noexcept
+OPENTLV_NODISCARD constexpr fixed_length from_c(opentlv_fixed_length_t field) noexcept
 {
     return {field.size, from_c(field.byte_order)};
 }
@@ -50,8 +51,8 @@ struct fixed_length {
  * for those outputs. Truncation sets consumed to the input size and preserves length.
  * An invalid field or a null input with nonzero size preserves both outputs.
  */
-[[nodiscard]] inline result read_length(const fixed_length &field, length_view input,
-                                        logical_size &length, std::size_t &consumed) noexcept
+OPENTLV_NODISCARD inline result read_length(const fixed_length &field, length_view input,
+                                            logical_size &length, std::size_t &consumed) noexcept
 {
     const auto config = to_c(field);
     return from_c(opentlv_fixed_length_read(&config, input.data, input.size, &length, &consumed));
@@ -63,8 +64,9 @@ struct fixed_length {
  * zero-size destination has insufficient capacity for any valid field. All errors
  * preserve the output bytes and written.
  */
-[[nodiscard]] inline result write_length(const fixed_length &field, logical_size length,
-                                         mutable_byte_view output, std::size_t &written) noexcept
+OPENTLV_NODISCARD inline result write_length(const fixed_length &field, logical_size length,
+                                             mutable_byte_view output,
+                                             std::size_t &written) noexcept
 {
     const auto config = to_c(field);
     return from_c(opentlv_fixed_length_write(&config, length, output.data, output.size, &written));

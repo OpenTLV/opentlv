@@ -546,7 +546,7 @@ C++17 wrappers of [#125](https://github.com/OpenTLV/opentlv/issues/125)
 follow the [Document requirements](document.md#c17-requirements). A
 move-only builder owner calls `opentlv_document_builder_destroy` in its
 destructor. Parsing and finishing hand the document to a document owner.
-Wrapper operations are `noexcept` and return `[[nodiscard]] opentlv::result`.
+Wrapper operations are `noexcept` and return `OPENTLV_NODISCARD opentlv::result`.
 
 ## Compatibility
 

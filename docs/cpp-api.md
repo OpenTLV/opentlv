@@ -401,8 +401,8 @@ builder. The same destructor also cleans up an abandoned build.
 
 ### Fallible construction
 
-Use an infallible default constructor and an explicit `[[nodiscard]]`,
-`noexcept` operation returning `opentlv::result`. For caller-stored cursors,
+Use an infallible default constructor and an explicit `noexcept` operation
+returning `opentlv::result`. Mark it with `OPENTLV_NODISCARD`. For caller-stored cursors,
 use the existing `init` member. Check it before using the cursor. A failed
 first call permits a retry, and a failed reinitialization preserves the
 active stream. This lets even an immovable tree cursor initialize in place.
@@ -419,6 +419,7 @@ This application-side factory illustrates the contract with the source
 build's `OpenTLV::document` target. The owner itself needs no allocation.
 
 ```cpp
+#include <opentlv/core/attributes.h>
 #include <opentlv/core/result.hpp>
 #include <opentlv/document/document.h>
 #include <memory>
@@ -432,8 +433,8 @@ struct document_deleter {
 
 using document_owner = std::unique_ptr<opentlv_document_t, document_deleter>;
 
-[[nodiscard]] opentlv::result create_document(const opentlv_document_options_t &options,
-                                              document_owner &out) noexcept
+OPENTLV_NODISCARD opentlv::result create_document(const opentlv_document_options_t &options,
+                                                  document_owner &out) noexcept
 {
     opentlv_document_t *created = nullptr;
     const auto code = opentlv_document_create(&options, &created);
@@ -446,8 +447,9 @@ using document_owner = std::unique_ptr<opentlv_document_t, document_deleter>;
 
 ## Results and exceptions
 
-Checked C++ operations, including cursor initialization, are `[[nodiscard]]`
-and `noexcept`. Their `opentlv::result` return value preserves the C result code.
+Use `OPENTLV_NODISCARD` from `opentlv/core/attributes.h` in both C and C++
+declarations whose results should be checked. Checked C++ operations are
+`noexcept`. Their `opentlv::result` return value preserves the C result code.
 For example, a reader returns `opentlv::result::end` at an element boundary and
 `opentlv::result::truncated` when input ends inside an element. No exception
 may cross the C ABI. The [error-handling contract](error-handling.md)

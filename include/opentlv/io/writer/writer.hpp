@@ -4,6 +4,7 @@
 #ifndef OPENTLV_IO_WRITER_WRITER_HPP
 #define OPENTLV_IO_WRITER_WRITER_HPP
 
+#include "opentlv/core/attributes.h"
 #include "opentlv/core/bytes.hpp"
 #include "opentlv/core/formats/fixed.hpp"
 #include "opentlv/io/detail/diagnostic_access.hpp"
@@ -17,9 +18,9 @@ namespace opentlv {
  * Keep source bytes disjoint from the destination range and store the
  * count and optional diagnostic separately from all buffers and inputs.
  */
-[[nodiscard]] inline result write(const fixed_format &format, mutable_byte_view output,
-                                  const element_view &element, std::size_t &written,
-                                  diagnostic *details = nullptr) noexcept
+OPENTLV_NODISCARD inline result write(const fixed_format &format, mutable_byte_view output,
+                                      const element_view &element, std::size_t &written,
+                                      diagnostic *details = nullptr) noexcept
 {
     const auto config = to_c(format);
     const auto source = to_c(element);
@@ -35,7 +36,7 @@ public:
     writer &operator=(const writer &) = delete;
 
     /** Copy the format and borrow output. Failure preserves the current stream. */
-    [[nodiscard]] result init(const fixed_format &format, mutable_byte_view output) noexcept
+    OPENTLV_NODISCARD result init(const fixed_format &format, mutable_byte_view output) noexcept
     {
         const auto config = to_c(format);
         return from_c(opentlv_writer_init(&cursor_, output.data, output.size, &config));
@@ -46,7 +47,8 @@ public:
      * being written and the diagnostic outside the cursor, element and buffers.
      * Failure preserves the position and bytes.
      */
-    [[nodiscard]] result write(const element_view &element, diagnostic *details = nullptr) noexcept
+    OPENTLV_NODISCARD result write(const element_view &element,
+                                   diagnostic *details = nullptr) noexcept
     {
         // A successfully initialized Fixed TLV format has a nonzero tag width.
         if (cursor_.format.identifier.size == 0) {
@@ -58,8 +60,8 @@ public:
             details, &cursor_, &source);
     }
 
-    [[nodiscard]] std::size_t position() const noexcept { return cursor_.pos; }
-    [[nodiscard]] fixed_format format() const noexcept { return from_c(cursor_.format); }
+    OPENTLV_NODISCARD std::size_t position() const noexcept { return cursor_.pos; }
+    OPENTLV_NODISCARD fixed_format format() const noexcept { return from_c(cursor_.format); }
 
 private:
     opentlv_writer_t cursor_{};

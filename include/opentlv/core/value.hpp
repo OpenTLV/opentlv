@@ -4,6 +4,7 @@
 #ifndef OPENTLV_CORE_VALUE_HPP
 #define OPENTLV_CORE_VALUE_HPP
 
+#include "opentlv/core/attributes.h"
 #include "opentlv/core/size.hpp"
 #include "opentlv/core/value.h"
 #include <cstdint>
@@ -16,26 +17,26 @@ struct value_view {
     logical_size size = 0;
 };
 
-[[nodiscard]] constexpr opentlv_value_t to_c(value_view value) noexcept
+OPENTLV_NODISCARD constexpr opentlv_value_t to_c(value_view value) noexcept
 {
     return {value.data, value.size};
 }
 
-[[nodiscard]] constexpr value_view from_c(opentlv_value_t value) noexcept
+OPENTLV_NODISCARD constexpr value_view from_c(opentlv_value_t value) noexcept
 {
     return {value.data, value.size};
 }
 
 /** Check the pointer and native representability. The caller guarantees the readable extent. */
-[[nodiscard]] inline result validate(const value_view &value) noexcept
+OPENTLV_NODISCARD inline result validate(const value_view &value) noexcept
 {
     const auto native = to_c(value);
     return from_c(opentlv_value_validate(&native));
 }
 
 /** Set out to a checked borrowed view on success. Empty views may have a null pointer. */
-[[nodiscard]] inline result make_value_view(const std::uint8_t *data, logical_size size,
-                                            value_view &out) noexcept
+OPENTLV_NODISCARD inline result make_value_view(const std::uint8_t *data, logical_size size,
+                                                value_view &out) noexcept
 {
     opentlv_value_t native;
     const auto code = opentlv_value_init(data, size, &native);

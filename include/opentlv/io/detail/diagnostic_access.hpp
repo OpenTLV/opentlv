@@ -4,6 +4,7 @@
 #ifndef OPENTLV_IO_DETAIL_DIAGNOSTIC_ACCESS_HPP
 #define OPENTLV_IO_DETAIL_DIAGNOSTIC_ACCESS_HPP
 
+#include "opentlv/core/attributes.h"
 #include "opentlv/core/diagnostic.hpp"
 
 namespace opentlv::detail {
@@ -12,7 +13,7 @@ class diagnostic_access {
 public:
     // The C operation fills every diagnostic field on success, end and error.
     template<auto Operation, typename... Args>
-    [[nodiscard]] static result call(diagnostic *details, Args... args) noexcept
+    OPENTLV_NODISCARD static result call(diagnostic *details, Args... args) noexcept
     {
         if (!details) {
             return from_c(Operation(args..., nullptr));

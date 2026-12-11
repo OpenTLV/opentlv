@@ -77,8 +77,8 @@ where several failures are possible.
 
 ## C++ policy and compatibility
 
-Checked C++ operations return `[[nodiscard]] opentlv::result` and are
-`noexcept`. Callers can use them with exceptions disabled. Use `from_c` and
+Checked C++ operations are marked `OPENTLV_NODISCARD`, return `opentlv::result`
+and are `noexcept`. Callers can use them with exceptions disabled. Use `from_c` and
 `to_c` to preserve the code across wrappers. Keep fallible acquisition
 explicit and publish ownership only on success. A destructor releases an
 acquired resource. Any finalization whose outcome matters to the caller

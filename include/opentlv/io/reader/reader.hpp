@@ -4,6 +4,7 @@
 #ifndef OPENTLV_IO_READER_READER_HPP
 #define OPENTLV_IO_READER_READER_HPP
 
+#include "opentlv/core/attributes.h"
 #include "opentlv/core/bytes.hpp"
 #include "opentlv/core/formats/fixed.hpp"
 #include "opentlv/io/detail/diagnostic_access.hpp"
@@ -17,8 +18,9 @@ namespace opentlv {
  * outputs separately from each other and the input. Keep the input bytes
  * alive and unchanged through the last use of the returned view.
  */
-[[nodiscard]] inline result read(const fixed_format &format, byte_view input, element_view &element,
-                                 std::size_t &consumed, diagnostic *details = nullptr) noexcept
+OPENTLV_NODISCARD inline result read(const fixed_format &format, byte_view input,
+                                     element_view &element, std::size_t &consumed,
+                                     diagnostic *details = nullptr) noexcept
 {
     const auto config = to_c(format);
     opentlv_element_t native_element;
@@ -38,7 +40,7 @@ public:
     /** Borrow the input, copy the format and start at byte zero. Failure
      * preserves the current stream and position.
      */
-    [[nodiscard]] result init(const fixed_format &format, byte_view input) noexcept
+    OPENTLV_NODISCARD result init(const fixed_format &format, byte_view input) noexcept
     {
         const auto config = to_c(format);
         return from_c(opentlv_reader_init(&cursor_, input.data, input.size, &config));
@@ -49,7 +51,7 @@ public:
      * each other and the input. A supplied diagnostic is refreshed on every
      * call and its offset is relative to the beginning of the stream.
      */
-    [[nodiscard]] result next(element_view &element, diagnostic *details = nullptr) noexcept
+    OPENTLV_NODISCARD result next(element_view &element, diagnostic *details = nullptr) noexcept
     {
         opentlv_element_t native_element;
         const auto code = detail::diagnostic_access::call<opentlv_reader_next_with_diagnostic>(
@@ -60,10 +62,10 @@ public:
         return code;
     }
 
-    [[nodiscard]] std::size_t position() const noexcept { return cursor_.pos; }
+    OPENTLV_NODISCARD std::size_t position() const noexcept { return cursor_.pos; }
 
     /** Return the saved format by value, for example to initialize another stream. */
-    [[nodiscard]] fixed_format format() const noexcept { return from_c(cursor_.format); }
+    OPENTLV_NODISCARD fixed_format format() const noexcept { return from_c(cursor_.format); }
 
 private:
     opentlv_reader_t cursor_{};
