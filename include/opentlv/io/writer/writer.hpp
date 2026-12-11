@@ -50,7 +50,8 @@ public:
     {
         // A successfully initialized Fixed TLV format has a nonzero tag width.
         if (cursor_.format.identifier.size == 0) {
-            return detail::diagnostic_access::uninitialized(details);
+            detail::diagnostic_access::report_uninitialized(details);
+            return result::invalid_arg;
         }
         const auto source = to_c(element);
         return detail::diagnostic_access::call<opentlv_writer_write_with_diagnostic>(

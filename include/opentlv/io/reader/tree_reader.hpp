@@ -45,7 +45,8 @@ public:
     [[nodiscard]] result next(event &event, diagnostic *details = nullptr) noexcept
     {
         if (!initialized()) {
-            return detail::diagnostic_access::uninitialized(details);
+            detail::diagnostic_access::report_uninitialized(details);
+            return result::invalid_arg;
         }
         opentlv_event_t native_event;
         const auto code = detail::diagnostic_access::call<opentlv_tree_reader_next_with_diagnostic>(

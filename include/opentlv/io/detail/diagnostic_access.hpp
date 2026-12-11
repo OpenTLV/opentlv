@@ -23,12 +23,11 @@ public:
         return from_c(code);
     }
 
-    [[nodiscard]] static result uninitialized(diagnostic *details) noexcept
+    static void report_uninitialized(diagnostic *details) noexcept
     {
         if (details) {
             *details = {result::invalid_arg};
         }
-        return result::invalid_arg;
     }
 };
 

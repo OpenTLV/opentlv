@@ -46,7 +46,8 @@ public:
     [[nodiscard]] result write(const event &event, diagnostic *details = nullptr) noexcept
     {
         if (!initialized()) {
-            return detail::diagnostic_access::uninitialized(details);
+            detail::diagnostic_access::report_uninitialized(details);
+            return result::invalid_arg;
         }
         const auto source = to_c(event);
         return detail::diagnostic_access::call<opentlv_tree_writer_write_with_diagnostic>(
