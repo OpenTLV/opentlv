@@ -295,24 +295,21 @@ The Tree Reader [requires complete input](structural-io.md#input-and-output-poli
 in one buffer and does not resume inside an element. The builder does not
 change that: it resumes between events, never inside an element's bytes.
 The reader publishes a root's first event only when the whole root lies in
-its buffer. It returns `OPENTLV_ERR_TRUNCATED` only for a root, before any of
-that root's events, and leaves `reader.pos` at the root's first byte. A
-stream of roots that arrives in chunks can therefore be imported one
-complete root at a time:
+its buffer. When framing finds an incomplete root, `reader.pos` points to
+its first byte and the diagnostic identifies the incomplete tag, length or
+value. A classifier can also return `OPENTLV_ERR_TRUNCATED` for a complete
+element at any depth. Its diagnostic field is `OPENTLV_DIAGNOSTIC_FIELD_NONE`.
 
 1. Create one builder.
-2. Read the buffered bytes with a Tree Reader and pass each event to the
-   builder.
-3. After `OPENTLV_END` or `OPENTLV_ERR_TRUNCATED`, every root before `reader.pos`
-   has been added and no node is open. Keep the bytes from `reader.pos`,
-   append the next chunk, and initialize a reader on that buffer.
-4. At the end of the stream, finish the builder. Bytes still kept belong to
-   a root that never completed and was never added.
-
-Every other reader result, such as `OPENTLV_ERR_NESTING` or `OPENTLV_ERR_DEPTH`, is
-final, because more input cannot repair a complete parent. Destroy the
-builder. The recipe relies on the reader's own `OPENTLV_ERR_TRUNCATED`, so a
-classifier used this way must reject tags with a different result.
+2. Read with `opentlv_tree_reader_next_with_diagnostic` and pass each event to
+   the builder. Propagate any builder error immediately.
+3. On reader exhaustion or reader truncation with a measured field, every
+   root before `reader.pos` has been added and no node is open. Keep the bytes
+   from `reader.pos`, append the next chunk, and initialize a reader on that
+   buffer. Propagate all other reader failures, including classifier rejection.
+4. At the end of the stream, finish the builder if all bytes were consumed.
+   Treat a remaining partial root as incomplete input. Destroy the builder
+   on every exit.
 
 The buffer must hold the largest root, because the reader frames a root
 only when it is complete. The header of an incomplete root is framed again
@@ -346,11 +343,23 @@ static opentlv_result_t add_roots(opentlv_document_builder_t *builder, const ope
     opentlv_event_t event;
     opentlv_result_t result = opentlv_tree_reader_init(&reader, buffer, *size, &options->format,
                                                &options->classifier, frames, capacity);
-    while (result == OPENTLV_OK && (result = opentlv_tree_reader_next(&reader, &event)) == OPENTLV_OK) {
-        result = opentlv_document_builder_add(builder, &event);
+    if (result != OPENTLV_OK) {
+        return result;
     }
-    if (result != OPENTLV_END && result != OPENTLV_ERR_TRUNCATED) {
-        return result; /* Final. The caller destroys the builder. */
+    for (;;) {
+        opentlv_diagnostic_t diagnostic;
+        result = opentlv_tree_reader_next_with_diagnostic(&reader, &event, &diagnostic);
+        if (result == OPENTLV_END ||
+            (result == OPENTLV_ERR_TRUNCATED && diagnostic.field != OPENTLV_DIAGNOSTIC_FIELD_NONE)) {
+            break;
+        }
+        if (result != OPENTLV_OK) {
+            return result;
+        }
+        result = opentlv_document_builder_add(builder, &event);
+        if (result != OPENTLV_OK) {
+            return result;
+        }
     }
     /* No node is open. Keep the bytes of an incomplete root for the next chunk. */
     memmove(buffer, buffer + reader.pos, *size - reader.pos);

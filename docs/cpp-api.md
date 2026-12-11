@@ -376,7 +376,8 @@ Checked C++ operations, including cursor initialization, are `[[nodiscard]]`
 and `noexcept`. Their `opentlv::result` return value preserves the C result code.
 For example, a reader returns `opentlv::result::end` at an element boundary and
 `opentlv::result::truncated` when input ends inside an element. No exception
-may cross the C ABI.
+may cross the C ABI. The [error-handling contract](error-handling.md)
+defines the policy for throwing overloads and fallible resource acquisition.
 
 Use `opentlv::category(code)` to group results that share recovery logic.
 For logging, `opentlv::result_string(code)` returns a read-only C string valid
@@ -396,13 +397,17 @@ for the lifetime of the program. Both lookups accept codes representable by
 
 Pass an optional `opentlv::diagnostic` pointer to a one-shot read or write,
 `next` on either reader, or `write` on either writer for byte-level details. Its `result`
-matches the return value on every call. On truncation, `field` is
-`diagnostic_field::tag`, `diagnostic_field::length` or `diagnostic_field::value`. A short write sets
-`diagnostic_field::element`. The `std::size_t offset` gives the start of that field
+matches the return value on every call. When the reader measures an incomplete
+field, `field` is
+`diagnostic_field::tag`, `diagnostic_field::length` or `diagnostic_field::value`
+on truncation or when a child exceeds its parent. In the latter case,
+availability ends at the parent's boundary. An insufficient output buffer
+sets `diagnostic_field::element`. The `std::size_t offset` gives the start of that field
 or element relative to the one-shot buffer or the original cursor buffer.
 The `std::uintmax_t required` and `available` counts give its full byte
-size and the bytes available at that offset. Every other result sets
-`diagnostic_field::none` and zeros all three counts.
+size and the bytes available at that offset. When no field was measured,
+the diagnostic reports `diagnostic_field::none` with zero offset and counts.
+This includes classifier rejection, even if the classifier returns `truncated`.
 
 For example, if an append starts at offset 4 and needs five bytes but only
 two remain, the diagnostic contains `opentlv::result::buffer_too_short`,
