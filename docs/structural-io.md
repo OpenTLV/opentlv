@@ -178,13 +178,13 @@ writer's output capacity bound the number of elements in a stream.
 For v0.2.0, the reader requires the complete input in one bounded buffer,
 as the flat reader does. It does not resume a stream across separate chunks.
 
-- `OPENTLV_ERR_TRUNCATED` is reported only for a root element that extends
-  past the end of the input. The reader detects it before publishing the
-  root's `BEGIN` or `ELEMENT`, with the same diagnostic as a flat read.
+- When a root extends past the end of the input, framing returns
+  `OPENTLV_ERR_TRUNCATED` before publishing its `BEGIN` or `ELEMENT`.
+  The diagnostic identifies the incomplete field, as in a flat read.
 - A child that extends past its parent's value returns `OPENTLV_ERR_NESTING`,
   even when more input follows. No additional input can repair a complete
   parent that declares too few bytes.
-- After `OPENTLV_ERR_TRUNCATED`, reinitialize the cursor with a buffer that
+- After framing detects an incomplete root, reinitialize the cursor with a buffer that
   holds more of the stream. Traversal then restarts at offset 0. A
   [Document builder](document-import.md#resuming-across-buffers) keeps the
   roots read before the truncated one.
@@ -202,7 +202,11 @@ Every result other than `OPENTLV_OK` preserves the cursor position, the workspac
 the event output and every destination byte. Repeating the call without
 changing its inputs gives the same result.
 
-| Result | Reader | Writer |
+A classifier can independently return any of the error codes below. The
+reader and writer propagate that error with field `OPENTLV_DIAGNOSTIC_FIELD_NONE`,
+even when the rejected tag lies inside a complete parent.
+
+| Result | Reader checks | Writer checks |
 | --- | --- | --- |
 | `OPENTLV_END` | The input is exhausted with no element open. | Not returned. |
 | `OPENTLV_ERR_TRUNCATED` | A root element extends past the input. | Not returned. |
@@ -212,7 +216,6 @@ changing its inputs gives the same result.
 | `OPENTLV_ERR_INVALID_TAG_SIZE` | Not returned for input. | The event's tag width differs from the format. |
 | `OPENTLV_ERR_INVALID_LENGTH` | Not returned for input. | A payload exceeds its length field, or the outermost open value would exceed it. |
 | `OPENTLV_ERR_BUFFER_TOO_SHORT` | Not returned. | The tag and reserved length of a `BEGIN`, or a complete `ELEMENT`, do not fit. |
-| Classifier error | Returned unchanged. | Returned unchanged. |
 
 Other argument, format and size errors follow the flat reader and writer.
 The reader checks each element in this order: framing within its parent
@@ -228,14 +231,14 @@ operations, and classifiers that choose them, return these codes. A
 [Document](document.md#failure-precedence) also returns `OPENTLV_ERR_DEPTH` for
 its depth limit.
 
-Optional diagnostics use the existing `opentlv_diagnostic_t`. Truncation and
-nesting errors report `OPENTLV_DIAGNOSTIC_FIELD_TAG`, `OPENTLV_DIAGNOSTIC_FIELD_LENGTH` or
-`OPENTLV_DIAGNOSTIC_FIELD_VALUE`. The offset is measured from the start of the input. The
-`required` and `available` counts cover the bytes up to the end of the
-parent or input. A short output reports `OPENTLV_DIAGNOSTIC_FIELD_ELEMENT` at the
-proposed write, with the bytes that step needs and the capacity that
-remains. Every other result reports `OPENTLV_DIAGNOSTIC_FIELD_NONE` with zero offset and
-counts.
+When framing detects an incomplete field, the optional `opentlv_diagnostic_t`
+identifies it as `OPENTLV_DIAGNOSTIC_FIELD_TAG`, `OPENTLV_DIAGNOSTIC_FIELD_LENGTH`
+or `OPENTLV_DIAGNOSTIC_FIELD_VALUE`. The offset is relative to the start of the
+input. The required count is the full field size. The available count ends at
+the input or parent boundary. When a write exceeds the remaining capacity,
+the field is `OPENTLV_DIAGNOSTIC_FIELD_ELEMENT` at the proposed write, with the
+bytes that step needs and the capacity that remains. Whenever the field is
+`OPENTLV_DIAGNOSTIC_FIELD_NONE`, the offset and both counts are zero.
 
 In the [example](#example), the input `20 03 01 02 AA BB` returns a
 `BEGIN` for `20`, then `OPENTLV_ERR_NESTING`. The child's value starts at
@@ -274,7 +277,7 @@ Treat the cursor's fields as read-only. `pos` is the offset of the next
 element, or the end of the innermost open value before its `END`. `depth`
 counts the open elements. Initialization never reads the input, calls the
 classifier or writes the workspace. A failed initialization leaves the
-previous cursor unchanged. To restart after `OPENTLV_ERR_TRUNCATED`, pass
+previous cursor unchanged. To restart after framing finds an incomplete root, pass
 `&reader.format` and `&reader.classifier` to `opentlv_tree_reader_init` with a
 buffer that holds more of the stream.
 
