@@ -114,6 +114,24 @@ TEST(CppTreeReader, MatchesCEventsResultsAndDiagnostics)
     }
 }
 
+TEST(CppTreeReader, ReportsClassifierTruncationWithoutFieldCounts)
+{
+    const bytes input{0x01, 0x00};
+    const auto reject = [](opentlv::tag_view, opentlv::kind &) noexcept {
+        return opentlv::result::truncated;
+    };
+    opentlv::tree_reader reader;
+    ASSERT_EQ(opentlv::result::ok,
+              reader.init(one_byte, {input.data(), input.size()}, opentlv::classifier{reject}, {}));
+
+    auto event = stale_event;
+    auto details = stale;
+    EXPECT_EQ(opentlv::result::truncated, reader.next(event, &details));
+    ExpectDiagnostic({OPENTLV_ERR_TRUNCATED, OPENTLV_DIAGNOSTIC_FIELD_NONE, 0, 0, 0}, details);
+    ExpectEvent(opentlv::to_c(stale_event), event);
+    EXPECT_EQ(0u, reader.position());
+}
+
 TEST(CppTreeReader, SkipsTheRemainingChildrenLikeC)
 {
     const bytes input{0x20, 0x06, 0x01, 0x00, 0x21, 0x02, 0x02, 0x00, 0x03, 0x00};

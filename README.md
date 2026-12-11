@@ -7,7 +7,9 @@ OpenTLV is a C99 library under development for processing type-length-value
 convert fixed-width lengths, and measure encoded sizes.
 The [fixed TLV data model](docs/fixed-tlv.md) gives the wire layout and size
 limits. [Result categories and diagnostics](docs/fixed-tlv.md#result-categories-and-diagnostics)
-show how to locate an incomplete field or size a write retry.
+show how to locate an incomplete field or size a write retry. The
+[error-handling contract](docs/error-handling.md) covers result propagation,
+failure state and recovery across Core, IO and Document.
 The [architecture guide](docs/architecture.md)
 describes the Core and IO modules, buffer ownership, API stability, and how
 to check the headers. The [structural contracts](docs/structural-io.md)

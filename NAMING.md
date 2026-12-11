@@ -166,9 +166,10 @@ Unprefixed public names also avoid other common platform macros, such as
 `destroy`, and every acquiring `init` with `deinit`. In C++, a class that
 owns a created object calls `destroy` in its destructor. Copying such a
 class uses the C `copy` operation if there is one. Otherwise the class
-cannot be copied. How fallible construction is reported is decided in
-[#161](https://github.com/OpenTLV/opentlv/issues/161) after
-[#162](https://github.com/OpenTLV/opentlv/issues/162).
+cannot be copied. Fallible construction follows the
+[error-handling contract](docs/error-handling.md#c-policy-and-compatibility).
+The choice of construction interface belongs to the
+[C++17 RAII contract](https://github.com/OpenTLV/opentlv/issues/161).
 
 ## Headers
 
