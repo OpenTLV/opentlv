@@ -77,6 +77,15 @@ allocator chosen when a document is created. See
 when to reuse or release them. A format descriptor only needs to survive
 the one-shot operation or cursor initialization that receives it.
 
+The [C ownership and lifecycle contracts](c-ownership-lifecycle.md) define
+the shared rules for shallow views, caller-owned `init` objects,
+library-owned `create` objects, copy and transfer semantics, failure cleanup,
+and the public API audit. Use `destroy` for every successful Document or
+builder creation, but use no `deinit` for current Core and IO objects: their
+`init` functions acquire no library resource. The C++17 owner behavior for
+callers is separate from the C storage contract and is documented in
+[C++ ownership and lifetimes](cpp-api.md#ownership-and-lifetimes).
+
 - **Views.** Copying a tag, encoded length, value or element descriptor, including
   converting it between C and C++, copies its pointers and counts. The source
   descriptor can go out of scope. Keep the backing bytes alive, at the same
