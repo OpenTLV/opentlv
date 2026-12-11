@@ -32,15 +32,16 @@ static opentlv_result_t stored_kind(void *context, const opentlv_tag_t *tag, ope
     return OPENTLV_OK;
 }
 
-static opentlv_event_kind_t opening(const opentlv_document_node_t *node)
+OPENTLV_NODISCARD static opentlv_event_kind_t opening(const opentlv_document_node_t *node)
 {
     return node->kind == OPENTLV_KIND_CONSTRUCTED ? OPENTLV_EVENT_KIND_BEGIN
                                                   : OPENTLV_EVENT_KIND_ELEMENT;
 }
 
 /* Claim or release a frame for one event and write it, if the pass writes. */
-static opentlv_result_t visit(walk_t *walk, const opentlv_document_t *document,
-                              const opentlv_document_node_t *node, opentlv_event_kind_t kind)
+OPENTLV_NODISCARD static opentlv_result_t visit(walk_t *walk, const opentlv_document_t *document,
+                                                const opentlv_document_node_t *node,
+                                                opentlv_event_kind_t kind)
 {
     if (kind == OPENTLV_EVENT_KIND_BEGIN) {
         if (walk->depth == walk->limit) {
@@ -67,8 +68,8 @@ static opentlv_result_t visit(walk_t *walk, const opentlv_document_t *document,
 }
 
 /* Visit the events of root and its descendants without recursion. */
-static opentlv_result_t walk_subtree(walk_t *walk, const opentlv_document_t *document,
-                                     const opentlv_document_node_t *root)
+OPENTLV_NODISCARD static opentlv_result_t
+walk_subtree(walk_t *walk, const opentlv_document_t *document, const opentlv_document_node_t *root)
 {
     const opentlv_document_node_t *node = root;
     opentlv_event_kind_t kind = opening(root);
@@ -98,9 +99,10 @@ static opentlv_result_t walk_subtree(walk_t *walk, const opentlv_document_t *doc
  * Visit root, then each following root when all is set, unless an earlier
  * step has failed. A failed depth pass therefore skips the writing pass.
  */
-static opentlv_result_t walk_roots(walk_t *walk, const opentlv_document_t *document,
-                                   const opentlv_document_node_t *root, int all,
-                                   opentlv_result_t result)
+OPENTLV_NODISCARD static opentlv_result_t walk_roots(walk_t *walk,
+                                                     const opentlv_document_t *document,
+                                                     const opentlv_document_node_t *root, int all,
+                                                     opentlv_result_t result)
 {
     while (result == OPENTLV_OK && root) {
         result = walk_subtree(walk, document, root);
@@ -114,9 +116,10 @@ static opentlv_result_t walk_roots(walk_t *walk, const opentlv_document_t *docum
  * Every node contributes one header, so a header wider or narrower by d
  * bytes changes an encoding by d bytes per node.
  */
-static opentlv_result_t measure(const opentlv_document_t *document,
-                                const opentlv_document_node_t *node,
-                                const opentlv_fixed_format_t *format, size_t *size)
+OPENTLV_NODISCARD static opentlv_result_t measure(const opentlv_document_t *document,
+                                                  const opentlv_document_node_t *node,
+                                                  const opentlv_fixed_format_t *format,
+                                                  size_t *size)
 {
     size_t header;
     const opentlv_result_t result = opentlv_fixed_format_header_size(format, &header);

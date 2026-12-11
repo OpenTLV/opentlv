@@ -8,10 +8,9 @@
 #include <string.h>
 
 /* Both entry points supply a valid count pointer and a bounded output slice. */
-static opentlv_result_t write_element(uint8_t *data, size_t capacity,
-                                      const opentlv_fixed_format_t *format,
-                                      const opentlv_element_t *element, size_t *written,
-                                      opentlv_diagnostic_t *diagnostic)
+OPENTLV_NODISCARD static opentlv_result_t
+write_element(uint8_t *data, size_t capacity, const opentlv_fixed_format_t *format,
+              const opentlv_element_t *element, size_t *written, opentlv_diagnostic_t *diagnostic)
 {
     size_t required;
     opentlv_result_t result = opentlv_fixed_format_element_size(format, element, &required);

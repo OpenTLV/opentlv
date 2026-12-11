@@ -16,10 +16,9 @@
  * under parent, then allocate an unlinked copy. removed is the encoded size
  * of the subtree that a replacement drops, or zero for an insertion.
  */
-static opentlv_result_t create_checked(opentlv_document_t *document,
-                                       const opentlv_document_node_t *parent,
-                                       const opentlv_element_t *element, size_t removed,
-                                       opentlv_document_node_t **node)
+OPENTLV_NODISCARD static opentlv_result_t
+create_checked(opentlv_document_t *document, const opentlv_document_node_t *parent,
+               const opentlv_element_t *element, size_t removed, opentlv_document_node_t **node)
 {
     size_t added;
     opentlv_result_t result = opentlv_fixed_format_element_size(&document->format, element, &added);

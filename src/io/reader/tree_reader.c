@@ -6,13 +6,14 @@
 #include "../internal/diagnostic.h"
 
 /* Every cursor operation needs the input and, below its capacity, the workspace. */
-static int missing_storage(const opentlv_tree_reader_t *reader)
+OPENTLV_NODISCARD static int missing_storage(const opentlv_tree_reader_t *reader)
 {
     return (!reader->data && reader->size != 0) || (!reader->frames && reader->capacity != 0);
 }
 
 /* Bound the next read by the innermost open value, or by the input at depth zero. */
-static opentlv_result_t current_limit(const opentlv_tree_reader_t *reader, size_t *limit)
+OPENTLV_NODISCARD static opentlv_result_t current_limit(const opentlv_tree_reader_t *reader,
+                                                        size_t *limit)
 {
     if (reader->depth > reader->capacity) {
         return OPENTLV_ERR_INVALID_ARG;
@@ -29,8 +30,9 @@ static opentlv_result_t current_limit(const opentlv_tree_reader_t *reader, size_
 }
 
 /* Repeat the BEGIN of the innermost open element from its frame and close it. */
-static opentlv_result_t close_element(opentlv_tree_reader_t *reader, opentlv_event_t *event,
-                                      opentlv_diagnostic_t *diagnostic)
+OPENTLV_NODISCARD static opentlv_result_t close_element(opentlv_tree_reader_t *reader,
+                                                        opentlv_event_t *event,
+                                                        opentlv_diagnostic_t *diagnostic)
 {
     size_t header_size;
     const opentlv_result_t result = opentlv_fixed_format_header_size(&reader->format, &header_size);

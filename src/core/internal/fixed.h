@@ -7,8 +7,8 @@
 #include "opentlv/core/field/fixed.h"
 
 /* The field is valid and data contains at least field.size readable bytes. */
-static inline opentlv_size_t opentlv_fixed_length_decode(opentlv_fixed_length_t field,
-                                                         const uint8_t *data)
+OPENTLV_NODISCARD static inline opentlv_size_t
+opentlv_fixed_length_decode(opentlv_fixed_length_t field, const uint8_t *data)
 {
     opentlv_size_t length;
     if (field.byte_order == OPENTLV_BYTE_ORDER_LITTLE_ENDIAN) {

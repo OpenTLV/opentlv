@@ -8,7 +8,7 @@ struct result_info {
     const char *message;
 };
 
-static struct result_info describe(opentlv_result_t result)
+OPENTLV_NODISCARD static struct result_info describe(opentlv_result_t result)
 {
     switch (result) {
     case OPENTLV_OK:
