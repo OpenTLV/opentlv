@@ -153,11 +153,15 @@ Every fallible object operation has a documented failure state:
 - A Tree Reader workspace passed to `opentlv_document_parse` has unspecified
   contents after the call, including failure.
 
-Callbacks are reentrant constraints, not cleanup routines. The allocator
-must not fall back or retry a request after allocation failure, and must
-return normally. The classifier must not call the Document or builder that
-invoked it. C callbacks must not throw or leave by `longjmp`; C++ adapters
-must catch exceptions at the callback boundary.
+Callbacks are subject to reentrancy and lifetime constraints, not cleanup
+routines. If `allocate` returns null, the Document operation returns
+`OPENTLV_ERR_ALLOCATION` without retrying that request or falling back to a
+different allocator; how the callback itself obtains memory is the caller's
+choice. The allocator callback must not call the Document that invoked it.
+A classifier must not call the Tree Reader or Tree Writer that invoked it,
+or the Document or builder that invoked it. Document callbacks must return
+normally: leaving one with `longjmp` or an exception is undefined behavior.
+C++ adapters must catch exceptions at the callback boundary.
 
 The caller is responsible for cleanup of caller-provided storage and for
 not using a view after backing storage is mutated or released. The library
