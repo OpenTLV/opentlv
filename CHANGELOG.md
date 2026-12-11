@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Defined the [C++17 ownership and construction contracts](docs/cpp-api.md#ownership-and-lifetimes) for borrowed cursors and owning handles, including copy, move, destruction and acquisition failure. (#161)
 - Documented how C99 and C++17 callers handle results, request byte diagnostics and retry failed operations across Core, IO and Document. See the [error-handling contract](docs/error-handling.md). (#162)
 - Defined the C ownership and lifecycle contracts for borrowed views, caller-owned initialization and library-owned creation and destruction, including copy and transfer semantics, failure cleanup and an audited API inventory. (#160)
 - Added end-to-end verification for Document import, wire edits, source locations and encoding, with literal vectors, damaged input and an allocation failure at every point, plus import and location benchmarks. (#152)

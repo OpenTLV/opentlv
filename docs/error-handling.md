@@ -98,8 +98,8 @@ The reserved C result spellings are documented in the [naming conventions](../NA
 Two differences matter when adopting this contract. Document parsing returns
 the result alone. For field-level framing diagnostics during import, feed
 Tree Reader events to a builder. Document also exposes a C interface to
-C++17 callers. Future owning wrappers must preserve its failure and transfer
-guarantees when selecting their construction interface.
+C++17 callers. A [C++ owning factory](cpp-api.md#fallible-construction)
+preserves the Document creation result and replaces the output owner only on success.
 
 This policy requires no caller migration or change to exported signatures,
 enum values, diagnostic layouts or C++ overload resolution. Future proposals

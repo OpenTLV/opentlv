@@ -117,10 +117,9 @@ it after destruction.
 | Builder | The opaque pointer is not a copyable C value. | `destroy` cancels the build and releases unfinished storage; a published Document is independent. |
 
 No public C API currently makes an independently allocated copy of a Document
-or builder. There is no `copy` operation for those types. A C++ owner may
-only copy or move it if a future wrapper contract explicitly defines the
-Document copy operation and allocation behavior. Until then, owners move
-exclusively or borrow.
+or builder. A [C++ owner](cpp-api.md#owning-handles) of either opaque
+pointer can transfer the handle by move. Copying a borrowed pointer
+gives access to the same object and carries no destruction responsibility.
 
 Ownership transfer occurs only for storage explicitly documented as output
 ownership: `opentlv_document_create`, `opentlv_document_parse`, and
@@ -188,11 +187,9 @@ and therefore has no `deinit`; “none” means no compatibility deviation.
 
 The audit found no existing C API that acquires caller-visible storage
 without an explicit matching contract. Existing APIs that lack `deinit` do
-not need it because they acquire no library resource. A future C++ owner
-wrapper is outside this C API inventory: it would need a separate RAII,
-move and destruction contract and must not be inferred from the C opaque
-pointers. Any future C acquisition must define its initialization, cleanup
-and failure behavior before export.
+not need it because they acquire no library resource. Any future C
+acquisition must define its initialization, cleanup and failure behavior
+before export.
 
 ## Examples
 
