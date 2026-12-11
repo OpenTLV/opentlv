@@ -31,6 +31,21 @@ set(INSTALL_GTEST OFF)
 set(gtest_force_shared_crt ON)
 FetchContent_MakeAvailable(googletest)
 
+# Compile both tree cursors together to catch collisions between file-local names.
+add_library(opentlv_tree_single_tu OBJECT
+    ../src/io/reader/tree_reader.c
+    ../src/io/writer/tree_writer.c
+)
+target_include_directories(opentlv_tree_single_tu PRIVATE ../include)
+set_target_properties(opentlv_tree_single_tu PROPERTIES
+    UNITY_BUILD ON
+    UNITY_BUILD_BATCH_SIZE 0
+    C_STANDARD 99
+    C_STANDARD_REQUIRED YES
+    C_EXTENSIONS NO
+)
+opentlv_strict_compile_options(opentlv_tree_single_tu C)
+
 # The storage tests reach the private Document storage through a C99 fixture
 # library that compiles the same internal helpers as the production target.
 add_library(opentlv_document_fixture STATIC document/fixture.c)

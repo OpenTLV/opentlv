@@ -6,6 +6,15 @@ builds exercise the C dialect selected by CMake and the installed toolset.
 MSVC provides C11 and C17 switches and has no strict C99 mode.
 [Microsoft C language modes](https://learn.microsoft.com/en-us/cpp/build/reference/std-specify-language-standard-version#c-standards-support)
 
+## Hosted C library dependencies
+
+The IO writer uses `memcpy` from `<string.h>` to copy tag and payload bytes.
+Document uses `memcpy` for node storage and source locations and `memcmp`
+for tag lookup. Its default allocator calls `malloc` and `free` from
+`<stdlib.h>`. Supplying allocator callbacks changes how Document obtains and
+releases blocks. The build still includes the default allocator and requires
+the byte-copy and comparison routines. See the [Document allocator contract](document.md#allocation).
+
 ## Headers and names
 
 Keep language and capability detection in
@@ -113,7 +122,8 @@ scheduled and manually dispatched builds.
 MSVC C can compile the three diagnostic annotations with empty expansions.
 A separate local x64 probe discarded the result of an `OPENTLV_NODISCARD`
 function. With `/W4 /WX`, MSVC accepted the call in both `/std:c11` and
-`/std:c17` and diagnosed it with C4834 in `/std:c++17`.
+`/std:c17` and diagnosed it with C4834 in `/std:c++17`. MSVC C callers
+must check required results even when the compiler emits no warning.
 With GCC's `warn_unused_result`, even a cast to `void` can still warn.
 
 ## Implementation and coverage
@@ -170,16 +180,15 @@ annotation. Of the 20 other results, 19 require one.
 
 The table lists the annotated definitions and how their callers consume the
 results. Coverage is 7/7 applicable functions in Core, 9/9 in IO and 28/28
-in Document. The two file-local functions named `close_element` have
-separate callers.
+in Document.
 
 | Source under `src/` | Annotated functions | Use at the calls |
 | --- | --- | --- |
 | `core/fixed.c` | `valid_length_field`, `length_fits`, `valid_format`, `add_native_sizes` | Predicates gate field operations. Size calculations check or return the addition status. |
 | `core/internal/{fixed,validation}.h`, `core/result.c` | `opentlv_fixed_length_decode`, `opentlv_value_check`, `describe` | Callers use the decoded length, check or return the view validation status, or select the result category or message. |
 | `io/reader/reader.c`, `io/writer/writer.c` | `read_element`, `write_element` | Flat operations return the framing status. Cursor operations check it before advancing. |
-| `io/reader/tree_reader.c` | `missing_storage`, `current_limit`, `close_element` | The reader checks storage and bounds and returns the status of the closing event. |
-| `io/writer/tree_writer.c` | `check_cursor`, `open_value_size`, `close_element`, `check_growth` | The writer checks cursor, length and capacity results and passes the close status to its diagnostic reporter. |
+| `io/reader/tree_reader.c` | `missing_storage`, `current_limit`, `tree_reader_close_element` | The reader checks storage and bounds and returns the status of the closing event. |
+| `io/writer/tree_writer.c` | `check_cursor`, `open_value_size`, `tree_writer_close_element`, `check_growth` | The writer checks cursor, length and capacity results and passes the close status to its diagnostic reporter. |
 | `document/document.c`, `document/internal/storage.h` | `default_allocate`, `opentlv_document_allocate` | Document, builder and node creation retain the allocated pointer and check for allocation failure. The default allocator is called through the allocator callback. |
 | `document/internal/storage.h` | `opentlv_document_node_foreign`, `opentlv_document_invalid_position`, `opentlv_document_check_limits`, `opentlv_document_node_create` | Ownership and position checks gate access and edits. Edit, import and fixture code check or propagate applicable limit and allocation results before linking nodes. |
 | `document/internal/storage.h` | `opentlv_document_node_encoded_size`, `opentlv_document_subtree_nodes`, `opentlv_document_node_bytes`, `opentlv_document_node_bytes_size`, `opentlv_document_node_block_size`, `opentlv_document_node_location` | Callers use the sizes and counts for accounting, measurement and release. They use the byte views for lookup and encoding and copy the recorded location to the caller. |

@@ -29,7 +29,7 @@ OPENTLV_NODISCARD static opentlv_result_t open_value_size(const opentlv_tree_wri
     return OPENTLV_OK;
 }
 
-OPENTLV_NODISCARD static opentlv_result_t close_element(opentlv_tree_writer_t *writer)
+OPENTLV_NODISCARD static opentlv_result_t tree_writer_close_element(opentlv_tree_writer_t *writer)
 {
     if (writer->depth == 0) {
         return OPENTLV_ERR_INVALID_ARG;
@@ -111,7 +111,7 @@ opentlv_result_t opentlv_tree_writer_write_with_diagnostic(opentlv_tree_writer_t
         return opentlv_diagnostic_report(diagnostic, result);
     }
     if (event->kind == OPENTLV_EVENT_KIND_END) {
-        return opentlv_diagnostic_report(diagnostic, close_element(writer));
+        return opentlv_diagnostic_report(diagnostic, tree_writer_close_element(writer));
     }
     const int begin = event->kind == OPENTLV_EVENT_KIND_BEGIN;
     if (!begin && event->kind != OPENTLV_EVENT_KIND_ELEMENT) {

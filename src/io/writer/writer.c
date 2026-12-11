@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Marek Cingel
 
 #include "opentlv/io/writer/writer.h"
+#include "opentlv/core/compiler.h"
 #include "../../core/internal/fixed.h"
 #include "../internal/diagnostic.h"
 
@@ -17,7 +18,7 @@ write_element(uint8_t *data, size_t capacity, const opentlv_fixed_format_t *form
     if (result != OPENTLV_OK) {
         return opentlv_diagnostic_report(diagnostic, result);
     }
-#ifdef __clang_analyzer__
+#if defined(__clang_analyzer__) && OPENTLV_HAS_BUILTIN(__builtin_assume)
     /* Successful measurement in Core includes a nonempty tag and length field. */
     __builtin_assume(required > 0);
 #endif

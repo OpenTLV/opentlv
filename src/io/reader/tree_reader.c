@@ -30,9 +30,9 @@ OPENTLV_NODISCARD static opentlv_result_t current_limit(const opentlv_tree_reade
 }
 
 /* Repeat the BEGIN of the innermost open element from its frame and close it. */
-OPENTLV_NODISCARD static opentlv_result_t close_element(opentlv_tree_reader_t *reader,
-                                                        opentlv_event_t *event,
-                                                        opentlv_diagnostic_t *diagnostic)
+OPENTLV_NODISCARD static opentlv_result_t
+tree_reader_close_element(opentlv_tree_reader_t *reader, opentlv_event_t *event,
+                          opentlv_diagnostic_t *diagnostic)
 {
     size_t header_size;
     const opentlv_result_t result = opentlv_fixed_format_header_size(&reader->format, &header_size);
@@ -94,7 +94,7 @@ opentlv_result_t opentlv_tree_reader_next_with_diagnostic(opentlv_tree_reader_t 
     }
     const size_t pos = reader->pos;
     if (reader->depth != 0 && pos == limit) {
-        return close_element(reader, event, diagnostic);
+        return tree_reader_close_element(reader, event, diagnostic);
     }
 
     /* The flat reader frames the element within the remaining extent. */
