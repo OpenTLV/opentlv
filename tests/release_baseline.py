@@ -39,12 +39,16 @@ def check_additive():
         raise SystemExit(f"{INVENTORY.name} inventory drops released {BASELINE.name} entries: {missing}")
 
 
-def public_headers(include):
+# Installed dependencies of header-only wrappers, outside the public API baseline.
+DETAIL_HEADERS = {"opentlv/io/detail/diagnostic_access.hpp"}
+
+
+def package_headers(include):
     check_additive()
     headers = {path.relative_to(include).as_posix() for path in include.rglob("*")
                if path.is_file() and path.suffix in (".h", ".hpp")}
-    expected = header_inventory(INVENTORY)
+    expected = header_inventory(INVENTORY) | DETAIL_HEADERS
     if headers != expected:
-        raise SystemExit(f"{include}: missing public headers {sorted(expected - headers)}, "
+        raise SystemExit(f"{include}: missing package headers {sorted(expected - headers)}, "
                          f"unexpected {sorted(headers - expected)}")
     return sorted(headers)

@@ -4,6 +4,7 @@
 #ifndef OPENTLV_CORE_FORMATS_FIXED_HPP
 #define OPENTLV_CORE_FORMATS_FIXED_HPP
 
+#include "opentlv/core/attributes.h"
 #include "opentlv/core/element.hpp"
 #include "opentlv/core/field/fixed.hpp"
 #include "opentlv/core/formats/fixed.h"
@@ -18,26 +19,26 @@ struct fixed_format {
     fixed_length length{};
 };
 
-[[nodiscard]] constexpr opentlv_fixed_format_t to_c(const fixed_format &format) noexcept
+OPENTLV_NODISCARD constexpr opentlv_fixed_format_t to_c(const fixed_format &format) noexcept
 {
     return {to_c(format.identifier), to_c(format.length)};
 }
 
-[[nodiscard]] constexpr fixed_format from_c(const opentlv_fixed_format_t &format) noexcept
+OPENTLV_NODISCARD constexpr fixed_format from_c(const opentlv_fixed_format_t &format) noexcept
 {
     return {from_c(format.identifier), from_c(format.length)};
 }
 
 /** Validate the format and measure the header. Failure preserves size. */
-[[nodiscard]] inline result header_size(const fixed_format &format, std::size_t &size) noexcept
+OPENTLV_NODISCARD inline result header_size(const fixed_format &format, std::size_t &size) noexcept
 {
     const auto config = to_c(format);
     return from_c(opentlv_fixed_format_header_size(&config, &size));
 }
 
 /** Measure the complete element without reading its bytes. Failure preserves size. */
-[[nodiscard]] inline result element_size(const fixed_format &format, const element_view &element,
-                                         std::size_t &size) noexcept
+OPENTLV_NODISCARD inline result
+element_size(const fixed_format &format, const element_view &element, std::size_t &size) noexcept
 {
     const auto config = to_c(format);
     const auto source = to_c(element);

@@ -117,10 +117,12 @@ python tests/check_cmake_package.py --check-symbols --shared
 ```
 
 The source and install checks require exactly the paths in the current
-[header inventory](../tests/baselines/v0.2.0/headers.txt): the 17 C headers
-and 14 C++ headers released in [v0.1.0](../tests/baselines/v0.1.0/headers.txt)
-and the [v0.2.0 additions](#additions-for-v020). Each header compiles in its
-own translation unit. Core headers and C sources also compile with only Core
+[public header inventory](../tests/baselines/v0.2.0/headers.txt) and the
+[internal wrapper header list](../tests/release_baseline.py). The public
+inventory covers the 17 C headers and 14 C++ headers released in
+[v0.1.0](../tests/baselines/v0.1.0/headers.txt) and the
+[v0.2.0 additions](#additions-for-v020). Each header compiles in its own
+translation unit. Core headers and C sources also compile with only Core
 available, and Document headers with only Core and Document. The package checks
 compile the installed headers through their imported targets and check the
 public link from IO to Core in the build tree and both install locations.

@@ -4,6 +4,7 @@
 #ifndef OPENTLV_CORE_STRUCTURE_HPP
 #define OPENTLV_CORE_STRUCTURE_HPP
 
+#include "opentlv/core/attributes.h"
 #include "opentlv/core/element.hpp"
 #include "opentlv/core/result.hpp"
 #include "opentlv/core/structure.h"
@@ -18,12 +19,12 @@ namespace opentlv {
 /** Structural role that a classifier assigns to a tag. */
 enum class kind { primitive = OPENTLV_KIND_PRIMITIVE, constructed = OPENTLV_KIND_CONSTRUCTED };
 
-[[nodiscard]] constexpr opentlv_kind_t to_c(kind role) noexcept
+OPENTLV_NODISCARD constexpr opentlv_kind_t to_c(kind role) noexcept
 {
     return static_cast<opentlv_kind_t>(role);
 }
 
-[[nodiscard]] constexpr kind from_c(opentlv_kind_t role) noexcept
+OPENTLV_NODISCARD constexpr kind from_c(opentlv_kind_t role) noexcept
 {
     return static_cast<kind>(role);
 }
@@ -35,12 +36,12 @@ enum class event_kind {
     end = OPENTLV_EVENT_KIND_END
 };
 
-[[nodiscard]] constexpr opentlv_event_kind_t to_c(event_kind position) noexcept
+OPENTLV_NODISCARD constexpr opentlv_event_kind_t to_c(event_kind position) noexcept
 {
     return static_cast<opentlv_event_kind_t>(position);
 }
 
-[[nodiscard]] constexpr event_kind from_c(opentlv_event_kind_t position) noexcept
+OPENTLV_NODISCARD constexpr event_kind from_c(opentlv_event_kind_t position) noexcept
 {
     return static_cast<event_kind>(position);
 }
@@ -55,16 +56,6 @@ struct event {
     element_view element{};
 };
 
-[[nodiscard]] constexpr opentlv_event_t to_c(const event &item) noexcept
-{
-    return {to_c(item.kind), item.depth, item.offset, to_c(item.element)};
-}
-
-[[nodiscard]] constexpr event from_c(const opentlv_event_t &item) noexcept
-{
-    return {from_c(item.kind), item.depth, item.offset, from_c(item.element)};
-}
-
 /** One open constructed element. The active cursor maintains the caller's frame. */
 using frame = opentlv_frame_t;
 
@@ -73,6 +64,10 @@ struct frame_workspace {
     frame *data = nullptr;
     std::size_t size = 0;
 };
+
+namespace detail {
+class structure_access;
+} // namespace detail
 
 /** A tag policy for structural cursors. A default classifier has no policy,
  * and cursors reject it with null_arg. Copies refer to the same policy.
@@ -91,57 +86,107 @@ public:
      * for the same tag bytes during that time.
      */
     template<typename Policy, typename = std::enable_if_t<!is_classifier<Policy>>>
-    explicit classifier(Policy &policy) noexcept
-        : native_{&classify<Policy>,
-                  const_cast<void *>(static_cast<const void *>(std::addressof(policy)))}
-    {
-        static_assert(std::is_object_v<Policy>, "Pass a callable object, not a function");
-        static_assert(std::is_nothrow_invocable_r_v<result, Policy &, tag_view, kind &>,
-                      "The policy must accept (tag_view, kind &) noexcept and return result");
-    }
+    explicit classifier(Policy &policy) noexcept;
 
     /** A temporary policy would not outlive the cursors that use it. */
     template<typename Policy, typename = std::enable_if_t<!is_classifier<Policy>>>
     classifier(const Policy &&) = delete;
 
-    friend constexpr opentlv_classifier_t to_c(const classifier &policy) noexcept;
-    friend constexpr classifier from_c(const opentlv_classifier_t &policy) noexcept;
-
 private:
-    constexpr explicit classifier(const opentlv_classifier_t &native) noexcept : native_(native) {}
+    friend class detail::structure_access;
 
-    // Store only a valid kind. opentlv_classifier_classify initializes *out to a value that is
-    // not a kind, so a policy that returns ok without setting one is rejected.
-    // C++ must not read that value through the C enum type.
-    template<typename Policy>
-    static opentlv_result_t classify(void *context, const opentlv_tag_t *tag,
-                                     opentlv_kind_t *out) noexcept
-    {
-        auto role = static_cast<kind>(-1);
-        const result code = std::invoke(*static_cast<Policy *>(context), from_c(*tag), role);
-        if (code == result::ok && (role == kind::primitive || role == kind::constructed)) {
-            *out = to_c(role);
-        }
-        return to_c(code);
-    }
+    constexpr explicit classifier(const opentlv_classifier_t &native) noexcept : native_(native) {}
 
     opentlv_classifier_t native_{};
 };
 
-/** The native classifier refers to the same callback and context. */
-[[nodiscard]] constexpr opentlv_classifier_t to_c(const classifier &policy) noexcept
+namespace detail {
+
+// Adapt structural events and policy callbacks at the C boundary.
+class structure_access {
+public:
+    OPENTLV_NODISCARD static constexpr opentlv_event_t to_c(const event &item) noexcept
+    {
+        return {opentlv::to_c(item.kind), item.depth, item.offset, opentlv::to_c(item.element)};
+    }
+
+    OPENTLV_NODISCARD static constexpr event from_c(const opentlv_event_t &item) noexcept
+    {
+        return {opentlv::from_c(item.kind), item.depth, item.offset, opentlv::from_c(item.element)};
+    }
+
+    OPENTLV_NODISCARD static constexpr opentlv_classifier_t to_c(const classifier &policy) noexcept
+    {
+        return policy.native_;
+    }
+
+    OPENTLV_NODISCARD static constexpr classifier
+    from_c(const opentlv_classifier_t &policy) noexcept
+    {
+        return classifier{policy};
+    }
+
+    template<typename Policy>
+    OPENTLV_NODISCARD static opentlv_classifier_t bind(Policy &policy) noexcept
+    {
+        static_assert(std::is_object_v<Policy>, "Pass a callable object, not a function");
+        static_assert(std::is_nothrow_invocable_r_v<result, Policy &, tag_view, kind &>,
+                      "The policy must accept (tag_view, kind &) noexcept and return result");
+        return {&classify<Policy>,
+                const_cast<void *>(static_cast<const void *>(std::addressof(policy)))};
+    }
+
+private:
+    // Store only a valid kind. opentlv_classifier_classify initializes *out to a value that is
+    // not a kind, so a policy that returns ok without setting one is rejected.
+    // C++ must not read that value through the C enum type.
+    template<typename Policy>
+    OPENTLV_NODISCARD static opentlv_result_t classify(void *context, const opentlv_tag_t *tag,
+                                                       opentlv_kind_t *out) noexcept
+    {
+        auto role = static_cast<kind>(-1);
+        const result code =
+            std::invoke(*static_cast<Policy *>(context), opentlv::from_c(*tag), role);
+        if (code == result::ok && (role == kind::primitive || role == kind::constructed)) {
+            *out = opentlv::to_c(role);
+        }
+        return opentlv::to_c(code);
+    }
+};
+
+} // namespace detail
+
+template<typename Policy, typename>
+inline classifier::classifier(Policy &policy) noexcept
+    : native_(detail::structure_access::bind(policy))
 {
-    return policy.native_;
+}
+
+OPENTLV_NODISCARD constexpr opentlv_event_t to_c(const event &item) noexcept
+{
+    return detail::structure_access::to_c(item);
+}
+
+OPENTLV_NODISCARD constexpr event from_c(const opentlv_event_t &item) noexcept
+{
+    return detail::structure_access::from_c(item);
+}
+
+/** The native classifier refers to the same callback and context. */
+OPENTLV_NODISCARD constexpr opentlv_classifier_t to_c(const classifier &policy) noexcept
+{
+    return detail::structure_access::to_c(policy);
 }
 
 /** Wrap a C callback and context, for example one shared with C code. */
-[[nodiscard]] constexpr classifier from_c(const opentlv_classifier_t &policy) noexcept
+OPENTLV_NODISCARD constexpr classifier from_c(const opentlv_classifier_t &policy) noexcept
 {
-    return classifier{policy};
+    return detail::structure_access::from_c(policy);
 }
 
 /** Classify a tag through opentlv_classifier_classify(). Failure preserves kind. */
-[[nodiscard]] inline result classify(const classifier &policy, tag_view tag, kind &role) noexcept
+OPENTLV_NODISCARD inline result classify(const classifier &policy, tag_view tag,
+                                         kind &role) noexcept
 {
     const auto native = to_c(policy);
     const auto source = to_c(tag);

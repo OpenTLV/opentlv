@@ -4,6 +4,7 @@
 #ifndef OPENTLV_CORE_RESULT_HPP
 #define OPENTLV_CORE_RESULT_HPP
 
+#include "opentlv/core/attributes.h"
 #include "opentlv/core/result.h"
 
 namespace opentlv {
@@ -38,34 +39,34 @@ enum class result_category {
 };
 
 /** Convert a result code representable by opentlv_result_t. */
-[[nodiscard]] constexpr opentlv_result_t to_c(result code) noexcept
+OPENTLV_NODISCARD constexpr opentlv_result_t to_c(result code) noexcept
 {
     return static_cast<opentlv_result_t>(code);
 }
 
-[[nodiscard]] constexpr result from_c(opentlv_result_t code) noexcept
+OPENTLV_NODISCARD constexpr result from_c(opentlv_result_t code) noexcept
 {
     return static_cast<result>(code);
 }
 
-[[nodiscard]] constexpr opentlv_result_category_t to_c(result_category group) noexcept
+OPENTLV_NODISCARD constexpr opentlv_result_category_t to_c(result_category group) noexcept
 {
     return static_cast<opentlv_result_category_t>(group);
 }
 
-[[nodiscard]] constexpr result_category from_c(opentlv_result_category_t group) noexcept
+OPENTLV_NODISCARD constexpr result_category from_c(opentlv_result_category_t group) noexcept
 {
     return static_cast<result_category>(group);
 }
 
 /** Classify a C-representable result code. Unassigned codes yield result_category::unknown. */
-[[nodiscard]] inline result_category category(result code) noexcept
+OPENTLV_NODISCARD inline result_category category(result code) noexcept
 {
     return from_c(opentlv_result_category(to_c(code)));
 }
 
 /** Describe a C-representable result code using the C library's read-only static string. */
-[[nodiscard]] inline const char *result_string(result code) noexcept
+OPENTLV_NODISCARD inline const char *result_string(result code) noexcept
 {
     return opentlv_result_string(to_c(code));
 }

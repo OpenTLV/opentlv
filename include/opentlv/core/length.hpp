@@ -4,6 +4,7 @@
 #ifndef OPENTLV_CORE_LENGTH_HPP
 #define OPENTLV_CORE_LENGTH_HPP
 
+#include "opentlv/core/attributes.h"
 #include "opentlv/core/length.h"
 #include <cstddef>
 #include <cstdint>
@@ -16,12 +17,12 @@ struct length_view {
     std::size_t size = 0;
 };
 
-[[nodiscard]] constexpr opentlv_length_t to_c(length_view length) noexcept
+OPENTLV_NODISCARD constexpr opentlv_length_t to_c(length_view length) noexcept
 {
     return {length.data, length.size};
 }
 
-[[nodiscard]] constexpr length_view from_c(opentlv_length_t length) noexcept
+OPENTLV_NODISCARD constexpr length_view from_c(opentlv_length_t length) noexcept
 {
     return {length.data, length.size};
 }

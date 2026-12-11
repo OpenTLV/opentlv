@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 
 from check_doc_examples import code_block
-from release_baseline import BASELINE, INVENTORY, RENAMES, public_headers
+from release_baseline import BASELINE, INVENTORY, RENAMES, package_headers
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -132,6 +132,11 @@ int probe(void);
         else:
             directory = build
         expect(header, f"#include <{header}>\n" * 2 + "int probe(void);\n", directory=directory)
+    if mode == "c++17":
+        for helper in ("structure_access", "diagnostic_access"):
+            expect(f"{helper} outside the public namespace",
+                   f"#include <opentlv/tlv.hpp>\nusing probe = opentlv::{helper};",
+                   diagnostic=(helper,))
     if mode in ("c99", "c++17"):
         for document, heading in DOCUMENT_EXAMPLES:
             expect(f"{document.name} example", code_block(document, heading, "c"),
@@ -206,7 +211,7 @@ int probe(void);
         expect(macro, UMBRELLA + use.replace("ATTR", macro), warning_flag,
                diagnostic=(warning,) if adds_warning else None)
 
-    print(f"PASS {mode}: {len(headers)} public headers and attribute contracts")
+    print(f"PASS {mode}: {len(headers)} package headers and attribute contracts")
 
 
 def main():
@@ -225,7 +230,7 @@ def main():
         for module in ("core", "document"):
             shutil.copytree(include / "opentlv" / module,
                             document_build / "include" / "opentlv" / module)
-        headers = public_headers(include)
+        headers = package_headers(include)
         c_headers = [header for header in headers if header.endswith(".h")]
         for mode, version in MODES.items():
             variable, default = ("CXX", "c++") if mode.startswith("c++") else ("CC", "cc")

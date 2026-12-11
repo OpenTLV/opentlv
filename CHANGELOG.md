@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Moved C++ event and classifier adaptation and optional IO diagnostic handling behind the internal wrapper boundary. Callers can use all 16 documented C/C++ conversion pairs through their existing public headers. (#171)
 - **Breaking change.** All C and C++ names now follow the [naming conventions](NAMING.md): C names use the `opentlv_` and `OPENTLV_` roots, as in `opentlv_reader_next` and `OPENTLV_OK`, and C++ declarations move from `opentlv::core` and `opentlv::io` into `opentlv`. There are no compatibility aliases, so rebuild callers with the new names as described in [migrating from v0.1.0](docs/api-abi.md#migrating-from-v010). (#159)
 
 ### Added
@@ -108,3 +109,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added borrowed tag, length, value, and element types, fixed-width length conversion in either byte order, and checked size calculations. (#5)
 - Added the public `<opentlv/tlv.h>` header and documented the C99 and C++11 API conventions for the Fixed TLV Foundation. (#4)
 - Documented how to contribute, report vulnerabilities privately, and merge changes under the repository's branch protections. (#1)
+
+[Unreleased]: https://github.com/OpenTLV/opentlv/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/OpenTLV/opentlv/compare/v0.1.0-rc.1...v0.1.0
+[0.1.0-rc.1]: https://github.com/OpenTLV/opentlv/releases/tag/v0.1.0-rc.1

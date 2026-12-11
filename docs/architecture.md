@@ -68,6 +68,26 @@ Use `static` for file-local helpers. For shared-library builds, only
 public symbols receive the owning module's `OPENTLV_<MODULE>_API` export
 annotation. Private headers and symbols are outside the public API.
 
+### C++ wrapper boundaries
+
+Core and IO expose header-only C++17 wrappers in `opentlv`. Core owns
+the value types and their [documented C conversions](cpp-api.md#types-and-c-interoperability).
+Its `detail::structure_access` adapts events and classifiers, including
+the private callback and context. Converting a classifier preserves the
+callback and the address and lifetime requirements of its policy.
+
+IO cursors own their native cursor records by value. Flat and tree
+operations use `detail::diagnostic_access` to call the selected C function
+directly, passing a null diagnostic when omitted and publishing the C
+diagnostic on every return when requested. Readers publish a borrowed
+element or event only on success. Document currently exposes its C
+headers to C++ callers and has no C++ wrapper or access class.
+
+Reusable wrapper helpers live in `include/opentlv/<module>/detail/` so
+installed public headers can include them. These paths and names in
+`opentlv::detail` are implementation details. The package checks compile
+them in isolation and track them separately from the supported headers.
+
 ## Ownership contract
 
 Fixed TLV Core and IO use caller-provided storage in both C99 and C++17.
