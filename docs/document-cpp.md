@@ -29,13 +29,35 @@ operation. The caller supplies any file or stream IO.
 The C options record specifies the format, classifier, allocator, limits
 and source-location flag. C++ callers can use `to_c(format)` and
 `to_c(classifier)` for its first two fields. C copies the settings and
-allocator callbacks. Keep the classifier policy and callback contexts alive
-at stable addresses through destruction, including after a move. Allocation
-uses the selected allocator. Callbacks must contain any exceptions before
+allocator callbacks, including their context pointers. Moving the document
+preserves those pointers. Moving the classifier policy or a custom
+allocator's context object to new storage leaves the callback pointing at
+the original object. Keep each object alive and usable at its original
+address through document destruction, including the allocator's final
+release call. Callbacks must contain any exceptions before
 returning to C. Parse borrows the input and disjoint scratch frames only
 for the call. The document owns its tags and primitive payloads.
 See the [C options and limits](document.md#creating-a-document) and
 [import contract](document-import.md).
+
+In this example the local policy classifies every tag as primitive. It is
+declared before the owner, so it remains alive throughout parsing and is
+destroyed after the document. The null allocator selects the default.
+
+```cpp
+opentlv::result check_flat_input(opentlv::byte_view input) noexcept
+{
+    const auto policy = [](opentlv::tag_view, opentlv::kind& role) noexcept {
+        role = opentlv::kind::primitive;
+        return opentlv::result::ok;
+    };
+    const opentlv_document_options_t options{
+        {{1}, {1, OPENTLV_BYTE_ORDER_BIG_ENDIAN}}, opentlv::to_c(opentlv::classifier{policy}),
+        nullptr, 0, 64, 1024, 0};
+    opentlv::document doc;
+    return opentlv::document::parse(options, input, {}, doc);
+}
+```
 
 ## Traversal, lookup and node access
 
@@ -48,18 +70,50 @@ perform an edit. Both handle types expose read-only tag and value bytes.
 Obtaining a handle or element view allocates nothing and copies no bytes
 from the node.
 
-The following are members of `document`. For each traversal signature
-there are two overloads. On a mutable owner, `N` stands for
-`document_node`. On a const owner, the member is const and `N` stands
-for `const_document_node`. Thus navigation from a read-only handle can
-produce a read-only result even when the owner is mutable.
+The public traversal members of `document` have these signatures.
 
-| Traversal signature (returns `result`) | C function | Successful output |
+```cpp
+OPENTLV_NODISCARD result first_child(document_node parent, document_node& out) noexcept;
+OPENTLV_NODISCARD result first_child(const_document_node parent, const_document_node& out) const noexcept;
+
+OPENTLV_NODISCARD result last_child(document_node parent, document_node& out) noexcept;
+OPENTLV_NODISCARD result last_child(const_document_node parent, const_document_node& out) const noexcept;
+
+OPENTLV_NODISCARD result next_sibling(document_node node, document_node& out) noexcept;
+OPENTLV_NODISCARD result next_sibling(const_document_node node, const_document_node& out) const noexcept;
+
+OPENTLV_NODISCARD result prev_sibling(document_node node, document_node& out) noexcept;
+OPENTLV_NODISCARD result prev_sibling(const_document_node node, const_document_node& out) const noexcept;
+
+OPENTLV_NODISCARD result parent(document_node node, document_node& out) noexcept;
+OPENTLV_NODISCARD result parent(const_document_node node, const_document_node& out) const noexcept;
+
+OPENTLV_NODISCARD result find_child(document_node parent, document_node after,
+                                    tag_view tag, document_node& out) noexcept;
+OPENTLV_NODISCARD result find_child(const_document_node parent, const_document_node after,
+                                    tag_view tag, const_document_node& out) const noexcept;
+```
+
+Either owner can call the const overload. The output must be a writable
+lvalue of the exact handle type.
+
+| Owner | Input node handles | `document_node& out` | `const_document_node& out` |
+| --- | --- | --- | --- |
+| `document&` | All are `document_node` | Non-const overload | Const overload |
+| `document&` | At least one is `const_document_node` | Ill-formed | Const overload |
+| `const document&` | Any combination | Ill-formed | Const overload |
+
+For `find_child` the rule applies to both `parent` and `after`, including
+mixed handle types. A bare `{}` can initialize either input type, so
+`doc.first_child({}, out)` selects the overload by owner and output type.
+A typed null handle follows the same rule as any other handle of its type.
+
+| Member | C function | Successful output |
 | --- | --- | --- |
-| `first_child(N parent, N& out)`, `last_child(N parent, N& out)` | `opentlv_document_first_child`, `opentlv_document_last_child` | First or last direct child in insertion order. Pass `{}` as parent for roots. A primitive parent has no children. |
-| `next_sibling(N node, N& out)`, `prev_sibling(N node, N& out)` | `opentlv_document_next_sibling`, `opentlv_document_prev_sibling` | Adjacent child of the same parent, or adjacent root. |
-| `parent(N node, N& out)` | `opentlv_document_parent` | Containing node, or null for a root. |
-| `find_child(N parent, N after, tag_view tag, N& out)` | `opentlv_document_find_child` | First matching direct child after the supplied sibling. Null `after` starts the search. Reuse the match as `after` to visit duplicate tags in order. |
+| `first_child`, `last_child` | `opentlv_document_first_child`, `opentlv_document_last_child` | First or last direct child in insertion order. Pass `{}` as parent for roots. A primitive parent has no children. |
+| `next_sibling`, `prev_sibling` | `opentlv_document_next_sibling`, `opentlv_document_prev_sibling` | Adjacent child of the same parent, or adjacent root. |
+| `parent` | `opentlv_document_parent` | Containing node, or null for a root. |
+| `find_child` | `opentlv_document_find_child` | First matching direct child after the supplied sibling. Null `after` starts the search. Reuse the match as `after` to visit duplicate tags in order. |
 
 All four rows return `result::ok` and a null handle for an absent result.
 A live node from another tree or an `after` outside the selected sibling
@@ -149,8 +203,11 @@ liveness. These rules require no handle registry, generation or shared
 ownership. See the [C identity rules](document.md#handles-identity-and-revision).
 
 For example, this traversal uses the planned API to erase each root and
-its descendants. The next root survives the edit. The loop checks both
-the status and the handle because reaching the end is a successful read.
+its descendants. The next root survives the edit. At the last root,
+`next_sibling` returns `result::ok` and stores a null handle in `next`.
+After a successful erase, assigning that handle to `current` ends the loop
+with `status == result::ok`. An empty tree ends the same way on the first
+lookup. `result::end` is the reader's end-of-input result.
 
 ```cpp
 opentlv::result erase_roots(opentlv::document& doc) noexcept
