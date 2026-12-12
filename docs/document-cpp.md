@@ -1,11 +1,12 @@
 # Document C++17 facade contract
 
-The planned header `<opentlv/document/document.hpp>` exposes one owner,
+The header `<opentlv/document/document.hpp>` exposes one owner,
 `opentlv::document`, and two borrowed node types, `opentlv::document_node`
 and `opentlv::const_document_node`. All three belong to the flat
 `opentlv` namespace. The source-build target is `OpenTLV::document`.
-Today C++17 callers use the C headers directly. This contract defines the
-surface to implement in [the Document C++17 epic](https://github.com/OpenTLV/opentlv/issues/125).
+The facade supports creation, parsing, navigation and metadata access.
+The [Document C++17 epic](https://github.com/OpenTLV/opentlv/issues/125)
+tracks the planned editing and encoding members.
 
 ## Acquiring and replacing a document
 
@@ -45,6 +46,8 @@ declared before the owner, so it remains alive throughout parsing and is
 destroyed after the document. The null allocator selects the default.
 
 ```cpp
+#include <opentlv/document/document.hpp>
+
 opentlv::result check_flat_input(opentlv::byte_view input) noexcept
 {
     const auto policy = [](opentlv::tag_view, opentlv::kind& role) noexcept {
@@ -134,7 +137,7 @@ rules below.
 
 ## Editing and encoding
 
-Each edit is a non-const `document` member returning `result`. In the
+Each planned edit is a non-const `document` member returning `result`. In the
 signatures below, `N` means `document_node`. A null `parent` selects
 the roots. A null `before` appends. A supplied `before` must belong to
 that sequence. Each optional output receives the new node on success.
@@ -240,7 +243,7 @@ source locations and rollback. The remaining work in
 
 | Task | Dependency and verification boundary |
 | --- | --- |
-| [#182](https://github.com/OpenTLV/opentlv/issues/182) | Implement ownership, factories, navigation and metadata over C. Check copy/move traits, one-way const conversion, exception-disabled use, allocation failures and ordered lookup against C. |
+| [#182](https://github.com/OpenTLV/opentlv/issues/182) | The [C++17 document tests](../tests/document/cpp_document_test.cpp) check move-only ownership, factory rollback, allocator cleanup, one-way const conversion, and ordered traversal and metadata against C. The [public header check](../tests/check_public_api.py) compiles the acquisition example with exceptions disabled. |
 | [#183](https://github.com/OpenTLV/opentlv/issues/183) | Build edits and encoding on #182. Compare C and C++ results, revisions, output state and golden bytes for empty, nested and multi-root input, failed replacements and short output. |
 | [#184](https://github.com/OpenTLV/opentlv/issues/184) | Exercise each matrix row after #182 and #183. Check surviving handles and views, exact releases through a counting allocator, failure at each allocation and sanitizer runs. Discard expired handles without inspecting them. |
 | [#185](https://github.com/OpenTLV/opentlv/issues/185) | Integrate the completed headers and target. Compile isolated C99/C++17 consumers and run static/shared build-tree and relocated package tests. Core and IO consumers remain independent of Document. |

@@ -90,6 +90,7 @@ add_executable(opentlv_io_tests
 )
 
 add_executable(opentlv_document_tests
+    document/cpp_document_test.cpp
     document/editing_test.cpp
     document/encode_test.cpp
     document/import_test.cpp

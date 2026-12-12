@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added the move-only C++17 `opentlv::document` owner for creating and parsing trees. Its borrowed node handles support ordered traversal, duplicate-tag lookup and read-only access to node bytes and source locations. (#182)
 - Specified the planned C++17 Document owner, node access and editing API, including which handles and views survive moves, edits and reparsing. See the [Document facade contract](docs/document-cpp.md). (#181)
 - Added `OPENTLV_STATIC_ASSERT(expr, msg)` for compile-time checks in headers shared by C99 and C++17 callers. (#167)
 - Documented the [compiler portability policy](docs/compiler-portability.md), including the approved macro inventory, fallback contracts and verified compiler coverage. (#165)
