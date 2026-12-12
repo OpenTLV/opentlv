@@ -85,8 +85,9 @@ int main(void)
         /* The views now point into the document, not into payload. */
         result = opentlv_document_element(document, found, &element);
     }
+    const int success = result == OPENTLV_OK && found != NULL;
     opentlv_document_destroy(document);
-    return result == OPENTLV_OK && found != NULL ? 0 : 1;
+    return success ? 0 : 1;
 }
 ```
 
@@ -355,25 +356,10 @@ document function. Neither may call the document that invoked it.
 ## C++17 requirements
 
 The C header compiles as C++17. Its functions have C linkage and its
-records are trivially copyable. The C++17 wrappers belong to
-[#125](https://github.com/OpenTLV/opentlv/issues/125). This contract
-lets them follow the [C++ API conventions](cpp-api.md):
-
-- **Owner.** A move-only RAII object holds `opentlv_document_t *` and calls
-  `opentlv_document_destroy` in its destructor. A moved-from owner holds null,
-  which destruction ignores.
-- **Node handles.** A borrowed, trivially copyable handle wraps
-  `const opentlv_document_node_t *`. Valid handles compare by identity, and every
-  handle follows the invalidation rules above. Bidirectional iteration
-  uses the first, last, next and previous navigation functions. A debug
-  build can compare the revision to detect a mutation while iterating.
-- **Callbacks.** A C++ classifier policy or allocator adapter, such as one
-  backed by `std::pmr::memory_resource`, catches every exception inside
-  the C callback. It returns an error from the classifier or null from
-  `allocate`. No exception crosses the C ABI.
-- **Results.** Wrapper operations are `noexcept` and return
-  `OPENTLV_NODISCARD opentlv::result`, including `result::allocation` and
-  `result::limit`.
+records are trivially copyable. The [Document C++17 facade contract](document-cpp.md)
+defines the planned move-only owner, borrowed mutable and const nodes,
+checked traversal, editing and encoding. Its [invalidation matrix](document-cpp.md#ownership-and-invalidation)
+specifies which identities and byte views survive each operation.
 
 ## Compatibility
 
