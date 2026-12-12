@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <memory>
 #include <type_traits>
 #include <utility>
@@ -320,6 +321,156 @@ TEST(CppDocument, FailedReadsPreserveOutputsAndLookupExhaustionClearsMatch)
     EXPECT_NE(saved, match);
     ASSERT_EQ(result::ok, doc.find_child(root, match, lookup, match));
     EXPECT_FALSE(match);
+}
+
+template<std::size_t Size>
+void check_encoding(const document &doc, const_document_node node, const opentlv_document_t *native,
+                    const opentlv_document_node_t *native_node, fixed_format format,
+                    const std::array<std::uint8_t, Size> &expected)
+{
+    const auto config = to_c(format);
+    std::size_t count = SIZE_MAX, native_count = SIZE_MAX;
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_measure(native, native_node, &config, &native_count));
+    ASSERT_EQ(result::ok, doc.measure(node, format, count));
+    EXPECT_EQ(Size, count);
+    EXPECT_EQ(native_count, count);
+
+    frame frames[2]{};
+    std::array<std::uint8_t, Size> bytes{}, native_bytes{};
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_encode(native, native_node, &config, native_bytes.data(),
+                                                  Size, frames, 2, &native_count));
+    ASSERT_EQ(result::ok, doc.encode(node, format, {bytes.data(), Size}, {frames, 2}, count));
+    EXPECT_EQ(Size, count);
+    EXPECT_EQ(native_count, count);
+    EXPECT_EQ(expected, bytes);
+    EXPECT_EQ(native_bytes, bytes);
+}
+
+TEST(CppDocument, OrderedEditsAndDestinationEncodingsMatchC)
+{
+    auto options = options_for(nullptr);
+    options.max_depth = 2;
+    const auto format = from_c(options.format);
+    document doc;
+    ASSERT_EQ(result::ok, document::create(options, doc));
+    opentlv_document_t *raw = nullptr;
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_create(&options, &raw));
+    std::unique_ptr<opentlv_document_t, decltype(&opentlv_document_destroy)> native{
+        raw, opentlv_document_destroy};
+    check_encoding(doc, {}, raw, nullptr, format, std::array<std::uint8_t, 0>{});
+
+    const element_view leaf{{wire + 2, 1}, {wire + 4, 1}};
+    const element_view branch{{wire, 1}, {wire + 2, 3}};
+    const auto c_leaf = to_c(leaf), c_branch = to_c(branch);
+    document_node tail, root, child, nested;
+    const opentlv_document_node_t *c_tail{}, *c_root{}, *c_child{}, *c_nested{};
+    ASSERT_EQ(result::ok, doc.insert({}, {}, leaf, &tail));
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_insert(raw, nullptr, nullptr, &c_leaf, &c_tail));
+    ASSERT_EQ(result::ok, doc.insert_constructed({}, tail, branch, {}, &root));
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_insert_constructed(raw, nullptr, c_tail, &c_branch,
+                                                              nullptr, 0, &c_root));
+    ASSERT_EQ(result::ok, doc.first_child(root, child));
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_first_child(raw, c_root, &c_child));
+
+    constexpr std::uint8_t empty_branch[]{0xe0, 0};
+    frame scratch{};
+    ASSERT_EQ(result::ok, doc.insert_subtree(root, child, {empty_branch, sizeof(empty_branch)},
+                                             {&scratch, 1}, &nested));
+    ASSERT_EQ(OPENTLV_OK,
+              opentlv_document_insert_subtree(raw, c_root, c_child, empty_branch,
+                                              sizeof(empty_branch), &scratch, 1, &c_nested));
+    ASSERT_EQ(result::ok, doc.replace_constructed(nested, branch, {}, &nested));
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_replace_constructed(raw, c_nested, &c_branch, nullptr, 0,
+                                                               &c_nested));
+    const element_view replacement{{wire + 2, 1}, {wire + 7, 1}};
+    const auto c_replacement = to_c(replacement);
+    ASSERT_EQ(result::ok, doc.replace(child, replacement));
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_replace(raw, c_child, &c_replacement, nullptr));
+    const fixed_format wide{{1}, {2, byte_order::little_endian}};
+    check_encoding(doc, {}, raw, nullptr, wide,
+                   std::array<std::uint8_t, 18>{0xe0, 11, 0, 0xe0, 4, 0, 1, 1, 0, 0xaa, 1, 1, 0,
+                                                0xbb, 1, 1, 0, 0xaa});
+    check_encoding(doc, nested, raw, c_nested, wide,
+                   std::array<std::uint8_t, 7>{0xe0, 4, 0, 1, 1, 0, 0xaa});
+
+    ASSERT_EQ(result::ok, doc.erase(nested));
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_erase(raw, c_nested));
+    check_encoding(doc, {}, raw, nullptr, format,
+                   std::array<std::uint8_t, 8>{0xe0, 3, 1, 1, 0xbb, 1, 1, 0xaa});
+    std::uint64_t revision{}, c_revision{};
+    ASSERT_EQ(result::ok, doc.revision(revision));
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_revision(raw, &c_revision));
+    EXPECT_EQ(6U, revision);
+    EXPECT_EQ(c_revision, revision);
+}
+
+TEST(CppDocument, RejectedEditsPreserveRevisionHandlesViewsAndWire)
+{
+    document_test::heap storage;
+    const auto allocator = storage.allocator();
+    const auto options = options_for(&allocator);
+    document doc;
+    frame scratch{};
+    ASSERT_EQ(result::ok, document::parse(options, input, {&scratch, 1}, doc));
+    document_node root, child;
+    ASSERT_EQ(result::ok, doc.first_child({}, root));
+    ASSERT_EQ(result::ok, doc.first_child(root, child));
+    element_view before;
+    ASSERT_EQ(result::ok, doc.element(child, before));
+    const auto live = storage.live;
+    auto out = child;
+    const element_view truncated{{wire, 1}, {wire + 2, 5}};
+    EXPECT_EQ(result::truncated, doc.replace_constructed(root, truncated, {}, &out));
+    EXPECT_EQ(result::truncated, doc.insert_constructed({}, {}, truncated, {}, &out));
+    EXPECT_EQ(result::invalid_arg, doc.insert_subtree({}, {}, input, {&scratch, 1}, &out));
+    EXPECT_EQ(result::invalid_arg, doc.insert({}, child, before, &out));
+    EXPECT_EQ(result::null_arg, doc.erase({}));
+    storage.fail_at = storage.requests;
+    EXPECT_EQ(result::allocation, doc.replace(child, before, &out));
+    EXPECT_EQ(live, storage.live);
+    ASSERT_EQ(child, out);
+    element_view after;
+    ASSERT_EQ(result::ok, doc.element(out, after));
+    EXPECT_EQ(before.tag.data, after.tag.data);
+    EXPECT_EQ(before.value.data, after.value.data);
+    std::uint64_t revision = 1;
+    ASSERT_EQ(result::ok, doc.revision(revision));
+    EXPECT_EQ(0U, revision);
+    std::array<std::uint8_t, sizeof(wire)> bytes{};
+    std::size_t written{};
+    ASSERT_EQ(result::ok, doc.encode({}, from_c(options.format), {bytes.data(), bytes.size()},
+                                     {&scratch, 1}, written));
+    ASSERT_EQ(sizeof(wire), written);
+    EXPECT_TRUE(std::equal(bytes.begin(), bytes.end(), wire));
+}
+
+TEST(CppDocument, EncodeReportsRequiredCapacityAndPreservesOutputOnFailure)
+{
+    const auto options = options_for(nullptr);
+    const auto format = from_c(options.format);
+    frame scratch{};
+    document doc;
+    std::array<std::uint8_t, sizeof(wire)> bytes;
+    bytes.fill(0x5a);
+    const auto untouched = bytes;
+    const mutable_byte_view output{bytes.data(), bytes.size()};
+    std::size_t count = 42;
+    EXPECT_EQ(result::invalid_arg, doc.measure({}, format, count));
+    EXPECT_EQ(result::invalid_arg, doc.encode({}, format, output, {}, count));
+    EXPECT_EQ(42U, count);
+    ASSERT_EQ(result::ok, document::parse(options, input, {&scratch, 1}, doc));
+    const fixed_format wrong_tag{{2}, format.length};
+    EXPECT_EQ(result::invalid_tag_size, doc.measure({}, wrong_tag, count));
+    EXPECT_EQ(result::invalid_tag_size, doc.encode({}, wrong_tag, output, {&scratch, 1}, count));
+    EXPECT_EQ(result::depth, doc.encode({}, format, output, {}, count));
+    EXPECT_EQ(42U, count);
+    EXPECT_EQ(result::buffer_too_short,
+              doc.encode({}, format, {bytes.data(), bytes.size() - 1}, {&scratch, 1}, count));
+    ASSERT_EQ(sizeof(wire), count);
+    EXPECT_EQ(untouched, bytes);
+    ASSERT_EQ(result::ok, doc.encode({}, format, {bytes.data(), count}, {&scratch, 1}, count));
+    EXPECT_EQ(sizeof(wire), count);
+    EXPECT_TRUE(std::equal(bytes.begin(), bytes.end(), wire));
 }
 
 } // namespace
