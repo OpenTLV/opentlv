@@ -143,11 +143,11 @@ that sequence. Each optional output receives the new node on success.
 
 | Edit signature | C function | Input |
 | --- | --- | --- |
-| `insert(N parent, N before, element_view element, N* out = nullptr)` | `opentlv_document_insert` | Tag and primitive payload, or a constructed tag with empty value. |
-| `replace(N node, element_view element, N* out = nullptr)` | `opentlv_document_replace` | Same as insert. Replaces the subtree at its original position. |
+| `insert(N parent, N before, const element_view& element, N* out = nullptr)` | `opentlv_document_insert` | Tag and primitive payload, or a constructed tag with empty value. |
+| `replace(N node, const element_view& element, N* out = nullptr)` | `opentlv_document_replace` | Same as insert. Replaces the subtree at its original position. |
 | `erase(N node)` | `opentlv_document_erase` | Removes the node and descendants. |
-| `insert_constructed(N parent, N before, element_view element, frame_workspace frames, N* out = nullptr)` | `opentlv_document_insert_constructed` | Constructed tag with children encoded in its value. |
-| `replace_constructed(N node, element_view element, frame_workspace frames, N* out = nullptr)` | `opentlv_document_replace_constructed` | Constructed replacement with encoded children. |
+| `insert_constructed(N parent, N before, const element_view& element, frame_workspace frames, N* out = nullptr)` | `opentlv_document_insert_constructed` | Constructed tag with children encoded in its value. |
+| `replace_constructed(N node, const element_view& element, frame_workspace frames, N* out = nullptr)` | `opentlv_document_replace_constructed` | Constructed replacement with encoded children. |
 | `insert_subtree(N parent, N before, byte_view input, frame_workspace frames, N* out = nullptr)` | `opentlv_document_insert_subtree` | Exactly one encoded element, including its descendants. |
 
 C validates the position, classifies the tag and checks the limits for
@@ -160,8 +160,8 @@ specifies frame capacity and disjoint scratch storage for each operation.
 
 | Read-only member (returns `result`) | C function |
 | --- | --- |
-| `measure(const_document_node node, fixed_format format, std::size_t& size) const` | `opentlv_document_measure` |
-| `encode(const_document_node node, fixed_format format, mutable_byte_view output, frame_workspace frames, std::size_t& written) const` | `opentlv_document_encode` |
+| `measure(const_document_node node, const fixed_format& format, std::size_t& size) const` | `opentlv_document_measure` |
+| `encode(const_document_node node, const fixed_format& format, mutable_byte_view output, frame_workspace frames, std::size_t& written) const` | `opentlv_document_encode` |
 
 Pass `{}` as the node for the complete document, or a live node for just
 its subtree. The destination format must have the document's tag width

@@ -201,14 +201,15 @@ public:
 
     /** Insert before a sibling, or append when before is null. A null parent selects roots. */
     OPENTLV_NODISCARD result insert(document_node parent, document_node before,
-                                    element_view element, document_node *out = nullptr) noexcept
+                                    const element_view &element,
+                                    document_node *out = nullptr) noexcept
     {
         const auto native = to_c(element);
         return call(opentlv_document_insert, parent.node_, before.node_, &native, output_node(out));
     }
 
     /** Replace a subtree at its current position. Inputs may borrow from that subtree. */
-    OPENTLV_NODISCARD result replace(document_node node, element_view element,
+    OPENTLV_NODISCARD result replace(document_node node, const element_view &element,
                                      document_node *out = nullptr) noexcept
     {
         const auto native = to_c(element);
@@ -222,7 +223,7 @@ public:
 
     /** Insert a constructed node with the sequence of children encoded in its value. */
     OPENTLV_NODISCARD result insert_constructed(document_node parent, document_node before,
-                                                element_view element, frame_workspace frames,
+                                                const element_view &element, frame_workspace frames,
                                                 document_node *out = nullptr) noexcept
     {
         const auto native = to_c(element);
@@ -230,7 +231,7 @@ public:
                     frames.data, frames.size, output_node(out));
     }
 
-    OPENTLV_NODISCARD result replace_constructed(document_node node, element_view element,
+    OPENTLV_NODISCARD result replace_constructed(document_node node, const element_view &element,
                                                  frame_workspace frames,
                                                  document_node *out = nullptr) noexcept
     {
@@ -249,7 +250,7 @@ public:
     }
 
     /** Measure a subtree, or all roots when node is null, in the destination format. */
-    OPENTLV_NODISCARD result measure(const_document_node node, fixed_format format,
+    OPENTLV_NODISCARD result measure(const_document_node node, const fixed_format &format,
                                      std::size_t &size) const noexcept
     {
         const auto native = to_c(format);
@@ -257,7 +258,7 @@ public:
     }
 
     /** Encode the selection. A short buffer receives no bytes and written gives the required size. */
-    OPENTLV_NODISCARD result encode(const_document_node node, fixed_format format,
+    OPENTLV_NODISCARD result encode(const_document_node node, const fixed_format &format,
                                     mutable_byte_view output, frame_workspace frames,
                                     std::size_t &written) const noexcept
     {
