@@ -134,6 +134,10 @@ int probe(void);
             directory = build
         expect(header, f"#include <{header}>\n" * 2 + "int probe(void);\n", directory=directory)
     if mode == "c++17":
+        example = code_block(ROOT / "docs" / "document-cpp.md",
+                             "Acquiring and replacing a document", "cpp")
+        expect("Document owner without exceptions", example, "-fno-exceptions",
+               directory=document_build)
         for helper in ("structure_access", "diagnostic_access"):
             expect(f"{helper} outside the public namespace",
                    f"#include <opentlv/tlv.hpp>\nusing probe = opentlv::{helper};",
