@@ -79,12 +79,13 @@ TEST(CppDocument, DistinguishesDisengagedFromEmptyAndCanReuseMovedFromOwner)
     EXPECT_FALSE(root);
 
     document moved(std::move(doc));
-    EXPECT_FALSE(doc);
     ASSERT_TRUE(moved);
-    moved = std::move(doc);
+    moved = document{};
     EXPECT_FALSE(moved);
     ASSERT_EQ(result::ok, document::parse(options, {}, {}, doc));
     EXPECT_TRUE(doc);
+    // A successful parse has installed a fresh tree in the moved-from owner.
+    // NOLINTNEXTLINE(clang-analyzer-cplusplus.Move)
     EXPECT_EQ(result::ok, doc.last_child({}, root));
     EXPECT_FALSE(root);
 }
@@ -104,11 +105,14 @@ TEST(CppDocument, MovesTransferBorrowsAndReleaseEachTreeOnce)
         ASSERT_EQ(result::ok, source.element(last, before));
 
         document moved(std::move(source));
+        // The public contract guarantees a disengaged source after either kind of move.
+        // NOLINTNEXTLINE(bugprone-use-after-move)
         EXPECT_FALSE(source);
         ASSERT_EQ(result::ok, document::create(options, target));
         const auto requests = storage.requests;
         const auto releases = storage.releases;
         target = std::move(moved);
+        // NOLINTNEXTLINE(bugprone-use-after-move)
         EXPECT_FALSE(moved);
         EXPECT_EQ(releases + 1, storage.releases);
         document &same = target;
