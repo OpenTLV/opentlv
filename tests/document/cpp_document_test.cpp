@@ -257,6 +257,29 @@ TEST(CppDocument, MutableAndConstTraversalMatchCWithoutAllocating)
     EXPECT_EQ(releases, storage.releases);
 }
 
+TEST(CppDocument, FailedInPlaceNavigationPreservesMutableAndConstHandles)
+{
+    const auto options = options_for(nullptr);
+    frame scratch{};
+    document doc, other;
+    ASSERT_EQ(result::ok, document::parse(options, input, {&scratch, 1}, doc));
+    ASSERT_EQ(result::ok, document::create(options, other));
+    document_node parent, first;
+    ASSERT_EQ(result::ok, doc.first_child({}, parent));
+    ASSERT_EQ(result::ok, doc.first_child(parent, first));
+    ASSERT_TRUE(first);
+
+    const auto check = [parent](auto &owner, auto &foreign_owner, auto node) {
+        const auto saved = node;
+        EXPECT_EQ(result::invalid_arg, foreign_owner.next_sibling(node, node));
+        ASSERT_EQ(saved, node);
+        EXPECT_EQ(result::invalid_tag_size, owner.find_child(parent, node, {}, node));
+        EXPECT_EQ(saved, node);
+    };
+    check(doc, other, first);
+    check(std::as_const(doc), std::as_const(other), const_document_node{first});
+}
+
 TEST(CppDocument, FailedReadsPreserveOutputsAndLookupExhaustionClearsMatch)
 {
     const auto options = options_for(nullptr);
