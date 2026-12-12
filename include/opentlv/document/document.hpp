@@ -5,7 +5,9 @@
 #define OPENTLV_DOCUMENT_DOCUMENT_HPP
 
 #include "opentlv/core/bytes.hpp"
+#include "opentlv/core/formats/fixed.hpp"
 #include "opentlv/core/structure.hpp"
+#include "opentlv/document/encode.h"
 #include "opentlv/document/import.h"
 #include <cstdint>
 #include <memory>
@@ -93,61 +95,61 @@ public:
     /** First direct child, or first root for a null parent. */
     OPENTLV_NODISCARD result first_child(document_node parent, document_node &out) noexcept
     {
-        return read(opentlv_document_first_child, parent.node_, &out.node_);
+        return call(opentlv_document_first_child, parent.node_, &out.node_);
     }
 
     OPENTLV_NODISCARD result first_child(const_document_node parent,
                                          const_document_node &out) const noexcept
     {
-        return read(opentlv_document_first_child, parent.node_, &out.node_);
+        return call(opentlv_document_first_child, parent.node_, &out.node_);
     }
 
     /** Last direct child, or last root for a null parent. */
     OPENTLV_NODISCARD result last_child(document_node parent, document_node &out) noexcept
     {
-        return read(opentlv_document_last_child, parent.node_, &out.node_);
+        return call(opentlv_document_last_child, parent.node_, &out.node_);
     }
 
     OPENTLV_NODISCARD result last_child(const_document_node parent,
                                         const_document_node &out) const noexcept
     {
-        return read(opentlv_document_last_child, parent.node_, &out.node_);
+        return call(opentlv_document_last_child, parent.node_, &out.node_);
     }
 
     /** Next sibling, or null at the end of the sequence. */
     OPENTLV_NODISCARD result next_sibling(document_node node, document_node &out) noexcept
     {
-        return read(opentlv_document_next_sibling, node.node_, &out.node_);
+        return call(opentlv_document_next_sibling, node.node_, &out.node_);
     }
 
     OPENTLV_NODISCARD result next_sibling(const_document_node node,
                                           const_document_node &out) const noexcept
     {
-        return read(opentlv_document_next_sibling, node.node_, &out.node_);
+        return call(opentlv_document_next_sibling, node.node_, &out.node_);
     }
 
     /** Previous sibling, or null at the beginning of the sequence. */
     OPENTLV_NODISCARD result prev_sibling(document_node node, document_node &out) noexcept
     {
-        return read(opentlv_document_prev_sibling, node.node_, &out.node_);
+        return call(opentlv_document_prev_sibling, node.node_, &out.node_);
     }
 
     OPENTLV_NODISCARD result prev_sibling(const_document_node node,
                                           const_document_node &out) const noexcept
     {
-        return read(opentlv_document_prev_sibling, node.node_, &out.node_);
+        return call(opentlv_document_prev_sibling, node.node_, &out.node_);
     }
 
     /** Containing node, or null for a root. */
     OPENTLV_NODISCARD result parent(document_node node, document_node &out) noexcept
     {
-        return read(opentlv_document_parent, node.node_, &out.node_);
+        return call(opentlv_document_parent, node.node_, &out.node_);
     }
 
     OPENTLV_NODISCARD result parent(const_document_node node,
                                     const_document_node &out) const noexcept
     {
-        return read(opentlv_document_parent, node.node_, &out.node_);
+        return call(opentlv_document_parent, node.node_, &out.node_);
     }
 
     /** Find the next matching direct child. Null after starts at the first child. */
@@ -155,25 +157,25 @@ public:
                                         document_node &out) noexcept
     {
         const auto native = to_c(tag);
-        return read(opentlv_document_find_child, parent.node_, after.node_, &native, &out.node_);
+        return call(opentlv_document_find_child, parent.node_, after.node_, &native, &out.node_);
     }
 
     OPENTLV_NODISCARD result find_child(const_document_node parent, const_document_node after,
                                         tag_view tag, const_document_node &out) const noexcept
     {
         const auto native = to_c(tag);
-        return read(opentlv_document_find_child, parent.node_, after.node_, &native, &out.node_);
+        return call(opentlv_document_find_child, parent.node_, after.node_, &native, &out.node_);
     }
 
     OPENTLV_NODISCARD result revision(std::uint64_t &out) const noexcept
     {
-        return read(opentlv_document_revision, &out);
+        return call(opentlv_document_revision, &out);
     }
 
     OPENTLV_NODISCARD result kind(const_document_node node, opentlv::kind &out) const noexcept
     {
         opentlv_kind_t native;
-        const auto status = read(opentlv_document_kind, node.node_, &native);
+        const auto status = call(opentlv_document_kind, node.node_, &native);
         if (status == result::ok) {
             out = from_c(native);
         }
@@ -184,7 +186,7 @@ public:
     OPENTLV_NODISCARD result element(const_document_node node, element_view &out) const noexcept
     {
         opentlv_element_t native;
-        const auto status = read(opentlv_document_element, node.node_, &native);
+        const auto status = call(opentlv_document_element, node.node_, &native);
         if (status == result::ok) {
             out = from_c(native);
         }
@@ -194,18 +196,90 @@ public:
     OPENTLV_NODISCARD result source_location(const_document_node node,
                                              opentlv_document_source_location_t &out) const noexcept
     {
-        return read(opentlv_document_source_location, node.node_, &out);
+        return call(opentlv_document_source_location, node.node_, &out);
+    }
+
+    /** Insert before a sibling, or append when before is null. A null parent selects roots. */
+    OPENTLV_NODISCARD result insert(document_node parent, document_node before,
+                                    element_view element, document_node *out = nullptr) noexcept
+    {
+        const auto native = to_c(element);
+        return call(opentlv_document_insert, parent.node_, before.node_, &native, output_node(out));
+    }
+
+    /** Replace a subtree at its current position. Inputs may borrow from that subtree. */
+    OPENTLV_NODISCARD result replace(document_node node, element_view element,
+                                     document_node *out = nullptr) noexcept
+    {
+        const auto native = to_c(element);
+        return call(opentlv_document_replace, node.node_, &native, output_node(out));
+    }
+
+    OPENTLV_NODISCARD result erase(document_node node) noexcept
+    {
+        return call(opentlv_document_erase, node.node_);
+    }
+
+    /** Insert a constructed node with the sequence of children encoded in its value. */
+    OPENTLV_NODISCARD result insert_constructed(document_node parent, document_node before,
+                                                element_view element, frame_workspace frames,
+                                                document_node *out = nullptr) noexcept
+    {
+        const auto native = to_c(element);
+        return call(opentlv_document_insert_constructed, parent.node_, before.node_, &native,
+                    frames.data, frames.size, output_node(out));
+    }
+
+    OPENTLV_NODISCARD result replace_constructed(document_node node, element_view element,
+                                                 frame_workspace frames,
+                                                 document_node *out = nullptr) noexcept
+    {
+        const auto native = to_c(element);
+        return call(opentlv_document_replace_constructed, node.node_, &native, frames.data,
+                    frames.size, output_node(out));
+    }
+
+    /** Insert exactly one encoded element, including its descendants. */
+    OPENTLV_NODISCARD result insert_subtree(document_node parent, document_node before,
+                                            byte_view input, frame_workspace frames,
+                                            document_node *out = nullptr) noexcept
+    {
+        return call(opentlv_document_insert_subtree, parent.node_, before.node_, input.data,
+                    input.size, frames.data, frames.size, output_node(out));
+    }
+
+    /** Measure a subtree, or all roots when node is null, in the destination format. */
+    OPENTLV_NODISCARD result measure(const_document_node node, fixed_format format,
+                                     std::size_t &size) const noexcept
+    {
+        const auto native = to_c(format);
+        return call(opentlv_document_measure, node.node_, &native, &size);
+    }
+
+    /** Encode the selection. A short buffer receives no bytes and written gives the required size. */
+    OPENTLV_NODISCARD result encode(const_document_node node, fixed_format format,
+                                    mutable_byte_view output, frame_workspace frames,
+                                    std::size_t &written) const noexcept
+    {
+        const auto native = to_c(format);
+        return call(opentlv_document_encode, node.node_, &native, output.data, output.size,
+                    frames.data, frames.size, &written);
     }
 
 private:
+    static const opentlv_document_node_t **output_node(document_node *out) noexcept
+    {
+        return out ? &out->node_ : nullptr;
+    }
+
     struct deleter {
         void operator()(opentlv_document_t *tree) const noexcept { opentlv_document_destroy(tree); }
     };
 
     // The facade reports a disengaged owner as invalid_arg. For a live tree the C
-    // operation validates its arguments and writes its outputs only on success.
+    // operation validates its arguments and controls all output updates.
     template<typename Operation, typename... Args>
-    result read(Operation operation, Args... args) const noexcept
+    result call(Operation operation, Args... args) const noexcept
     {
         return tree_ ? from_c(operation(tree_.get(), args...)) : result::invalid_arg;
     }

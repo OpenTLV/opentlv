@@ -358,7 +358,7 @@ document function. Neither may call the document that invoked it.
 The C header compiles as C++17. Its functions have C linkage and its
 records are trivially copyable. The [Document C++17 facade contract](document-cpp.md)
 describes the move-only owner, borrowed mutable and const nodes, checked
-traversal, and planned editing and encoding members. Its [invalidation matrix](document-cpp.md#ownership-and-invalidation)
+traversal, ordered edits and subtree or whole-document encoding. Its [invalidation matrix](document-cpp.md#ownership-and-invalidation)
 specifies which identities and byte views survive each operation.
 
 ## Compatibility
