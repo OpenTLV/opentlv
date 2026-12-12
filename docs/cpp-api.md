@@ -392,6 +392,10 @@ also releases the destination's prior resource. Destruction or replacement
 of a Document invalidates its node handles and views. Moving the owner
 without destroying the Document preserves them.
 
+The [Document C++17 facade contract](document-cpp.md) specifies how to
+acquire a document, traverse roots and children, edit a subtree and encode
+through its owner.
+
 An owning type may support copying only if it can produce an independent
 resource. Expose a fallible deep copy as a checked operation. Document and
 builder provide no C copy operation, so their owners disable copying.
