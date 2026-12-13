@@ -91,7 +91,7 @@ TEST(CppDocument, DistinguishesDisengagedFromEmptyAndCanReuseMovedFromOwner)
     EXPECT_FALSE(root);
 }
 
-void expect_leaf_view(const document &doc, const_document_node node, element_view saved,
+void expect_leaf_view(const document &doc, const_document_node node, const element_view &saved,
                       std::uint8_t payload)
 {
     element_view current;
