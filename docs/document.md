@@ -12,10 +12,8 @@ This page is the contract for the implementation issues of the
 storage and lifecycle ([#138](https://github.com/OpenTLV/opentlv/issues/138)),
 navigation and lookup ([#139](https://github.com/OpenTLV/opentlv/issues/139))
 and editing ([#140](https://github.com/OpenTLV/opentlv/issues/140)). The
-`OpenTLV::document` target of the source build defines every function that
-this header declares.
-The installed package adds Document with its C++17 API in
-[#125](https://github.com/OpenTLV/opentlv/issues/125).
+`OpenTLV::document` target defines every function that this header declares.
+Use it from an embedded build or with the [CMake package](../README.md#use-the-installed-package).
 
 Wire import, encoding, queries, schemas and other wire formats are outside
 this contract. [Document Parsing, Builder and Serialization](https://github.com/OpenTLV/opentlv/issues/124)

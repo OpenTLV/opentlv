@@ -32,10 +32,7 @@ add_library(opentlv_io
     src/io/writer/writer.c
 )
 target_link_libraries(opentlv_io PUBLIC opentlv_core)
-# Document depends on Core. Wire import reads with the Tree Reader and encoding
-# writes with the Tree Writer, so it also links IO, whose headers the Document
-# headers never include. The package
-# exports Core and IO; Document joins the installed package with its C++17 API.
+# Document exposes Core types and uses IO internally for wire import and encoding.
 add_library(opentlv_document
     src/document/document.c
     src/document/editing.c
@@ -76,12 +73,12 @@ foreach(module IN ITEMS core io document)
     endif()
 endforeach()
 
-# The installed IO library loads Core from the same library directory.
+# Resolve shared module dependencies beside the installed libraries.
 if(BUILD_SHARED_LIBS AND UNIX AND NOT APPLE)
-    set_target_properties(opentlv_io PROPERTIES INSTALL_RPATH "$ORIGIN")
+    set_target_properties(opentlv_io opentlv_document PROPERTIES INSTALL_RPATH "$ORIGIN")
 endif()
 
-install(TARGETS opentlv_core opentlv_io EXPORT OpenTLVTargets
+install(TARGETS opentlv_core opentlv_io opentlv_document EXPORT OpenTLVTargets
     ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
     LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"

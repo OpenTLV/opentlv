@@ -226,6 +226,7 @@ determines only the header location and the link target.
 | --- | --- | --- |
 | Core | `<opentlv/core/...>` | `OpenTLV::core` |
 | IO | `<opentlv/io/reader/...>` and `<opentlv/io/writer/...>` | `OpenTLV::io` |
+| Document | `<opentlv/document/document.hpp>` | `OpenTLV::document` |
 
 Core owns byte views, element and format types, checked sizes, fixed-field
 conversion, structural events and classification, results and diagnostics.
@@ -419,8 +420,8 @@ return the exact C failure with exceptions disabled. A throwing constructor
 would require another error path, and a nullable handle alone would lose the
 reason for failure.
 
-This application-side factory illustrates the contract with the source
-build's `OpenTLV::document` target. The owner itself needs no allocation.
+This application-side factory illustrates the contract with the
+`OpenTLV::document` target. The owner itself needs no allocation.
 
 ```cpp
 #include <opentlv/core/attributes.h>

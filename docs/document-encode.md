@@ -9,7 +9,7 @@ document's, so a tree parsed with one-byte lengths can be written with
 four-byte lengths, for example.
 
 `<opentlv/document/encode.h>` declares the C99 interface described here.
-The `OpenTLV::document` target of the source build defines the functions.
+The `OpenTLV::document` target defines the functions.
 [Document Parsing, Builder and Serialization](https://github.com/OpenTLV/opentlv/issues/124)
 covers the other wire functions, described in the
 [import contracts](document-import.md).

@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Exported `OpenTLV::document` in the build-tree and installed CMake packages for static and shared C99 and C++17 consumers. (#185)
 - Added ordered edits and wire-backed subtree insertion and replacement to the C++17 Document API. Callers can measure and encode all roots or one subtree in a destination Fixed TLV format and retry a short buffer using the reported size. (#183)
 - Added the move-only C++17 `opentlv::document` owner for creating and parsing trees. Its borrowed node handles support ordered traversal, duplicate-tag lookup and read-only access to node bytes and source locations. (#182)
 - Specified the planned C++17 Document owner, node access and editing API, including which handles and views survive moves, edits and reparsing. See the [Document facade contract](docs/document-cpp.md). (#181)

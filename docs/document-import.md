@@ -11,7 +11,7 @@ The Tree Reader also frames elements for atomic
 [encoding contracts](document-encode.md) cover the way back to Fixed TLV.
 
 `<opentlv/document/import.h>` declares the C99 interface described here.
-The `OpenTLV::document` target of the source build defines the functions.
+The `OpenTLV::document` target defines the functions.
 [Document Parsing, Builder and Serialization](https://github.com/OpenTLV/opentlv/issues/124)
 covers this work and [encoding](document-encode.md).
 
@@ -26,8 +26,7 @@ only. Events, frames and classifiers are Core types, so a consumer compiles
 the header without IO. Parsing calls the Tree Reader, so the
 `OpenTLV::document` library links `OpenTLV::io`. Core and IO still never
 include or link Document. The C umbrella
-`<opentlv/tlv.h>` does not include the import header. The installed package
-adds Document in [#125](https://github.com/OpenTLV/opentlv/issues/125).
+`<opentlv/tlv.h>` does not include the import header.
 
 ## Example
 

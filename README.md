@@ -15,7 +15,7 @@ describes the Core and IO modules, buffer ownership, API stability, and how
 to check the headers. The [structural contracts](docs/structural-io.md)
 define the events exchanged by the [Tree Reader](docs/structural-io.md#reading-nested-elements)
 and [Tree Writer](docs/structural-io.md#writing-nested-elements).
-The [Document contracts](docs/document.md) define the planned owned,
+The [Document contracts](docs/document.md) define the owned,
 editable tree of nodes, its allocator, limits and node handles. The
 [Document import contracts](docs/document-import.md) define how a document
 is parsed from Fixed TLV input or built from structural events, and the
@@ -113,6 +113,11 @@ For a minimal C99 consumer, put the [C99 writer](examples/write.c) and this
 `CMakeLists.txt` in the same directory. Link `OpenTLV::io` for the reader
 and writer. IO also links Core. Link `OpenTLV::core` directly for just the
 fixed TLV model, size calculations and result codes.
+
+For an owned tree, link `OpenTLV::document`. C99 callers include
+`<opentlv/document/document.h>`, with `import.h` for parsing and `encode.h`
+for serialization from the same directory. C++17 callers include
+`<opentlv/document/document.hpp>` for the owner and node handles.
 
 ```cmake
 cmake_minimum_required(VERSION 3.15)

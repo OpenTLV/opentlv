@@ -67,7 +67,7 @@ typedef char check_empty[sizeof(SPELL(OPENTLV_NODISCARD) SPELL(OPENTLV_MAYBE_UNU
 """
 
 
-def check_mode(build, core_build, document_build, headers, compiler, mode, version, clang_cl):
+def check_mode(build, core_build, io_build, document_build, headers, compiler, mode, version, clang_cl):
     cpp = mode.startswith("c++")
     filename = "check.cpp" if cpp else "check.c"
 
@@ -131,7 +131,7 @@ int probe(void);
         elif header.startswith("opentlv/document/"):
             directory = document_build
         else:
-            directory = build
+            directory = io_build
         expect(header, f"#include <{header}>\n" * 2 + "int probe(void);\n", directory=directory)
     if mode == "c++17":
         example = code_block(ROOT / "docs" / "document-cpp.md",
@@ -247,10 +247,13 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         build = Path(directory) / "public"
         core_build = Path(directory) / "core"
+        io_build = Path(directory) / "io"
         document_build = Path(directory) / "document"
         include = build / "include"
         shutil.copytree(ROOT / "include" / "opentlv", include / "opentlv")
         shutil.copytree(include / "opentlv" / "core", core_build / "include" / "opentlv" / "core")
+        # IO and the umbrella headers expose only Core and IO.
+        shutil.copytree(include, io_build / "include", ignore=shutil.ignore_patterns("document"))
         # Document headers must compile without IO.
         for module in ("core", "document"):
             shutil.copytree(include / "opentlv" / module,
@@ -260,7 +263,7 @@ def main():
         for mode, version in MODES.items():
             variable, default = ("CXX", "c++") if mode.startswith("c++") else ("CC", "cc")
             compiler = os.environ.get(variable, default)
-            check_mode(build, core_build, document_build,
+            check_mode(build, core_build, io_build, document_build,
                        headers if mode == "c++17" else c_headers,
                        args.clang_cl or compiler, mode, version, bool(args.clang_cl))
 

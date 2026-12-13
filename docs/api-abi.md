@@ -125,9 +125,11 @@ inventory covers the 17 C headers and 14 C++ headers released in
 [v0.1.0](../tests/baselines/v0.1.0/headers.txt) and the
 [v0.2.0 additions](#additions-for-v020). Each header compiles in its own
 translation unit. Core headers and C sources also compile with only Core
-available, and Document headers with only Core and Document. The package checks
+available. IO and umbrella headers compile with only Core and IO, and
+Document headers with only Core and Document. The package checks
 compile the installed headers through their imported targets and check the
-public link from IO to Core in the build tree and both install locations.
+public links from IO and Document to Core in the build tree and both install
+locations. The static Document target also supplies IO as a link-only dependency.
 
 The symbol check compares each library's static definitions or shared exports
 with its [current inventory](../tests/baselines/v0.2.0/). The header, symbol
@@ -294,10 +296,15 @@ by `abi-layout` alongside the v0.1.0 probe. The C++17 wrappers are inline and
 add no exports. The [structural contracts](structural-io.md) describe the
 behavior.
 
-The source build's `opentlv_document` library exports the 14 functions of
-the Document model, the nine import functions and the two encoding
-functions, and links `opentlv_io` for the Tree Reader and the Tree Writer. The header check and `abi-layout` compile every signature. The library is not installed yet, so the symbol and package checks
-cover Core and IO only until the package exports Document.
+The installed `OpenTLV::document` target links Core publicly and uses IO
+internally for the Tree Reader and Tree Writer. The symbol audit checks
+its static definitions and shared exports against the 25 functions in the
+[Document C inventory](../tests/baselines/v0.2.0/document.h). The header check
+and `abi-layout` compile every signature. The package checks run a C99 tree
+edit and a C++17 wire round trip with Document as their only direct link target.
+On Linux x64 (GCC 15.2) and Windows x64 (MSVC 19.52), both package variants
+passed those checks at the original and relocated prefixes, with 11 Core,
+18 IO and 25 Document symbols matching the inventories.
 The [Document contracts](document.md), the
 [Document import contracts](document-import.md) and the
 [Document encoding contracts](document-encode.md) describe the behavior.
