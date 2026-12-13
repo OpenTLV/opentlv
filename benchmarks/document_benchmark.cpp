@@ -20,21 +20,71 @@ using namespace opentlv_bench::document;
 // Match the structural runner: prepare 32 documents outside the timed interval.
 constexpr size_t batch_size = 32;
 
-// Run once with a fresh document and compare the result and the tree.
-std::string preflight(const fixture &data)
+// Observe the allocator separately from timing the default allocator.
+struct allocation_sample {
+    size_t requests = 0;
+    size_t start_bytes = 0;
+    size_t peak_bytes = 0;
+    size_t live_bytes = 0;
+    size_t failure_live_bytes = 0;
+};
+
+std::string preflight(const fixture &data, allocation_sample &sample)
 {
-    runner prepared(data);
+    counter storage;
+    const auto allocator = storage.allocator();
+    runner prepared(data, &allocator);
     if (prepared.reset() != OPENTLV_OK) {
         return "document preparation";
     }
+    const size_t start_requests = storage.requests;
+    sample.start_bytes = storage.bytes;
+    storage.peak_bytes = storage.bytes;
     const auto seen = prepared.run();
-    return data.validate(prepared.document(), seen);
+    sample.requests = storage.requests - start_requests;
+    sample.peak_bytes = storage.peak_bytes;
+    sample.live_bytes = storage.bytes;
+    const auto mismatch = data.validate(prepared.document(), seen);
+    prepared.destroy();
+    if (!mismatch.empty()) {
+        return mismatch;
+    }
+    if (storage.bytes || storage.blocks) {
+        return "allocation after destruction";
+    }
+    if (sample.requests) {
+        if (prepared.reset() != OPENTLV_OK) {
+            return "failure preparation";
+        }
+        // Reject the final request in the same operation on a fresh document.
+        const bool creates_document = prepared.document() == nullptr;
+        storage.fail_request = storage.requests + sample.requests;
+        if (prepared.run().result != OPENTLV_ERR_ALLOCATION) {
+            return "allocation failure result";
+        }
+        if (creates_document && (prepared.document() || storage.blocks || storage.bytes)) {
+            return "unreleased import after allocation failure";
+        }
+        if (!creates_document) {
+            const auto failure = data.validate_failed_edit(prepared.document());
+            if (!failure.empty()) {
+                return "failed edit: " + failure;
+            }
+        }
+        sample.failure_live_bytes = storage.bytes;
+        prepared.destroy();
+        if (storage.bytes || storage.blocks) {
+            return "allocation after failure and destruction";
+        }
+    }
+    return {};
 }
 
 void measure(benchmark::State &state, const workload &entry, bool &failed)
 {
     const fixture data(entry);
-    const auto mismatch = preflight(data);
+    allocation_sample sample;
+    const auto mismatch = preflight(data, sample);
     if (!mismatch.empty()) {
         state.SkipWithError("fixture check failed: " + mismatch);
         failed = true;
@@ -78,8 +128,17 @@ void measure(benchmark::State &state, const workload &entry, bool &failed)
     state.counters["document_bytes"] = static_cast<double>(data.document_bytes());
     state.counters["document_blocks"] = static_cast<double>(data.document_blocks());
     state.counters["empty_document_bytes"] = static_cast<double>(data.empty_bytes());
-    state.counters["bytes_per_node"] =
-        static_cast<double>(data.document_bytes() - data.empty_bytes()) / nodes;
+    if (nodes) {
+        state.counters["bytes_per_node"] =
+            static_cast<double>(data.document_bytes() - data.empty_bytes()) / nodes;
+    }
+    state.counters["allocation_requests"] = static_cast<double>(sample.requests);
+    state.counters["start_bytes"] = static_cast<double>(sample.start_bytes);
+    state.counters["peak_bytes"] = static_cast<double>(sample.peak_bytes);
+    state.counters["live_bytes"] = static_cast<double>(sample.live_bytes);
+    if (sample.requests) {
+        state.counters["failure_live_bytes"] = static_cast<double>(sample.failure_live_bytes);
+    }
     // items_per_second counts nodes, so 1e9 / items_per_second is ns per node.
     state.SetItemsProcessed(state.iterations() * static_cast<int64_t>(data.processed()));
 }
@@ -90,7 +149,8 @@ int list()
     std::set<std::string> ids;
     for (const auto &entry : workloads()) {
         const fixture data(entry);
-        const auto mismatch = preflight(data);
+        allocation_sample sample;
+        const auto mismatch = preflight(data, sample);
         const auto id = "c99/" + entry.id();
         if (!mismatch.empty() || !ids.insert(id).second) {
             std::cerr << id << " failed: " << (mismatch.empty() ? "duplicate" : mismatch) << '\n';

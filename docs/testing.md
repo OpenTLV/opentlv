@@ -238,7 +238,7 @@ No threshold applies to them. [Performance baseline](performance-baseline.md#str
 ## Document workloads
 
 The same build adds `opentlv_document_benchmark`, which times the C99
-Document functions on the trees of the `flat64`, `wide64` and `chainN`
+Document functions on the trees of the `flat0`, `flat64`, `wide64` and `chainN`
 [structural streams](#structural-io-workloads). Each document uses the
 stream's format and classifier, the default allocator and limits that the
 tree fits exactly: its nesting as `max_depth`, its nodes and its encoded
@@ -251,6 +251,8 @@ the flat performance comparison.
 | `c99/v1/walk/<shape>` | Visit every node depth first with navigation, reading its kind and element. | One built document, reused by every operation. |
 | `c99/v1/find/<shape>` | Find every child of the roots and of each container by tag, repeating each lookup after the previous match to visit duplicates. | One built document and the list of its containers, reused by every operation. |
 | `c99/v1/encode/<shape>` | Encode the whole document in its format with `max_depth` frames. | One built document, an output buffer of the encoded size and the workspace, reused by every operation. |
+| `c99/v1/measure/<shape>` | Measure the encoded size of all roots in the document's own format. | One built document, reused by every operation. |
+| `c99/v1/encode-selected/<shape>` | Encode the first child of the outer container in `wide64`, `chain4` or `chain64`. | One built document, selected handle, output buffer and frame workspace. |
 | `c99/v1/erase/<shape>` | Erase every root, releasing the whole tree. | A newly built document for each operation. |
 | `c99/v1/replace/<shape>` | Replace every root with one primitive leaf. | A newly built document for each operation. |
 | `c99/v1/parse/<shape>` | Parse the stream into a new document with `max_depth` frames. | Nothing. The old document is destroyed first. |
@@ -270,7 +272,22 @@ either. One iteration is one operation, and `items_per_second` counts the
 nodes built, imported, visited, found, encoded or removed, so 10⁹ divided
 by it is the time per node. Timings include the default allocator's calls.
 
-The storage counters come from building each tree once more through a
+The empty stream (`flat0`) covers parse, measure and encode. It has no
+per-node storage ratio. For selected encoding, the fixture compares the output
+with the selected child's header and payload in the source stream.
+
+A separate untimed run counts Document allocator requests during the operation.
+`start_bytes`, `peak_bytes` and `live_bytes` give the requested bytes held at
+entry, at the high-water mark and on return. Preparation contributes to the
+starting balance. For each allocating operation, another run rejects the last
+request and records `failure_live_bytes` before destruction. Both runs must
+release every byte and block by destruction. Failed document creation during
+import must release its storage before returning. For edits spanning multiple
+roots, the failure balance includes roots already edited. Before recording it,
+preflight checks the revision and the full tree against the committed edits,
+including the original subtree of a root whose replacement failed.
+
+The storage counters for a complete tree come from building each tree once more through a
 counting allocator before timing. An import builds it by its own operation
 and options, so `parse-located` includes the locations. `document_bytes`
 and `document_blocks` are the bytes and blocks that the built document
@@ -310,9 +327,9 @@ failure paths with a diagnostic: a truncated root, a child that extends past
 its parent, the reader's and writer's depth limits, and output one byte short.
 Each failure must return the expected result without allocating.
 
-Every [Document workload](#document-workloads) runs twice. With the
-default allocator, the walk, find and encode operations must not
-allocate. Then each workload runs through a caller's allocator that hands
+With the default allocator, the probe checks walk, find, measure and both
+encode operations for heap allocation. Every [Document workload](#document-workloads)
+then runs through a caller's allocator that hands
 out blocks from a static arena, from creation through the operation to
 destruction. For the imports, the parse or the builder creates the
 document inside the checked window. No call may reach the monitored allocators, so the document
