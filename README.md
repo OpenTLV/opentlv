@@ -36,8 +36,9 @@ are outside the Fixed TLV Foundation.
 
 ## Build and install
 
-For v0.1.0, extract `opentlv-0.1.0-source.tar.gz` and run the commands
-below from `opentlv-0.1.0/`. The [release artifact guide](docs/release-artifacts.md)
+For Document support, run the commands below from the current source checkout.
+For the v0.1.0 Core and IO release, extract `opentlv-0.1.0-source.tar.gz`
+and run them from `opentlv-0.1.0/`. The [release artifact guide](docs/release-artifacts.md)
 lists the archive contents and explains how to reproduce it from a commit.
 
 Build the libraries with CMake 3.15 or newer and a C99 compiler. Replace
@@ -96,8 +97,9 @@ ctest -C Release -V
 Both writers encode the tag `12 34` and a three-byte payload. The C++ reader
 decodes the same seven wire bytes. Both tree examples encode a constructed
 `20` element that contains `01` with the payload `AA` and an empty `02`, then
-read it back and print its events. CTest runs all five programs and shows
-their output.
+read it back and print its events. The Document examples parse two occurrences
+of tag `01` followed by an empty `02`. They navigate to the second occurrence,
+erase it in C or replace its payload in C++, and print the edited wire bytes.
 
 | Example | Output |
 | --- | --- |
@@ -106,6 +108,8 @@ their output.
 | [C++17 reader](examples/read.cpp) | `tag 12 34, value AA BB CC` |
 | [C99 tree writer and reader](examples/tree.c) | `begin 20, element 01 AA, element 02, end 20` |
 | [C++17 tree writer and reader](examples/tree.cpp) | `begin 20, element 01 AA, element 02, end 20` |
+| [C99 Document erase](examples/document.c) | `01 01 AA 02 00` |
+| [C++17 Document replace](examples/document.cpp) | `01 01 AA 01 01 CC 02 00` |
 
 ## Use the installed package
 
@@ -140,11 +144,48 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=/path/to/ope
 cmake --build build --config Release
 ```
 
-Both targets supply the public include directory and request C++17 for C++
+The targets supply the public include directory and request C++17 for C++
 compilation. A C99 project can include `<opentlv/tlv.h>` with only the C
 language enabled. A C++ project can use the same targets with module headers
 such as `<opentlv/io/writer/writer.hpp>` and `<opentlv/io/reader/tree_reader.hpp>`
 or the umbrella `<opentlv/tlv.hpp>`.
+
+### Use Document from an installed package
+
+Place the [C++17 example](examples/document.cpp) beside this `CMakeLists.txt` and use
+the consumer build commands above. The exported target supplies its link
+dependencies for both static and shared builds.
+
+```cmake
+cmake_minimum_required(VERSION 3.15)
+project(document_example LANGUAGES CXX)
+
+find_package(OpenTLV CONFIG REQUIRED)
+add_executable(document-example document.cpp)
+set_target_properties(document-example PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(document-example PRIVATE OpenTLV::document)
+```
+
+Document owns a tree of Fixed TLV elements. Supply the tag and length widths
+and a classifier that decides which tags contain children. The examples use
+primitive roots, so parsing and encoding need zero workspace frames. For
+nested data, supply one frame per open constructed node.
+
+A null allocator selects `malloc` and `free`. For a custom allocator, supply
+both callbacks and keep their context and the classifier context alive through
+destruction. C callers release the tree with `opentlv_document_destroy`. In
+C++17 the move-only owner releases it on scope exit. Node handles and element
+views borrow from that tree. See the [ownership and invalidation table](docs/document-cpp.md#ownership-and-invalidation)
+for the effects of edits, moves and destruction.
+
+Check each result before using its output. Navigation reports success with a
+null node at the end of a sibling sequence. A failed edit preserves existing
+handles and views. Document returns result codes alone. For field offsets
+during parsing, use a Tree Reader with diagnostics and feed its events to the
+[Document builder](docs/document-import.md). MSVC C has no strict C99 mode
+and can accept discarded results without a warning. The same explicit checks
+apply there. See the [compiler portability policy](docs/compiler-portability.md)
+and [error-handling contract](docs/error-handling.md).
 
 ## Use the build-tree package
 

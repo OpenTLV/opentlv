@@ -13,7 +13,9 @@ storage and lifecycle ([#138](https://github.com/OpenTLV/opentlv/issues/138)),
 navigation and lookup ([#139](https://github.com/OpenTLV/opentlv/issues/139))
 and editing ([#140](https://github.com/OpenTLV/opentlv/issues/140)). The
 `OpenTLV::document` target defines every function that this header declares.
-Use it from an embedded build or with the [CMake package](../README.md#use-the-installed-package).
+Use it from an embedded build or with the [installed Document target](../README.md#use-document-from-an-installed-package).
+The [runnable C99 example](../examples/document.c) parses a buffer, erases
+the second root and encodes the surviving roots in order.
 
 Wire import, encoding, queries, schemas and other wire formats are outside
 this contract. [Document Parsing, Builder and Serialization](https://github.com/OpenTLV/opentlv/issues/124)

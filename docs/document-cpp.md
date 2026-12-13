@@ -4,7 +4,7 @@ The header `<opentlv/document/document.hpp>` exposes one owner,
 `opentlv::document`, and two borrowed node types, `opentlv::document_node`
 and `opentlv::const_document_node`. All three belong to the flat
 `opentlv` namespace. Link `OpenTLV::document` from the source build or
-the [installed package](../README.md#use-the-installed-package).
+the [installed package](../README.md#use-document-from-an-installed-package).
 The owner supports creation, parsing, navigation, metadata access, ordered edits
 and serialization of a whole document or a selected subtree.
 
@@ -245,8 +245,7 @@ opentlv::result erase_roots(opentlv::document& doc) noexcept
 The [C navigation and editing tests](../tests/document/) establish the
 underlying order, identity and failure behavior. The [wire integration
 tests](../tests/integration/document_wire_test.cpp) check literal encodings,
-source locations and rollback. The remaining work in
-[#125](https://github.com/OpenTLV/opentlv/issues/125) uses these as reference cases.
+source locations and rollback.
 
 | Task | Dependency and verification boundary |
 | --- | --- |
@@ -254,7 +253,7 @@ source locations and rollback. The remaining work in
 | [#183](https://github.com/OpenTLV/opentlv/issues/183) | The [C++17 document tests](../tests/document/cpp_document_test.cpp) compare ordered edits, revisions, sizes and encoded bytes with C99 and literal wire vectors. They check rollback on malformed input and allocation failure, and retry encoding with the reported capacity. |
 | [#184](https://github.com/OpenTLV/opentlv/issues/184) | The invalidation matrix identifies the deterministic tests. Separate counting allocators track the transferred and displaced trees. Allocation failures exercise both factories and all allocating edits, checking output handles, byte views, revision, wire bytes and outstanding blocks. |
 | [#185](https://github.com/OpenTLV/opentlv/issues/185) | The [package checks](../tests/check_cmake_package.py) build and run isolated C99 and C++17 Document consumers with static and shared targets and verify the link interfaces of all three modules. |
-| [#186](https://github.com/OpenTLV/opentlv/issues/186) | Use the packaged interfaces from #185 in runnable C and C++ create/parse, traverse, edit and encode examples. Validate the installed target, lifetime examples and documentation links. |
+| [#186](https://github.com/OpenTLV/opentlv/issues/186) | The package check runs the [C99 erase example](../examples/document.c) and [C++17 replacement example](../examples/document.cpp) against the relocated installation and compares their encoded bytes with the README. |
 
 The lifetime validation run used Clang 21.1.8 on Linux x86-64 in Debug
 mode. All 428 CTest cases passed, including all 12 `CppDocument` cases,
