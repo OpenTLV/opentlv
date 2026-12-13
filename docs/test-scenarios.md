@@ -5,6 +5,9 @@ contract. Parameterized cases run for length widths 1 through 8 in both
 byte orders. The [testing guide](testing.md) shows how to select a suite,
 an individual case, or a single wire layout with CTest.
 
+For Document and structural IO, the [v0.2.0 release inventory](document-quality-v0.2.0.md)
+maps named cases to release checks, required profiles and remaining coverage gaps.
+
 | Core scenario | Where it is checked |
 | --- | --- |
 | Convert zero and the largest representable count to `size_t`. On x86, reject 2³² and `UINT64_MAX`. On x64, convert both exactly. Add through the 64-bit limit, reject overflow and preserve the output on failure. | `CoreSize` in [size_test.cpp](../tests/core/size_test.cpp) |
