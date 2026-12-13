@@ -82,8 +82,8 @@ IO cursors own their native cursor records by value. Flat and tree
 operations use `detail::diagnostic_access` to call the selected C function
 directly, passing a null diagnostic when omitted and publishing the C
 diagnostic on every return when requested. Readers publish a borrowed
-element or event only on success. Document currently exposes its C
-headers to C++ callers and has no C++ wrapper or access class.
+element or event only on success. The [Document C++17 facade](document-cpp.md)
+exposes a move-only owner and borrowed node handles.
 
 Reusable wrapper helpers live in `include/opentlv/<module>/detail/` so
 installed public headers can include them. These paths and names in
@@ -238,10 +238,11 @@ consumers request the exact `0.1.0` version with `find_package` at three locatio
 They first build and run against the build tree. After installation the check
 removes the temporary library source and build trees, then builds and runs
 fresh consumers at the original prefix. It moves the installation and repeats
-the same checks at the new prefix. The checks verify that the Core and IO
+the same checks at the new prefix. The checks verify that all three module
 target types match the selected static or shared build. Each project links
-one executable to `OpenTLV::core` and two to `OpenTLV::io` and runs them
-through CTest. The second IO executable is the C99 or C++17
+separate executables to `OpenTLV::core`, `OpenTLV::io` and `OpenTLV::document`
+and runs them through CTest. The C Document consumer inserts and finds a root.
+The C++ consumer parses and encodes a Fixed TLV element. A second IO executable is the C99 or C++17
 [tree example](../examples/tree.c), built with strict warnings.
 The C++17 IO consumer writes and reads an element using the module headers
 and calls Core through IO's transitive dependency.

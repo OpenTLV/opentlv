@@ -125,7 +125,7 @@ def check_symbols(prefix, shared, build):
     msvc = windows and Path(tools.get("LINKER", "")).name.lower() == "link.exe"
 
     check_additive()
-    for module in ("core", "io"):
+    for module in ("core", "io", "document"):
         expected = abi_functions(INVENTORY, module)
         name = f"opentlv_{module}"
         if windows and shared:
