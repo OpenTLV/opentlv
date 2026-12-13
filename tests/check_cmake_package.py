@@ -106,20 +106,25 @@ def check_readme_examples(work, prefix):
     readme = ROOT / "README.md"
     programs = {"example": "examples/write.c", "opentlv-write": "examples/write.c",
                 "opentlv-write-cpp": "examples/write.cpp", "opentlv-read": "examples/read.cpp",
-                "opentlv-tree": "examples/tree.c", "opentlv-tree-cpp": "examples/tree.cpp"}
+                "opentlv-tree": "examples/tree.c", "opentlv-tree-cpp": "examples/tree.cpp",
+                "opentlv-document": "examples/document.c", "opentlv-document-cpp": "examples/document.cpp",
+                "document-example": "examples/document.cpp"}
     outputs = readme_outputs(readme, set(programs.values()))
     env = runtime_environment(prefix)
     binaries = work / "example binaries"
     options = [f"-DCMAKE_PREFIX_PATH={prefix}", f"-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE={binaries}"]
 
-    source = work / "README consumer"
-    source.mkdir()
-    (source / "CMakeLists.txt").write_text(code_block(readme, "Use the installed package", "cmake"),
-                                          encoding="utf-8")
-    shutil.copy2(ROOT / "examples" / "write.c", source)
+    projects = [(ROOT / "examples", work / "examples", False)]
+    for heading, filename in (("Use the installed package", "write.c"),
+                              ("Use Document from an installed package", "document.cpp")):
+        source = work / f"README {filename}"
+        source.mkdir()
+        (source / "CMakeLists.txt").write_text(code_block(readme, heading, "cmake"), encoding="utf-8")
+        shutil.copy2(ROOT / "examples" / filename, source)
+        projects.append((source, work / f"README {filename} build", filename.endswith(".c")))
     package_dir = next(prefix.rglob("OpenTLVConfig.cmake")).parent
-    for project, build in ((source, work / "README build"), (ROOT / "examples", work / "examples")):
-        build_project(project, build, *options, c_only=(project == source))
+    for project, build, c_only in projects:
+        build_project(project, build, *options, c_only=c_only)
         cache = (build / "CMakeCache.txt").read_text(encoding="utf-8")
         found = re.search(r"^OpenTLV_DIR:PATH=(.+)$", cache, re.MULTILINE)
         if not found or Path(found[1]).resolve() != package_dir.resolve():

@@ -19,7 +19,13 @@ set_target_properties(opentlv-tree PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED 
 
 add_executable(opentlv-tree-cpp tree.cpp)
 target_link_libraries(opentlv-tree-cpp PRIVATE OpenTLV::io)
-set_target_properties(opentlv-read opentlv-write-cpp opentlv-tree-cpp PROPERTIES
+add_executable(opentlv-document document.c)
+target_link_libraries(opentlv-document PRIVATE OpenTLV::document)
+set_target_properties(opentlv-document PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED YES C_EXTENSIONS OFF)
+
+add_executable(opentlv-document-cpp document.cpp)
+target_link_libraries(opentlv-document-cpp PRIVATE OpenTLV::document)
+set_target_properties(opentlv-read opentlv-write-cpp opentlv-tree-cpp opentlv-document-cpp PROPERTIES
     CXX_STANDARD 17
     CXX_STANDARD_REQUIRED YES
     CXX_EXTENSIONS OFF
@@ -31,3 +37,5 @@ add_test(NAME opentlv-read COMMAND opentlv-read)
 add_test(NAME opentlv-write-cpp COMMAND opentlv-write-cpp)
 add_test(NAME opentlv-tree COMMAND opentlv-tree)
 add_test(NAME opentlv-tree-cpp COMMAND opentlv-tree-cpp)
+add_test(NAME opentlv-document COMMAND opentlv-document)
+add_test(NAME opentlv-document-cpp COMMAND opentlv-document-cpp)
