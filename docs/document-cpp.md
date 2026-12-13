@@ -183,16 +183,18 @@ Core and IO dependencies.
 
 ## Ownership and invalidation
 
-| Operation | Effect on owners, traversal positions and borrowed bytes |
-| --- | --- |
-| Move construction | The destination owns the same tree. All source handles, positions and views survive. Continue traversal through the destination. |
-| Move assignment between distinct owners | All borrows of the destination's prior tree expire when it is destroyed. Source borrows follow the transferred tree. Moving from a disengaged source leaves the destination disengaged. |
-| Insert, including a wire-backed insert | Existing nodes, positions and byte views survive. A subsequent sibling step sees the new order. |
-| Erase a node or replace it, including a constructed replacement | Every handle, position and view into the removed subtree expires. Ancestors and unrelated nodes survive. Replacement produces a fresh identity even if storage is reused. |
-| Successfully create or parse into an engaged owner | The previous tree is destroyed. All its borrows expire. Reacquire nodes from the new tree, even when parsing identical bytes. |
-| Failed acquisition, parse or edit | The previous owner state and all existing borrows survive. |
-| Read, measure or encode | Tree, revision, handles and views survive on every return. |
-| Owner destruction | All borrows of the held tree expire. Destruction of a moved-from owner has no effect on the transferred tree. |
+The last column names cases in the [`CppDocument` test suite](../tests/document/cpp_document_test.cpp).
+
+| Operation | Effect on owners, traversal positions and borrowed bytes | Test case |
+| --- | --- | --- |
+| Move construction | The destination owns the same tree. All source handles, positions and views survive. Continue traversal through the destination. | `MovesTransferBorrowsAndReleaseEachTreeOnce` |
+| Move assignment | All borrows of a distinct destination's prior tree expire. Source borrows follow the transferred tree. Moving from a disengaged source leaves the destination disengaged. Self-move preserves the tree. | `MovesTransferBorrowsAndReleaseEachTreeOnce`, `DistinguishesDisengagedFromEmptyAndCanReuseMovedFromOwner` |
+| Insert, including a wire-backed insert | Existing nodes, positions and byte views survive. A subsequent sibling step sees the new order. | `TraversalResumesAtSurvivingSiblingsAcrossSubtreeEdits` |
+| Erase a node or replace it, including a constructed replacement | Every handle, position and view into the removed subtree expires. Ancestors and unrelated nodes survive. Replacement produces a fresh identity even if storage is reused. | `TraversalResumesAtSurvivingSiblingsAcrossSubtreeEdits` |
+| Successfully create or parse into an engaged owner | The previous tree is destroyed. All its borrows expire. Reacquire nodes from the new tree, even when parsing identical bytes. | `ReacquiresNodesAfterParsingIdenticalBytesIntoAnEngagedOwner` |
+| Failed acquisition, parse or edit | The previous owner state and all existing borrows survive. | `EachFailedAllocationPreservesTheTreeAndBorrowedBytes`, `FailedAcquisitionPreservesOwnerNodesAndViews`, `RejectedEditsPreserveRevisionHandlesViewsAndWire` |
+| Read, measure or encode | Tree, revision, handles and views survive on every return. | `FailedReadsPreserveOutputsAndLookupExhaustionClearsMatch`, `EncodeReportsRequiredCapacityAndPreservesOutputOnFailure` |
+| Owner destruction | All borrows of the held tree expire. Destruction of a moved-from owner has no effect on the transferred tree. | `MovesTransferBorrowsAndReleaseEachTreeOnce` |
 
 Before erasing the current node during traversal, save its next sibling
 while both are live. After success, resume with the saved sibling. After
@@ -203,6 +205,11 @@ an operation is outside the contract. The caller tracks the invalidating
 operation. Neither a revision check nor pointer equality establishes
 liveness. These rules require no handle registry, generation or shared
 ownership. See the [C identity rules](document.md#handles-identity-and-revision).
+
+The same boundary applies to a borrowed C node pointer after its storage
+is released. Tests observe release through the allocator and continue from
+a surviving or newly acquired node. An operation on an expired pointer or
+handle has no supported result to check.
 
 For example, this traversal erases each root and
 its descendants. The next root survives the edit. At the last root,
@@ -244,6 +251,12 @@ source locations and rollback. The remaining work in
 | --- | --- |
 | [#182](https://github.com/OpenTLV/opentlv/issues/182) | The [C++17 document tests](../tests/document/cpp_document_test.cpp) check move-only ownership, factory rollback, allocator cleanup, one-way const conversion, and ordered traversal and metadata against C. The [public header check](../tests/check_public_api.py) compiles the acquisition example with exceptions disabled. |
 | [#183](https://github.com/OpenTLV/opentlv/issues/183) | The [C++17 document tests](../tests/document/cpp_document_test.cpp) compare ordered edits, revisions, sizes and encoded bytes with C99 and literal wire vectors. They check rollback on malformed input and allocation failure, and retry encoding with the reported capacity. |
-| [#184](https://github.com/OpenTLV/opentlv/issues/184) | Exercise each matrix row after #182 and #183. Check surviving handles and views, exact releases through a counting allocator, failure at each allocation and sanitizer runs. Discard expired handles without inspecting them. |
+| [#184](https://github.com/OpenTLV/opentlv/issues/184) | The invalidation matrix identifies the deterministic tests. Separate counting allocators track the transferred and displaced trees. Allocation failures exercise both factories and all allocating edits, checking output handles, byte views, revision, wire bytes and outstanding blocks. |
 | [#185](https://github.com/OpenTLV/opentlv/issues/185) | Integrate the completed headers and target. Compile isolated C99/C++17 consumers and run static/shared build-tree and relocated package tests. Core and IO consumers remain independent of Document. |
 | [#186](https://github.com/OpenTLV/opentlv/issues/186) | Use the packaged interfaces from #185 in runnable C and C++ create/parse, traverse, edit and encode examples. Validate the installed target, lifetime examples and documentation links. |
+
+The lifetime validation run used Clang 21.1.8 on Linux x86-64 in Debug
+mode. All 428 CTest cases passed, including all 12 `CppDocument` cases,
+with AddressSanitizer, leak detection and UndefinedBehaviorSanitizer enabled.
+The [sanitizer test procedure](testing.md#sanitizers) builds both the C
+library and its C++ callers with instrumentation.
