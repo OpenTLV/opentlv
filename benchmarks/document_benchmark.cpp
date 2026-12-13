@@ -65,6 +65,12 @@ std::string preflight(const fixture &data, allocation_sample &sample)
         if (creates_document && (prepared.document() || storage.blocks || storage.bytes)) {
             return "unreleased import after allocation failure";
         }
+        if (!creates_document) {
+            const auto failure = data.validate_failed_edit(prepared.document());
+            if (!failure.empty()) {
+                return "failed edit: " + failure;
+            }
+        }
         sample.failure_live_bytes = storage.bytes;
         prepared.destroy();
         if (storage.bytes || storage.blocks) {

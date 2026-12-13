@@ -283,7 +283,9 @@ starting balance. For each allocating operation, another run rejects the last
 request and records `failure_live_bytes` before destruction. Both runs must
 release every byte and block by destruction. Failed document creation during
 import must release its storage before returning. For edits spanning multiple
-roots, the failure balance includes roots already edited.
+roots, the failure balance includes roots already edited. Before recording it,
+preflight checks the revision and the full tree against the committed edits,
+including the original subtree of a root whose replacement failed.
 
 The storage counters for a complete tree come from building each tree once more through a
 counting allocator before timing. An import builds it by its own operation

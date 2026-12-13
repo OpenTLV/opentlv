@@ -168,9 +168,7 @@ template<class Visit> opentlv_result_t preorder(const opentlv_document_t *docume
     return result;
 }
 
-// Compare the document's nodes with the stream's BEGIN and ELEMENT events:
-// kind, depth and bytes, which the document must own rather than borrow.
-std::string check_tree(const opentlv_document_t *document, const tree::fixture &stream)
+std::vector<opentlv_event_t> expected_nodes(const tree::fixture &stream)
 {
     std::vector<opentlv_event_t> expected;
     for (const auto &event : stream.events()) {
@@ -178,6 +176,13 @@ std::string check_tree(const opentlv_document_t *document, const tree::fixture &
             expected.push_back(event);
         }
     }
+    return expected;
+}
+
+// Compare the document's nodes with the expected preorder, including owned bytes.
+std::string check_tree(const opentlv_document_t *document,
+                       const std::vector<opentlv_event_t> &expected)
+{
     size_t index = 0;
     std::string failure;
     const auto result = preorder(document, [&](const opentlv_document_node_t *, opentlv_kind_t kind,
@@ -342,7 +347,7 @@ fixture::fixture(const workload &entry)
         if (seen.result != OPENTLV_OK || seen.nodes != nodes_) {
             failure_ = "import";
         } else {
-            failure_ = check_tree(importer.document(), stream_);
+            failure_ = check_tree(importer.document(), expected_nodes(stream_));
         }
         document_bytes_ = storage.bytes;
         document_blocks_ = storage.blocks;
@@ -351,7 +356,7 @@ fixture::fixture(const workload &entry)
         if (build_tree(document, stream_, &inserted) != OPENTLV_OK || inserted != nodes_) {
             failure_ = "build";
         } else {
-            failure_ = check_tree(document, stream_);
+            failure_ = check_tree(document, expected_nodes(stream_));
         }
         document_bytes_ = storage.bytes;
         document_blocks_ = storage.blocks;
@@ -389,7 +394,7 @@ std::string fixture::validate(const opentlv_document_t *document, const observat
             return "selected encoding";
         if (revision_of(document) != nodes_)
             return "revision";
-        return check_tree(document, stream_);
+        return check_tree(document, expected_nodes(stream_));
     }
     case operation::build:
     case operation::walk:
@@ -408,7 +413,7 @@ std::string fixture::validate(const opentlv_document_t *document, const observat
             return "encoding";
         if (revision_of(document) != nodes_)
             return "revision";
-        return check_tree(document, stream_);
+        return check_tree(document, expected_nodes(stream_));
     case operation::parse:
     case operation::parse_located:
     case operation::builder:
@@ -421,7 +426,7 @@ std::string fixture::validate(const opentlv_document_t *document, const observat
             return "revision";
         const auto failure =
             check_locations(document, stream_, entry_.op == operation::parse_located);
-        return failure.empty() ? check_tree(document, stream_) : failure;
+        return failure.empty() ? check_tree(document, expected_nodes(stream_)) : failure;
     }
     case operation::erase:
     case operation::replace: {
@@ -452,6 +457,42 @@ std::string fixture::validate(const opentlv_document_t *document, const observat
     }
     }
     return "operation";
+}
+
+std::string fixture::validate_failed_edit(const opentlv_document_t *document) const
+{
+    // Each insert or replace in these fixtures allocates. The final request
+    // therefore belongs to the last edit, after all preceding edits committed.
+    auto expected = expected_nodes(stream_);
+    if (!document || expected.empty())
+        return "missing document or edit fixture";
+
+    uint64_t revision;
+    if (entry_.op == operation::build) {
+        expected.pop_back();
+        revision = expected.size();
+    } else {
+        const size_t committed_roots = count_roots(stream_) - 1;
+        const auto last_root =
+            std::find_if(expected.rbegin(), expected.rend(),
+                         [](const opentlv_event_t &event) { return event.depth == 0; });
+        if (entry_.op == operation::subtree) {
+            expected.erase(last_root.base() - 1, expected.end());
+            revision = committed_roots;
+        } else if (entry_.op == operation::replace) {
+            // Earlier roots became primitive leaves. Preserve the final root
+            // and all its descendants exactly as they were before replacement.
+            expected.erase(expected.begin(), last_root.base() - 1);
+            const opentlv_event_t replacement{OPENTLV_EVENT_KIND_ELEMENT, 0, 0, leaf(stream_)};
+            expected.insert(expected.begin(), committed_roots, replacement);
+            revision = nodes_ + committed_roots;
+        } else {
+            return "unexpected allocating edit";
+        }
+    }
+    if (revision_of(document) != revision)
+        return "revision after failed edit";
+    return check_tree(document, expected);
 }
 
 runner::runner(const fixture &data, const opentlv_allocator_t *allocator)

@@ -78,7 +78,10 @@ passed on the candidate SHA with its pinned CI toolchain.
 
 Use Linux x86-64 with Git, Python 3.9 or newer, CMake 3.21 or newer, Ninja,
 a C/C++ toolchain, GNU size, taskset and Valgrind with its development
-headers. Run the following in Bash from the checkout containing the harness.
+headers. The recorded harness is available at commit
+`0343b724495108ea82856b5387db47f184043611`. Use a checkout of that commit
+to reproduce its fingerprints, or run the commands below from the current
+checkout to repeat the comparison with the current preflight checks.
 The driver builds that harness against each clean library checkout. For an
 offline run, set `OPENTLV_GOOGLE_BENCHMARK_URL` to the absolute path of the
 Google Benchmark 1.9.4 source archive. CMake verifies its pinned SHA-256.

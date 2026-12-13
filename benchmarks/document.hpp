@@ -88,6 +88,7 @@ public:
 
     // An empty string means the run and the document it left match.
     std::string validate(const opentlv_document_t *document, const observation &seen) const;
+    std::string validate_failed_edit(const opentlv_document_t *document) const;
 
 private:
     workload entry_;
