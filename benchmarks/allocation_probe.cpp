@@ -285,8 +285,7 @@ size_t check_documents()
     for (const auto &entry : doc::workloads()) {
         const doc::fixture data(entry);
         const auto id = "c99/" + entry.id();
-        if (entry.op == doc::operation::walk || entry.op == doc::operation::find ||
-            entry.op == doc::operation::encode) {
+        if (doc::read_only(entry.op)) {
             doc::runner reader(data);
             const auto prepared = reader.reset();
             doc::observation seen;

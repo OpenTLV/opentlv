@@ -20,6 +20,10 @@ const char *operation_name(operation op)
         return "find";
     case operation::encode:
         return "encode";
+    case operation::measure:
+        return "measure";
+    case operation::encode_selected:
+        return "encode-selected";
     case operation::erase:
         return "erase";
     case operation::replace:
@@ -78,13 +82,12 @@ size_t count_roots(const tree::fixture &stream)
 }
 
 // The first primitive element of the stream, which replace inserts.
-const opentlv_element_t &leaf(const tree::fixture &stream)
+opentlv_element_t leaf(const tree::fixture &stream)
 {
-    return std::find_if(stream.events().begin(), stream.events().end(),
-                        [](const opentlv_event_t &event) {
-                            return event.kind == OPENTLV_EVENT_KIND_ELEMENT;
-                        })
-        ->element;
+    const auto found = std::find_if(
+        stream.events().begin(), stream.events().end(),
+        [](const opentlv_event_t &event) { return event.kind == OPENTLV_EVENT_KIND_ELEMENT; });
+    return found == stream.events().end() ? opentlv_element_t{} : found->element;
 }
 
 // The stream's tree fits the limits exactly: its nesting, its nodes and its
@@ -264,29 +267,46 @@ std::string workload::id() const
     return std::string("v1/") + operation_name(op) + "/" + shape_name(form) + std::to_string(count);
 }
 
+bool read_only(operation op)
+{
+    return op == operation::walk || op == operation::find || op == operation::measure ||
+           op == operation::encode || op == operation::encode_selected;
+}
+
 std::vector<workload> workloads()
 {
     std::vector<workload> cases;
-    for (const auto op : {operation::build, operation::walk, operation::find, operation::encode,
-                          operation::erase, operation::replace, operation::parse,
-                          operation::parse_located, operation::builder, operation::subtree}) {
+    for (const auto op :
+         {operation::build, operation::walk, operation::find, operation::encode, operation::erase,
+          operation::replace, operation::parse, operation::parse_located, operation::builder,
+          operation::subtree, operation::measure}) {
         cases.push_back({op, tree::shape::flat, 64});
         cases.push_back({op, tree::shape::wide, 64});
         for (size_t depth : {1u, 4u, 16u, 64u}) {
             cases.push_back({op, tree::shape::chain, depth});
         }
     }
+    for (const auto op : {operation::parse, operation::measure, operation::encode}) {
+        cases.push_back({op, tree::shape::flat, 0});
+    }
+    // Select the first child of the outer container in each nested stream.
+    cases.push_back({operation::encode_selected, tree::shape::wide, 64});
+    cases.push_back({operation::encode_selected, tree::shape::chain, 4});
+    cases.push_back({operation::encode_selected, tree::shape::chain, 64});
     return cases;
 }
 
 void *counter::allocate(void *context, size_t size) noexcept
 {
     auto &self = *static_cast<counter *>(context);
-    ++self.requests;
+    if (++self.requests == self.fail_request) {
+        return nullptr;
+    }
     void *block = std::malloc(size);
     if (block) {
         ++self.blocks;
         self.bytes += size;
+        self.peak_bytes = std::max(self.peak_bytes, self.bytes);
     }
     return block;
 }
@@ -342,6 +362,14 @@ fixture::fixture(const workload &entry)
     }
 }
 
+size_t fixture::processed() const
+{
+    if (entry_.op == operation::encode_selected) {
+        return entry_.form == tree::shape::wide ? 1 : nodes_ - 1;
+    }
+    return nodes_;
+}
+
 std::string fixture::validate(const opentlv_document_t *document, const observation &seen) const
 {
     if (!failure_.empty())
@@ -352,17 +380,31 @@ std::string fixture::validate(const opentlv_document_t *document, const observat
         return "result";
     const size_t roots = count_roots(stream_);
     switch (entry_.op) {
+    case operation::encode_selected: {
+        const auto &child = stream_.events().at(1);
+        const size_t size = stream_.format().identifier.size + stream_.format().length.size +
+                            static_cast<size_t>(child.element.value.size);
+        if (seen.nodes != processed() || seen.bytes != size || !seen.output ||
+            !same_bytes(seen.output, stream_.wire().data() + child.offset, size))
+            return "selected encoding";
+        if (revision_of(document) != nodes_)
+            return "revision";
+        return check_tree(document, stream_);
+    }
     case operation::build:
     case operation::walk:
     case operation::find:
+    case operation::measure:
     case operation::encode:
         if (seen.nodes != nodes_)
             return "node count";
-        if ((entry_.op == operation::walk || entry_.op == operation::encode) &&
+        if ((entry_.op == operation::walk || entry_.op == operation::measure ||
+             entry_.op == operation::encode) &&
             seen.bytes != stream_.wire().size())
             return "encoded bytes";
         if (entry_.op == operation::encode &&
-            (!seen.output || !same_bytes(seen.output, stream_.wire().data(), seen.bytes)))
+            ((seen.bytes && !seen.output) ||
+             !same_bytes(seen.output, stream_.wire().data(), seen.bytes)))
             return "encoding";
         if (revision_of(document) != nodes_)
             return "revision";
@@ -436,7 +478,9 @@ runner::runner(const fixture &data, const opentlv_allocator_t *allocator)
     if (container != events.end()) {
         probes_.push_back(container->element.tag);
     }
-    probes_.push_back(leaf_.tag);
+    if (leaf_.tag.size) {
+        probes_.push_back(leaf_.tag);
+    }
 }
 
 runner::~runner()
@@ -467,7 +511,7 @@ opentlv_result_t runner::reset()
     // Reads keep their built document. Build and subtree start from a new
     // empty document, erase and replace from a newly built one, and the other
     // imports from none.
-    if (document_ && (op == operation::walk || op == operation::find || op == operation::encode)) {
+    if (document_ && read_only(op)) {
         return OPENTLV_OK;
     }
     destroy();
@@ -478,7 +522,15 @@ opentlv_result_t runner::reset()
     if (result != OPENTLV_OK || op == operation::build || op == operation::subtree) {
         return result;
     }
-    if ((result = build(nullptr)) != OPENTLV_OK || op != operation::find) {
+    result = build(nullptr);
+    if (result == OPENTLV_OK && op == operation::encode_selected) {
+        const opentlv_document_node_t *root = nullptr;
+        result = opentlv_document_first_child(document_, nullptr, &root);
+        if (result == OPENTLV_OK) {
+            result = opentlv_document_first_child(document_, root, &selected_);
+        }
+    }
+    if (result != OPENTLV_OK || op != operation::find) {
         return result;
     }
     // Lookups search the roots and the children of every container. Each
@@ -536,12 +588,18 @@ observation runner::run()
             }
         }
         break;
+    case operation::measure:
+        seen.result =
+            opentlv_document_measure(document_, nullptr, &data_.stream().format(), &seen.bytes);
+        seen.nodes = data_.nodes();
+        break;
+    case operation::encode_selected:
     case operation::encode:
         // The workspace holds max_depth frames, so the encoding takes one pass.
         seen.result =
-            opentlv_document_encode(document_, nullptr, &data_.stream().format(), output_.data(),
+            opentlv_document_encode(document_, selected_, &data_.stream().format(), output_.data(),
                                     output_.size(), frames_.data(), frames_.size(), &seen.bytes);
-        seen.nodes = data_.nodes();
+        seen.nodes = data_.processed();
         seen.output = output_.data();
         break;
     case operation::parse:

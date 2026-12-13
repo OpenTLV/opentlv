@@ -53,6 +53,12 @@ if(OPENTLV_BUILD_CALLGRIND)
         CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO
     )
     add_dependencies(opentlv_callgrind opentlv_benchmark_metadata)
+    add_executable(opentlv_document_callgrind document_callgrind.cpp)
+    target_include_directories(opentlv_document_callgrind PRIVATE "${OPENTLV_VALGRIND_INCLUDE_DIR}")
+    target_link_libraries(opentlv_document_callgrind PRIVATE opentlv_document_workloads)
+    set_target_properties(opentlv_document_callgrind PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:opentlv_io>"
+        CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO)
     add_test(NAME CallgrindFixtures COMMAND opentlv_callgrind --list)
     set_tests_properties(CallgrindFixtures PROPERTIES LABELS benchmark)
 endif()

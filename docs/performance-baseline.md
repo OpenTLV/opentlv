@@ -223,6 +223,11 @@ storage counters depend on the target's pointer size and the
 implementation's node layout, which the contract leaves open. The
 allocation probe checks the same workloads without timing them.
 
+The [paired Document and structural IO report](document-performance.md)
+records the measured library revisions, allocator behavior, instruction counts
+and static/shared Document footprint. Its reproduction command accepts two
+clean checkouts and compiles one workload harness against both.
+
 ## Hand off release evidence
 
 For v0.1.0, retain the `fixed-tlv-performance` artifact from the successful

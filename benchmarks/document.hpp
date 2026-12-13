@@ -25,6 +25,8 @@ enum class operation {
     walk,
     find,
     encode,
+    measure,
+    encode_selected,
     erase,
     replace,
     parse,
@@ -42,12 +44,15 @@ struct workload {
 };
 
 std::vector<workload> workloads();
+bool read_only(operation op);
 
 // An allocator over malloc and free that counts the document's blocks.
 struct counter {
     size_t requests = 0;
-    size_t blocks = 0; // Outstanding blocks.
-    size_t bytes = 0;  // Bytes requested by the outstanding blocks.
+    size_t peak_bytes = 0;
+    size_t fail_request = 0; // One-based request to reject, zero disables injection.
+    size_t blocks = 0;       // Outstanding blocks.
+    size_t bytes = 0;        // Bytes requested by the outstanding blocks.
 
     opentlv_allocator_t allocator() { return {allocate, release, this}; }
     static void *allocate(void *context, size_t size) noexcept;
@@ -76,7 +81,7 @@ public:
     const tree::fixture &stream() const { return stream_; }
     // Nodes in the built document, and those that one operation processes.
     size_t nodes() const { return nodes_; }
-    size_t processed() const { return nodes_; }
+    size_t processed() const;
     size_t empty_bytes() const { return empty_bytes_; }
     size_t document_bytes() const { return document_bytes_; }
     size_t document_blocks() const { return document_blocks_; }
@@ -118,6 +123,7 @@ private:
     opentlv_document_options_t options_;
     opentlv_element_t leaf_; // The stream's first primitive, which replace inserts.
     opentlv_document_t *document_ = nullptr;
+    const opentlv_document_node_t *selected_ = nullptr;
     std::vector<opentlv_tag_t> probes_; // The container and leaf tags that find seeks.
     std::vector<const opentlv_document_node_t *>
         parents_;                         // Searched by find: null, then each container.
