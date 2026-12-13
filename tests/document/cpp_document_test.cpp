@@ -91,42 +91,101 @@ TEST(CppDocument, DistinguishesDisengagedFromEmptyAndCanReuseMovedFromOwner)
     EXPECT_FALSE(root);
 }
 
+void expect_leaf_view(const document &doc, const_document_node node, const element_view &saved,
+                      std::uint8_t payload)
+{
+    element_view current;
+    ASSERT_EQ(result::ok, doc.element(node, current));
+    ASSERT_EQ(saved.tag.data, current.tag.data);
+    ASSERT_EQ(saved.value.data, current.value.data);
+    ASSERT_EQ(1U, current.tag.size);
+    ASSERT_EQ(1U, current.value.size);
+    EXPECT_EQ(1U, saved.tag.data[0]);
+    EXPECT_EQ(payload, saved.value.data[0]);
+}
+
 TEST(CppDocument, MovesTransferBorrowsAndReleaseEachTreeOnce)
 {
-    document_test::heap storage;
+    document_test::heap storage, displaced;
     const auto allocator = storage.allocator();
+    const auto old_allocator = displaced.allocator();
     const auto options = options_for(&allocator);
     {
-        document source, target;
+        document target;
         frame scratch{};
-        ASSERT_EQ(result::ok, document::parse(options, input, {&scratch, 1}, source));
-        document_node last;
-        ASSERT_EQ(result::ok, source.last_child({}, last));
+        ASSERT_EQ(result::ok,
+                  document::parse(options_for(&old_allocator), input, {&scratch, 1}, target));
+        document_node root;
+        const_document_node child;
         element_view before;
-        ASSERT_EQ(result::ok, source.element(last, before));
+        {
+            document source;
+            ASSERT_EQ(result::ok, document::parse(options, input, {&scratch, 1}, source));
+            ASSERT_EQ(result::ok, source.first_child({}, root));
+            ASSERT_EQ(result::ok, std::as_const(source).first_child(root, child));
+            ASSERT_EQ(result::ok, source.element(child, before));
 
-        document moved(std::move(source));
-        // The public contract guarantees a disengaged source after either kind of move.
-        // NOLINTNEXTLINE(bugprone-use-after-move)
-        EXPECT_FALSE(source);
-        ASSERT_EQ(result::ok, document::create(options, target));
-        const auto requests = storage.requests;
-        const auto releases = storage.releases;
-        target = std::move(moved);
-        // NOLINTNEXTLINE(bugprone-use-after-move)
-        EXPECT_FALSE(moved);
-        EXPECT_EQ(releases + 1, storage.releases);
-        document &same = target;
-        target = std::move(same);
-        element_view after;
-        ASSERT_EQ(result::ok, target.element(last, after));
-        EXPECT_EQ(before.tag.data, after.tag.data);
-        EXPECT_EQ(before.value.data, after.value.data);
-        EXPECT_EQ(requests, storage.requests);
-        EXPECT_EQ(releases + 1, storage.releases);
+            const auto requests = storage.requests;
+            const auto releases = storage.releases;
+            document moved(std::move(source));
+            // NOLINTNEXTLINE(bugprone-use-after-move)
+            EXPECT_FALSE(source);
+            expect_leaf_view(moved, child, before, 0xaa);
+            target = std::move(moved);
+            // NOLINTNEXTLINE(bugprone-use-after-move)
+            EXPECT_FALSE(moved);
+            EXPECT_TRUE(displaced.live.empty());
+            EXPECT_EQ(displaced.requests, displaced.releases);
+            document &same = target;
+            target = std::move(same);
+            EXPECT_EQ(requests, storage.requests);
+            EXPECT_EQ(releases, storage.releases);
+        }
+        // Both moved-from owners have been destroyed. Resume both traversals.
+        expect_leaf_view(target, child, before, 0xaa);
+        document_node sibling;
+        ASSERT_EQ(result::ok, target.next_sibling(root, sibling));
+        ASSERT_TRUE(sibling);
+        const_document_node parent;
+        ASSERT_EQ(result::ok, std::as_const(target).parent(child, parent));
+        EXPECT_EQ(root, parent);
+        ASSERT_EQ(result::ok, target.next_sibling(child, child));
+        ASSERT_TRUE(child);
     }
     EXPECT_TRUE(storage.live.empty());
     EXPECT_EQ(storage.requests, storage.releases);
+}
+
+TEST(CppDocument, ReacquiresNodesAfterParsingIdenticalBytesIntoAnEngagedOwner)
+{
+    document_test::heap first, second;
+    const auto a = first.allocator(), b = second.allocator();
+    frame scratch{};
+    document doc;
+    document_node root;
+    ASSERT_EQ(result::ok, document::parse(options_for(&a), input, {&scratch, 1}, doc));
+    ASSERT_EQ(result::ok, doc.first_child({}, root));
+    ASSERT_TRUE(root);
+    ASSERT_EQ(result::ok, document::parse(options_for(&b), input, {&scratch, 1}, doc));
+    EXPECT_TRUE(first.live.empty());
+    EXPECT_EQ(first.requests, first.releases);
+    ASSERT_EQ(result::ok, doc.first_child({}, root));
+    document_node leaf;
+    ASSERT_EQ(result::ok, doc.last_child(root, leaf));
+    element_view view;
+    ASSERT_EQ(result::ok, doc.element(leaf, view));
+    ASSERT_EQ(1U, view.value.size);
+    EXPECT_EQ(0xbb, view.value.data[0]);
+
+    ASSERT_EQ(result::ok, document::create(options_for(&a), doc));
+    EXPECT_TRUE(second.live.empty());
+    EXPECT_EQ(second.requests, second.releases);
+    ASSERT_EQ(result::ok, doc.first_child({}, root));
+    EXPECT_FALSE(root);
+    doc = document{};
+    EXPECT_FALSE(doc);
+    EXPECT_TRUE(first.live.empty());
+    EXPECT_EQ(first.requests, first.releases);
 }
 
 TEST(CppDocument, FailedAcquisitionPreservesOwnerNodesAndViews)
@@ -444,6 +503,144 @@ TEST(CppDocument, RejectedEditsPreserveRevisionHandlesViewsAndWire)
     EXPECT_TRUE(std::equal(bytes.begin(), bytes.end(), wire));
 }
 
+TEST(CppDocument, TraversalResumesAtSurvivingSiblingsAcrossSubtreeEdits)
+{
+    document_test::heap storage;
+    const auto allocator = storage.allocator();
+    auto options = options_for(&allocator);
+    options.max_depth = 2;
+    options.max_nodes = 9;
+    frame scratch{};
+    document doc;
+    ASSERT_EQ(result::ok, document::parse(options, input, {&scratch, 1}, doc));
+    document_node root, left, right;
+    ASSERT_EQ(result::ok, doc.first_child({}, root));
+    ASSERT_EQ(result::ok, doc.first_child(root, left));
+    ASSERT_EQ(result::ok, doc.next_sibling(left, right));
+    const_document_node cursor = left;
+    element_view left_view, parent_view;
+    ASSERT_EQ(result::ok, doc.element(cursor, left_view));
+    ASSERT_EQ(result::ok, doc.element(root, parent_view));
+
+    // Insert a two-child subtree between the leaves and step into its new position.
+    document_node current;
+    ASSERT_EQ(result::ok, doc.insert_subtree(root, right, {wire, 8}, {&scratch, 1}, &current));
+    const_document_node next;
+    ASSERT_EQ(result::ok, std::as_const(doc).next_sibling(cursor, next));
+    EXPECT_EQ(current, next);
+    const element_view branch{{wire, 1}, {wire + 2, 6}};
+    auto releases = storage.releases;
+    ASSERT_EQ(result::ok, doc.replace_constructed(current, branch, {}, &current));
+    EXPECT_EQ(releases + 3, storage.releases);
+    ASSERT_EQ(result::ok, doc.next_sibling(cursor, next));
+    EXPECT_EQ(current, next);
+    document_node child;
+    ASSERT_EQ(result::ok, doc.last_child(current, child));
+    element_view borrowed;
+    ASSERT_EQ(result::ok, doc.element(child, borrowed));
+
+    // The replacement copies its input from a descendant that it then releases.
+    releases = storage.releases;
+    ASSERT_EQ(result::ok, doc.replace(current, borrowed, &current));
+    EXPECT_EQ(releases + 3, storage.releases);
+    element_view replacement;
+    ASSERT_EQ(result::ok, doc.element(current, replacement));
+    ASSERT_EQ(1U, replacement.value.size);
+    EXPECT_EQ(0xbb, replacement.value.data[0]);
+    ASSERT_EQ(result::ok, doc.prev_sibling(right, next));
+    EXPECT_EQ(current, next);
+
+    document_node inserted;
+    ASSERT_EQ(result::ok, doc.insert_constructed(root, right, branch, {}, &inserted));
+    ASSERT_EQ(result::ok, doc.insert(inserted, {}, left_view));
+    ASSERT_EQ(result::ok, doc.next_sibling(current, next));
+    EXPECT_EQ(inserted, next);
+    // Save the successor before erasing the inserted subtree and its three children.
+    ASSERT_EQ(result::ok, doc.next_sibling(inserted, next));
+    ASSERT_EQ(right, next);
+    releases = storage.releases;
+    ASSERT_EQ(result::ok, doc.erase(inserted));
+    EXPECT_EQ(releases + 4, storage.releases);
+    const_document_node previous;
+    ASSERT_EQ(result::ok, std::as_const(doc).prev_sibling(next, previous));
+    EXPECT_EQ(current, previous);
+    expect_leaf_view(doc, previous, replacement, 0xbb);
+    ASSERT_EQ(result::ok, doc.erase(current));
+    ASSERT_EQ(result::ok, std::as_const(doc).prev_sibling(next, previous));
+    EXPECT_EQ(cursor, previous);
+    ASSERT_EQ(result::ok, doc.parent(next, previous));
+    EXPECT_EQ(root, previous);
+    element_view after;
+    ASSERT_EQ(result::ok, doc.element(root, after));
+    ASSERT_EQ(parent_view.tag.data, after.tag.data);
+    EXPECT_EQ(0xe0, parent_view.tag.data[0]);
+    expect_leaf_view(doc, cursor, left_view, 0xaa);
+}
+
+TEST(CppDocument, EachFailedAllocationPreservesTheTreeAndBorrowedBytes)
+{
+    document_test::heap storage;
+    const auto allocator = storage.allocator();
+    const auto options = options_for(&allocator);
+    frame scratch{};
+    {
+        document doc;
+        ASSERT_EQ(result::ok, document::parse(options, input, {&scratch, 1}, doc));
+        document_node root, child;
+        ASSERT_EQ(result::ok, doc.first_child({}, root));
+        ASSERT_EQ(result::ok, doc.first_child(root, child));
+        element_view view;
+        ASSERT_EQ(result::ok, doc.element(child, view));
+        const auto live = storage.live;
+        document_node out = child;
+        const auto fail_each = [&](const char *name, std::size_t allocations, const auto &call) {
+            SCOPED_TRACE(name);
+            for (std::size_t i = 0; i < allocations; ++i) {
+                SCOPED_TRACE(i);
+                storage.fail_at = storage.requests + i;
+                ASSERT_EQ(result::allocation, call());
+                ASSERT_EQ(live, storage.live);
+                ASSERT_EQ(child, out);
+                const_document_node again;
+                ASSERT_EQ(result::ok, std::as_const(doc).first_child(root, again));
+                ASSERT_EQ(child, again);
+                expect_leaf_view(doc, again, view, 0xaa);
+                std::uint64_t revision = 1;
+                ASSERT_EQ(result::ok, doc.revision(revision));
+                EXPECT_EQ(0U, revision);
+                std::array<std::uint8_t, sizeof(wire)> bytes{};
+                std::size_t count{};
+                ASSERT_EQ(result::ok,
+                          doc.encode({}, from_c(options.format), {bytes.data(), bytes.size()},
+                                     {&scratch, 1}, count));
+                ASSERT_EQ(sizeof(wire), count);
+                EXPECT_TRUE(std::equal(bytes.begin(), bytes.end(), wire));
+            }
+        };
+        // One allocation per document record or node. The wire edits stage three nodes.
+        const element_view branch{{wire, 1}, {wire + 2, 6}};
+        ASSERT_NO_FATAL_FAILURE(
+            fail_each("create", 1, [&] { return document::create(options, doc); }));
+        ASSERT_NO_FATAL_FAILURE(fail_each(
+            "parse", 5, [&] { return document::parse(options, input, {&scratch, 1}, doc); }));
+        ASSERT_NO_FATAL_FAILURE(
+            fail_each("insert", 1, [&] { return doc.insert({}, root, view, &out); }));
+        ASSERT_NO_FATAL_FAILURE(
+            fail_each("replace", 1, [&] { return doc.replace(root, view, &out); }));
+        ASSERT_NO_FATAL_FAILURE(fail_each("insert_constructed", 3, [&] {
+            return doc.insert_constructed({}, root, branch, {}, &out);
+        }));
+        ASSERT_NO_FATAL_FAILURE(fail_each("replace_constructed", 3, [&] {
+            return doc.replace_constructed(root, branch, {}, &out);
+        }));
+        ASSERT_NO_FATAL_FAILURE(fail_each("insert_subtree", 3, [&] {
+            return doc.insert_subtree({}, root, {wire, 8}, {&scratch, 1}, &out);
+        }));
+    }
+    EXPECT_TRUE(storage.live.empty());
+    EXPECT_EQ(storage.requests - storage.failures, storage.releases);
+}
+
 TEST(CppDocument, EncodeReportsRequiredCapacityAndPreservesOutputOnFailure)
 {
     const auto options = options_for(nullptr);
@@ -459,6 +656,10 @@ TEST(CppDocument, EncodeReportsRequiredCapacityAndPreservesOutputOnFailure)
     EXPECT_EQ(result::invalid_arg, doc.encode({}, format, output, {}, count));
     EXPECT_EQ(42U, count);
     ASSERT_EQ(result::ok, document::parse(options, input, {&scratch, 1}, doc));
+    const_document_node last;
+    ASSERT_EQ(result::ok, std::as_const(doc).last_child({}, last));
+    element_view saved;
+    ASSERT_EQ(result::ok, doc.element(last, saved));
     const fixed_format wrong_tag{{2}, format.length};
     EXPECT_EQ(result::invalid_tag_size, doc.measure({}, wrong_tag, count));
     EXPECT_EQ(result::invalid_tag_size, doc.encode({}, wrong_tag, output, {&scratch, 1}, count));
@@ -471,6 +672,12 @@ TEST(CppDocument, EncodeReportsRequiredCapacityAndPreservesOutputOnFailure)
     ASSERT_EQ(result::ok, doc.encode({}, format, {bytes.data(), count}, {&scratch, 1}, count));
     EXPECT_EQ(sizeof(wire), count);
     EXPECT_TRUE(std::equal(bytes.begin(), bytes.end(), wire));
+    ASSERT_EQ(result::ok, doc.measure(last, format, count));
+    EXPECT_EQ(3U, count);
+    expect_leaf_view(doc, last, saved, 0xcc);
+    std::uint64_t revision = 1;
+    ASSERT_EQ(result::ok, doc.revision(revision));
+    EXPECT_EQ(0U, revision);
 }
 
 } // namespace
