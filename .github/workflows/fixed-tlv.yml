@@ -142,7 +142,7 @@ jobs:
           cmake --build "$RUNNER_TEMP/fuzz-build"
       - name: Replay seeds and fuzz Fixed TLV contracts
         id: fuzz
-        timeout-minutes: 3
+        timeout-minutes: 4
         env:
           ASAN_OPTIONS: halt_on_error=1
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1

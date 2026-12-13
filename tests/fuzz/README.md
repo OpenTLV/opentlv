@@ -2,7 +2,7 @@
 
 From the repository root, build the standalone test project with Clang 18,
 Clang++, compiler-rt (libFuzzer, ASan and UBSan), CMake, Ninja and Python 3.
-The production C sources and all four harnesses receive sanitizer and coverage
+The production C sources and all five harnesses receive sanitizer and coverage
 instrumentation. Only the fuzz executables link the libFuzzer driver. The
 flat reader and writer harnesses are C99. The Tree Reader and Tree Writer
 harnesses are C++17, so that they can use the integration tests'
@@ -18,8 +18,8 @@ The runner first replays each checked-in seed. It then gives each target a
 fresh writable corpus, a fixed random seed of 31 and a 30-second mutation
 budget. Inputs are limited to 1,024 bytes, each invocation has a five-second
 timeout, and the process RSS limit is 512 MiB. The harnesses also enforce
-the input bound when a file is supplied directly. No harness allocates
-memory based on a wire length. The four mutation budgets add up to two minutes.
+the input bound when a file is supplied directly. The five mutation budgets
+add up to two minutes and thirty seconds.
 
 ## Seed corpus
 
@@ -85,6 +85,35 @@ of open elements, and bytes past the cursor must keep their guard value.
 The C++17 writer must return the same results and bytes. A finished stream
 must read back as the written events.
 
+## Document target
+
+`fuzz_document` checks the C99 builder and the C++17 Document facade with a
+one-byte tag and one-byte length. The first five input bytes set the frame
+capacity (modulo 9), Document depth limit (modulo 9), node limit (modulo 33),
+encoded size limit (0–255 bytes) and builder controls. The remaining bytes
+hold the wire input. The [import model](../integration/import_model.hpp)
+predicts the parse result. Its classifier treats tags 20–2F (hex) as
+constructed. The caller's allocator checks a 32 KiB live storage budget and
+requires every operation that discards a tree to release its storage.
+
+On successful parse, the harness checks the bytes of the forest and first
+root. A truncated subtree insertion must preserve that root, the revision
+and the forest. Erasing and reimporting the root before its surviving next
+sibling must restore the input bytes. Short output and insufficient frames
+for a selected constructed root must leave the buffer untouched. Retrying
+with sufficient space must produce the expected bytes.
+
+The C builder consumes the reference reader's events. Each node allocation
+is refused once before retry. Finishing with a node open must fail, and a
+completed builder must publish exactly once. Control bit 6 enables source
+locations. Bit 7 cancels the builder before the event selected by the low
+six bits modulo the event count, exercising cleanup of a partially built tree.
+
+`nested-exact` has two constructed levels, four nodes and nine wire bytes.
+Four seeds reduce one limit by one while keeping the same bytes. Other
+seeds cover empty input with zero limits, a partial root after a complete
+root, a child extending beyond its parent and cancellation with a node open.
+
 ## Replay and regressions
 
 The runner saves libFuzzer failure inputs under `fuzz-failures/<target>`,
@@ -94,6 +123,7 @@ same executable built from the same revision and toolchain, for example:
 
 ```sh
 build-fuzz/fuzz_reader tests/fuzz/corpus/reader/partial-value
+build-fuzz/fuzz_document tests/fuzz/corpus/document/nested-exact
 ```
 
 For a confirmed regression, fix or track the finding and keep the smallest

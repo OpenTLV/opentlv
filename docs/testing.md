@@ -620,7 +620,8 @@ These tests exercise the conversion without allocating a large buffer.
 ## Fuzzing and compatibility
 
 The standalone Clang/libFuzzer project under `tests/fuzz/` checks the flat
-reader and writer, and the Tree Reader and Tree Writer. Its runner replays
+reader and writer, the Tree Reader and Tree Writer, and Document import,
+builder, edit and encode contracts. Its runner replays
 the checked-in seed corpus before bounded mutation. A saved input can be
 replayed directly with its target, for example
 `build-fuzz/fuzz_reader tests/fuzz/corpus/reader/partial-value`. See the
