@@ -163,15 +163,16 @@ the comparison. Review timing changes alongside the raw measurements.
    also runs the full suite.
 2. Verify the run's event is `workflow_dispatch` or `schedule` and its
    commit equals the recorded SHA. A PR or push run skips the Clang header
-   step and the `windows-package` job. In the Full run, verify that the
+   step, repeat contracts, the paired Document comparison and the
+   `windows-package` job. In the Full run, verify that the
    Clang header check passed. In `fixed-tlv` (Linux x64), verify that the
    [source archive check](release-artifacts.md#verify-the-archive) passed.
    In its static and shared package results and both `windows-package` legs
    (MSVC Win32 and x64), check the C99 and C++17
    results for `add_subdirectory` and `FetchContent`, then the versioned
    `find_package` results for the build tree, original install prefix and
-   relocated prefix. Check the Core and IO symbol counts and the three
-   example outputs, the README consumer and both C++17 guide cases. Include
+   relocated prefix. Check the Core, IO and Document symbol counts (11, 18
+   and 25), the README example outputs and both C++17 guide cases. Include
    the [documentation link audit](#release-documentation-and-examples) in
    the candidate evidence. Compare the repeat contract results for each ABI profile
    using the [v0.1.0 release baseline](api-abi.md#compare-a-release-candidate).
@@ -180,8 +181,9 @@ the comparison. Review timing changes alongside the raw measurements.
    `first-party-analysis`, `workflow-analyzers`, both Windows architectures
    and both resource configurations.
 3. Save the run URL, run attempt, full candidate SHA and full baseline SHA
-   from `benchmarks/performance-baseline.txt` in the release evidence for
-   [issue #58](https://github.com/OpenTLV/opentlv/issues/58). Retain the
+   from `benchmarks/performance-baseline.txt` in the release evidence. For
+   [v0.2.0 sign-off](https://github.com/OpenTLV/opentlv/issues/197), also
+   record the baseline SHA from `document-comparison/comparison.json`. Retain the
    following artifacts from that run before they expire and record their
    names and IDs. GitHub also provides a SHA-256 digest for checking each
    downloaded ZIP before extraction.
@@ -189,16 +191,16 @@ the comparison. Review timing changes alongside the raw measurements.
 | Artifact | What to check |
 | --- | --- |
 | `fixed-tlv-source` | Extract the source tarball from the Actions ZIP. Check the candidate's CMake version in its filename, including any prerelease or build suffix supplied by the Release workflow. Its embedded Git commit must match the Full CI SHA. Check it with the included `SHA256SUMS` using `scripts/release_assets.py verify`. See the [release artifact guide](release-artifacts.md#verify-the-archive). |
-| `ctest-reports` | GCC Debug and Release, Clang Release and Clang Debug ASan/UBSan results. In Full CI, `Release/passed-cases.txt` and `Release-repeat/passed-cases.txt` agree. |
+| `ctest-reports` | GCC Debug and Release, Clang Release and Clang Debug ASan/UBSan results. Check the sanitizer flags for the production C sources and C++ callers in `sanitizers/compile_commands.json`. In Full CI, `Release/passed-cases.txt` and `Release-repeat/passed-cases.txt` agree. |
 | `ctest-reports-x86`, `ctest-reports-x64` | MSVC Win32 Release and x64 Debug results, including the ABI and native-size cases. In each Full CI artifact, `passed-cases.txt` and `repeat/passed-cases.txt` agree. |
 | `coverage-reports` | Both GCC/gcov reports agree and meet the [production coverage gates](coverage.md). |
 | `fixed-tlv-memcheck` | Expected results for the negative controls and clean suite logs. |
 | `fixed-tlv-resource-usage-static`, `fixed-tlv-resource-usage-shared` | Allocation checks, matching repeat footprint reports and build settings for each linkage. |
 | `callgrind-instruction-counts` | Candidate instruction counts, raw profiles and build metadata. |
-| `fixed-tlv-performance` | `comparison.json` records `pass` and the expected baseline and candidate SHAs. Retain the summary and both measurement directories. |
+| `fixed-tlv-performance` | The flat `comparison.json` records `pass` and the expected SHAs. Full CI also retains `document-comparison/comparison.json` with both revisions' timing, instruction counts, allocator counters and static/shared footprint. Compare the candidate SHA with the run and retain the settings and raw profiles. The [Document comparison](document-performance.md) reports deltas without a regression budget. |
 
 `fixed-tlv-fuzz-failures` is uploaded on a failing fuzz step when inputs are
 available. If a required job failed, an artifact is missing or the revision
-differs, record the affected job or artifact and run URL as a blocker for
-#58. Collect [managed CodeQL evidence](governance.md#codeql-coverage) for
+differs, record the affected job or artifact and run URL as a release blocker.
+Collect [managed CodeQL evidence](governance.md#codeql-coverage) for
 the same candidate separately.

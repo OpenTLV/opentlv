@@ -72,9 +72,12 @@ jobs:
         run: |
           export CXXFLAGS="$CFLAGS"
           build="$RUNNER_TEMP/opentlv-sanitized"
-          cmake -S . -B "$build" -G Ninja -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Debug
+          reports="$RUNNER_TEMP/ctest-reports/sanitizers"
+          cmake -S . -B "$build" -G Ninja -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          mkdir -p "$reports"
+          cp "$build/compile_commands.json" "$reports/"
           cmake --build "$build"
-          python3 tests/run_ctest.py "$build" Debug "$RUNNER_TEMP/ctest-reports/sanitizers" --require-x64
+          python3 tests/run_ctest.py "$build" Debug "$reports" --require-x64
       - name: Publish CTest JUnit reports and logs
         if: ${{ !cancelled() && steps.ctest.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -227,7 +230,7 @@ jobs:
 
   callgrind:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -279,6 +282,18 @@ jobs:
             --output "$reports" --candidate-revision "$GITHUB_SHA" || status=$?
           cat "$reports/summary.md" >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
+      - name: Compare Document and structural IO on both revisions
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+        env:
+          CC: gcc-13
+          CXX: g++-13
+        run: |
+          baseline=f6f761bb992ea5e3b307be778de66b046fd50278
+          git merge-base --is-ancestor "$baseline" "$GITHUB_SHA"
+          git worktree add --detach "$RUNNER_TEMP/document-baseline" "$baseline"
+          git worktree add --detach "$RUNNER_TEMP/document-candidate" "$GITHUB_SHA"
+          python3 -B benchmarks/measure_document.py "$RUNNER_TEMP/document-baseline" \
+            "$RUNNER_TEMP/document-candidate" "$RUNNER_TEMP/performance-reports/document-comparison"
       - name: Publish Callgrind counts, raw profiles and build metadata
         if: ${{ !cancelled() && steps.candidate.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -291,7 +306,10 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fixed-tlv-performance
-          path: ${{ runner.temp }}/performance-reports/
+          path: |
+            ${{ runner.temp }}/performance-reports/
+            !${{ runner.temp }}/performance-reports/document-comparison/*/static/**
+            !${{ runner.temp }}/performance-reports/document-comparison/*/shared/**
           if-no-files-found: error
 
   windows-contracts:
