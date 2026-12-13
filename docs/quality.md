@@ -171,7 +171,13 @@ the comparison. Review timing changes alongside the raw measurements.
    (MSVC Win32 and x64), check the C99 and C++17
    results for `add_subdirectory` and `FetchContent`, then the versioned
    `find_package` results for the build tree, original install prefix and
-   relocated prefix. Check the Core, IO and Document symbol counts (11, 18
+   relocated prefix. For each of these five C++17 consumer modes, verify that
+   the static and shared CTest logs both report `abi-layout` as `Passed` on
+   Linux x64, Win32 and Windows x64. Record the package job links and the
+   matching `abi-layout` entry in each contract profile's `passed-cases.txt`
+   for #197. A missing or skipped ABI result on a supported architecture
+   blocks sign-off. Exit code 77 is reserved for unsupported layouts.
+   Check the Core, IO and Document symbol counts (11, 18
    and 25), the README example outputs and both C++17 guide cases. Include
    the [documentation link audit](#release-documentation-and-examples) in
    the candidate evidence. Compare the repeat contract results for each ABI profile
