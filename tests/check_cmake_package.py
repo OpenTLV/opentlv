@@ -1,6 +1,7 @@
 """Build and run source and package consumers of the OpenTLV release candidate."""
 
 import argparse
+import json
 import os
 import re
 import shutil
@@ -16,7 +17,7 @@ from release_baseline import package_headers
 ROOT = Path(__file__).resolve().parents[1]
 TEST_COMPONENT = re.compile(
     r"(?<![a-z0-9])(?:lib|-l)?(?:googletest|googlemock|gtest|gmock)"
-    r"|\bopentlv(?:_|::)(?:core|io|document|integration)_tests\b",
+    r"|\b(?:lib)?opentlv(?:_|::)(?:(?:core|io|document|integration)_tests|document_fixture|tree_single_tu)\b",
     re.IGNORECASE,
 )
 
@@ -64,6 +65,24 @@ def runtime_environment(prefix):
     return env
 
 
+def check_registered_tests(build, expected):
+    output = subprocess.check_output(["ctest", "-C", "Release", "--show-only=json-v1"],
+                                     cwd=build, text=True)
+    tests = json.loads(output)["tests"]
+    names = {test["name"] for test in tests}
+    for test in tests:
+        properties = {prop["name"]: prop["value"] for prop in test["properties"]}
+        # The ABI probe may skip targets outside the supported layouts.
+        if test["name"] == "abi-layout" and properties.get("SKIP_RETURN_CODE") == 77:
+            del properties["SKIP_RETURN_CODE"]
+        skips = {"SKIP_REGULAR_EXPRESSION", "SKIP_RETURN_CODE"}.intersection(properties)
+        if properties.get("DISABLED") or skips:
+            raise SystemExit(f"{build}: disabled or skippable package test {test['name']}")
+    if names != expected:
+        raise SystemExit(f"{build}: missing tests {sorted(expected - names)}, "
+                         f"unexpected tests {sorted(names - expected)}")
+
+
 def check_consumers(work, location, include_root, shared, mode="find_package", doc_examples=None):
     library_type = "SHARED_LIBRARY" if shared else "STATIC_LIBRARY"
     options = [f"-DCONSUMPTION_MODE={mode}", f"-DEXPECTED_LIBRARY_TYPE={library_type}",
@@ -89,6 +108,12 @@ def check_consumers(work, location, include_root, shared, mode="find_package", d
         build_project(ROOT / "tests" / "package", consumer, f"-DCONSUMER_LANGUAGE={language}",
                       f"-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE={consumer / 'bin'}",
                       *options, c_only=(language == "C"))
+        expected = {"core-consumer", "io-consumer", "tree-consumer", "document-consumer"}
+        if language == "CXX":
+            expected.add("abi-layout")
+            if doc_examples:
+                expected.update(("doc-core", "doc-io"))
+        check_registered_tests(consumer, expected)
         subprocess.run(["ctest", "-C", "Release", "--output-on-failure"],
                        cwd=consumer, env=env, check=True)
 
@@ -149,6 +174,7 @@ def check_package(work, shared, audit_symbols=False):
                       f"-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE={build / 'bin'}",
                       "-DFETCHCONTENT_FULLY_DISCONNECTED:BOOL=ON",
                       "-DBUILD_SHARED_LIBS=" + ("ON" if shared else "OFF"), c_only=True)
+        check_registered_tests(build, set())
         check_consumers(work / "build-tree consumers", build, source / "include", shared)
         subprocess.run(["cmake", "--install", build, "--config", "Release"], check=True)
         if audit_symbols:

@@ -6,7 +6,7 @@ import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from release_baseline import BASELINE
+from release_baseline import BASELINE, INVENTORY
 
 
 def required_cases(architecture):
@@ -20,7 +20,20 @@ def required_cases(architecture):
     )
     if architecture:
         required.update(cases[architecture])
+    required.update((INVENTORY / "ctest-cases.txt").read_text(encoding="utf-8").splitlines())
     return required
+
+
+def passing_cases(junit, architecture):
+    passed = {case.attrib["name"] for case in junit.iter("testcase")
+              if case.get("status") == "run"
+              and all(case.find(tag) is None for tag in ("skipped", "failure", "error"))}
+    required = required_cases(architecture)
+    missing = required - passed
+    if missing:
+        raise SystemExit("Missing passing release cases: " + ", ".join(sorted(missing)))
+    print(f"Verified {len(required)} required release cases ({architecture or 'common'} profile)")
+    return passed
 
 
 def run(build, config, reports, architecture=None):
@@ -36,10 +49,7 @@ def run(build, config, reports, architecture=None):
                     "--output-junit", junit, "--output-log", reports / "ctest.log"],
                    check=True)
 
-    # Count only executed cases without a JUnit skip, failure or error.
-    passed = {case.attrib["name"] for case in ET.parse(junit).iter("testcase")
-              if case.get("status") == "run"
-              and all(case.find(tag) is None for tag in ("skipped", "failure", "error"))}
+    passed = passing_cases(ET.parse(junit), architecture)
     inventory = json.loads(subprocess.check_output([*ctest, "--show-only=json-v1"], text=True))["tests"]
     print(f"{config}: {len(passed)}/{len(inventory)} discovered CTest cases passed")
     labels = set()
@@ -51,11 +61,6 @@ def run(build, config, reports, architecture=None):
     missing = {"core", "io", "document", "integration"} - labels
     if missing:
         raise SystemExit("No passing CTest case for required suite(s): " + ", ".join(sorted(missing)))
-    required = required_cases(architecture)
-    missing = required - passed
-    if missing:
-        raise SystemExit("Missing passing v0.1.0 cases: " + ", ".join(sorted(missing)))
-    print(f"Verified {len(required)} v0.1.0 cases ({architecture or 'common'} profile)")
     summary.write_bytes(("\n".join(sorted(passed)) + "\n").encode("utf-8"))
     return passed
 

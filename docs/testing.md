@@ -68,7 +68,7 @@ diagnostic from each tool.
 
 ## Compiler and architecture matrix
 
-For v0.1.0, CI supports the following Fixed TLV Core and IO configurations.
+CI supports the following Fixed TLV Core, IO and Document configurations.
 Every row builds the libraries and runs the Core, IO, Document, integration
 and ABI layout tests on pull requests, pushes to `main`, and Full CI runs.
 
@@ -449,7 +449,8 @@ in the [public API coverage table](coverage.md#public-api-behavior).
 ## Debug and Release reports
 
 The CI runner executes the full suite and checks the JUnit results against
-the [v0.1.0 case inventory](../tests/baselines/v0.1.0/ctest-cases.json).
+the [v0.1.0 case inventory](../tests/baselines/v0.1.0/ctest-cases.json)
+and the [Document and structural IO cases](../tests/baselines/v0.2.0/ctest-cases.txt).
 It requires every common case, including each parameterized case across
 all 16 wire layouts. For the supported targets, `--require-x86` and
 `--require-x64` add the ABI layout check and the native-size cases for
