@@ -38,6 +38,12 @@ On success it returns native offsets relative to that start:
 | Identifier interval | A positive, checked subspan of the prefix. The tag view points into that interval. |
 | Optional observations | An intrinsic kind when the format supplies one. A requested raw length-field span lies wholly within the prefix and is disjoint from the identifier. A format can omit a length field. |
 
+These byte-span requirements bound the v0.3.0 API. Packed tag and length
+fields that share an octet, implicit identifiers with no wire bytes, and
+tags that require transformation to obtain the semantic identifier are
+outside its scope. Supporting them would require a separate representation
+contract specifying field boundaries and the lifetime of any derived tag.
+
 Core derives pointers from validated offsets. A present empty value has a
 zero-length interval at a known position. Every complete parent, including its
 trailing framing, must fit before BEGIN is returned. Decode need only validate
@@ -62,11 +68,13 @@ avoid reentering the active object and contain exceptions at the C boundary.
 | Capability | Operation and checks |
 | --- | --- |
 | Bounded decode | Decode one complete element and report the extents above. Core handles exhaustion at an empty element boundary. On a nonempty slice success requires progress. |
+| Intrinsic classification | Given only the format configuration and the complete identifier octets, validate the identifier and return primitive or constructed. The operation needs neither a framed element nor a value. Fixed TLV omits this capability. The BER profile supplies it. |
 | Logical measurement | Given identifier bytes, value byte count and optional structural kind, validate representability and return prefix size, value size and trailer size. Measurement can inspect the tag and never needs payload storage. Check that the value count is preserved and the sum fits the logical domain. |
 | Measured emission | Requires measurement. Given the same inputs and the exact preflighted sizes, emit prefix and trailer into disjoint exact spans. Core copies a primitive or flat payload once. Reported emission counts must match measurement. |
 | Structural read | Requires bounded decode and a way to resolve kind. Every child resides in one contiguous value interval. |
 | Structural write with known value size | Requires measured emission and kind validation. The caller supplies the constructed value size at BEGIN. This works for both release profiles. |
 | Structural write with unknown value size | An optional extension for a format that can reserve an empty prefix and finalize it in place at the same width, with checked ancestor growth. Fixed TLV supports it. The bounded BER profile requires a measured BEGIN. |
+| Size-preserving re-encoding | Optional guarantee for a configuration supporting decode and measured emission. For every accepted element, re-encoding its unchanged semantic content under that configuration preserves its complete encoded size. For constructed elements the guarantee applies recursively to every child. |
 
 A descriptor must declare at least one operation, supply every callback
 required by its groups, and satisfy their dependencies. Reject unknown flags,
@@ -89,14 +97,22 @@ rolled back by an allocation-free wrapper. The no-partial-write guarantee
 requires a conforming callback. Output, input, context and live workspace
 must meet the existing disjoint-storage rules.
 
-Flat IO never invokes an application classifier. Structural reads and edits
-use a format's intrinsic kind where present. Otherwise they require the
-caller's classifier. If both are supplied, a classifier may reject a tag and
-its accepted kind must agree with the intrinsic kind. Accept only primitive
-and constructed results. Tree Writer validates the event kind before writing.
-Document records the resolved kind at insertion. Its read-only operations
-use that stored kind, check any destination intrinsic kind and never call
-the application's classifier.
+For a format with intrinsic classification, every successful decode must
+report the kind that classification returns for the decoded identifier.
+A rejected identifier, missing kind or disagreement after a successful decode
+is a callback contract error. Core checks this before publishing the element.
+For a standalone classification failure the kind output is preserved.
+
+Tree Writer classifies the supplied identifier before accepting BEGIN or
+ELEMENT. Document uses the same operation when creating or replacing a node
+from semantic input. If the format lacks intrinsic classification, these
+operations and Tree Reader use the caller's classifier. When both policies
+apply, the caller may reject the identifier and an accepted kind must agree
+with the intrinsic kind. Reject an event or requested node kind that conflicts
+with the resolved kind before mutating state. Flat IO never invokes the
+application classifier. Document records the resolved kind and uses it during
+read-only measurement and encoding, checking the destination's intrinsic
+classification without calling the application classifier.
 
 ## Sizes, results and diagnostics
 
@@ -153,8 +169,18 @@ One caller-owned frame per open container suffices for the release profiles.
 No recursive stack, payload staging or shifts of previously written children
 are required. The Fixed unknown-size path retains in-place length backpatching
 and its existing growth checks. Requesting unknown-size BEGIN on the BER
-profile fails before writing. Readers can relay the decoded value extent for
-same-profile output. Transcoding requires measurement of destination children.
+profile fails before writing.
+
+A reader may relay the decoded value extent as the size for measured BEGIN
+when the destination uses the same configuration, the subtree is unchanged,
+and the descriptor guarantees size-preserving re-encoding. Both release
+profiles qualify. A custom format can accept two length-field widths for a
+child and emit only the shorter one. Its parent's decoded value then includes
+bytes the writer will omit, even with the same descriptor. Without the
+guarantee, measure the children in the destination configuration and sum
+their complete encoded sizes before BEGIN. Use the same rule for a changed
+subtree or destination configuration.
+
 A failed event preserves cursor, active frames and destination. Earlier
 successful events remain in the buffer. Complete roots preceding an open
 root are committed, and finish succeeds only with no open root.
@@ -171,6 +197,10 @@ Prepare detached storage with the document allocator. On failure release it
 and preserve links, sizes, handles, views, revision and outputs. A committed
 edit increments the revision once. Parse publishes a complete document at
 revision zero. A failed builder event preserves its pending tree for retry.
+
+Import computes home sizes by the same measurement rule. For a format that
+normalizes accepted encodings, the cached home size can differ from the
+recorded source extent even immediately after parse.
 
 An optional source observation carries a present flag, original start and
 complete encoded extent. Parse obtains it from decode, including any trailer.
@@ -279,9 +309,9 @@ Keep Document an opt-in header and preserve static/shared CMake consumers.
 
 | Issue | Implementation decision and acceptance evidence |
 | --- | --- |
-| [#207](https://github.com/OpenTLV/opentlv/issues/207) Core | Test descriptor combinations, nonprogress, end outside slice, inconsistent spans/counts and forbidden callback statuses. Check uint64 and Win32 boundaries and Fixed vectors in both endiannesses. Measure a Fixed prototype before migrating IO. |
-| [#208](https://github.com/OpenTLV/opentlv/issues/208) IO | Check measured and unknown-size BEGIN, parent underfill/overfill, retry, skip, empty parent, trailer validation and resume at the next sibling. Assert sentinel output, position and frame preservation on failed events. |
-| [#209](https://github.com/OpenTLV/opentlv/issues/209) Document | Check ancestor width transitions in both directions, foreign destination failure on a late sibling, optional source spans, all roots versus a subtree, exact and one-short scratch/output, allocator failure at each request and concurrent read-only operations. Review the shared measured-write plan with #208. |
+| [#207](https://github.com/OpenTLV/opentlv/issues/207) Core | Test classification from bare identifiers and reject decode/classification disagreement before publication. Test descriptor combinations, nonprogress, end outside slice, inconsistent spans/counts and forbidden callback statuses. Check uint64 and Win32 boundaries and Fixed vectors in both endiannesses. Measure a Fixed prototype before migrating IO. |
+| [#208](https://github.com/OpenTLV/opentlv/issues/208) IO | Relay a measured BEGIN for both release profiles. Use a custom decoder accepting a wider child header than its encoder emits and verify that destination measurement supplies the shorter parent budget. Check unknown-size BEGIN, parent underfill/overfill, retry, skip, empty parent, trailer validation and resume at the next sibling. Assert sentinel output, position and frame preservation on failed events. |
+| [#209](https://github.com/OpenTLV/opentlv/issues/209) Document | Create nodes from bare identifiers, reject a conflicting edit without changing the revision, and check source and home extents after a normalizing import. Cover ancestor width transitions in both directions, foreign destination failure on a late sibling, optional source spans, all roots versus a subtree, exact and one-short scratch/output, allocator failure at each request and concurrent read-only operations. Review the shared measured-write plan with #208. |
 | [#210](https://github.com/OpenTLV/opentlv/issues/210) Additional format | Implement only the profile above. Test both sides of identifier and length transitions, intrinsic kind conflicts, declared limits and the literal vectors through C99 and C++17. |
 | [#211](https://github.com/OpenTLV/opentlv/issues/211) Interoperability | Inventory Corpus cases and Probe/TestLab adapters by revision, profile, limits and supported operation. For Fixed numeric observations map raw identifiers in the configured tag order at the adapter and retain width/leading zeroes. Test asymmetric bytes. Send configuration and input to the adapter, keep independent expected results in the evaluator, and record compared/eligible counts, mismatches, unsupported operations and unavailable infrastructure separately. |
 | [#212](https://github.com/OpenTLV/opentlv/issues/212) Release | Run Full CI on the candidate, including x86/x64 layout, immutable released signature/header inventories, static/shared exports, installed C99/C++17 consumers, sanitizer/fuzz, Memcheck and allocation checks. Add a v0.2.0-built shared consumer run against candidate libraries to verify binary compatibility. Review additive exports separately. |
