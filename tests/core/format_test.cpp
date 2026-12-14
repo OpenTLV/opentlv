@@ -109,12 +109,16 @@ TEST(GenericFormat, RejectsIncoherentStructuralPromises)
     EXPECT_EQ(result::invalid_arg,
               format.init<cap::emit | cap::measure | cap::size_preserving>(policy));
     EXPECT_EQ(result::ok, format.init<cap::decode | cap::structural_read>(policy));
-    EXPECT_EQ(result::ok, format.init<operations | cap::measured_begin | cap::unmeasured_begin |
-                                      cap::size_preserving | cap::structural_read>(policy));
-    EXPECT_TRUE(format.supports(cap::unmeasured_begin | cap::size_preserving));
-    EXPECT_EQ(result::ok, format.init<cap::decode | cap::structural_read>(policy));
+    constexpr auto custom =
+        operations | cap::measured_begin | cap::size_preserving | cap::structural_read;
+    EXPECT_EQ(result::invalid_arg, format.init<custom | cap::unmeasured_begin>(policy));
     EXPECT_TRUE(format.supports(cap::structural_read));
     EXPECT_FALSE(format.supports(cap::emit));
+    ASSERT_EQ(result::ok, format.init<custom>(policy));
+    EXPECT_TRUE(format.supports(custom));
+    EXPECT_FALSE(format.supports(cap::unmeasured_begin));
+    ASSERT_EQ(result::ok, format.init({{1}, {1, opentlv::byte_order::big_endian}}));
+    EXPECT_TRUE(format.supports(cap::measured_begin | cap::unmeasured_begin));
 }
 
 TEST(GenericFormat, ChecksArgumentsAndDecodesAnEmptyValueAtAKnownPosition)
@@ -311,6 +315,40 @@ TEST(GenericFormat, PreflightsSizesAndChecksBothEmissionCounts)
     ASSERT_EQ(result::ok, format.encode(element, {output.data(), 5}, written));
     EXPECT_EQ(5u, written);
     EXPECT_EQ((std::array<std::uint8_t, 6>{0xfe, 0, 1, 0xaa, 0xff, 0}), output);
+}
+
+TEST(GenericFormat, RejectsInvalidCppKindsBeforeMeasurementOrEmission)
+{
+    const std::uint8_t tag = 0x11;
+    const opentlv::element_view element{{&tag, 1}, {}};
+    opentlv::format format;
+    ASSERT_EQ(result::ok, format.init({{1}, {1, opentlv::byte_order::big_endian}}));
+    for (const auto invalid : {static_cast<opentlv::kind>(-1), static_cast<opentlv::kind>(2)}) {
+        opentlv::measurement sizes{7, 8, 9};
+        EXPECT_EQ(result::invalid_arg, format.measure(element.tag, 0, sizes, invalid));
+        EXPECT_EQ(7u, sizes.prefix);
+        EXPECT_EQ(8u, sizes.value);
+        EXPECT_EQ(9u, sizes.trailer);
+
+        std::array<std::uint8_t, 2> output{0xaa, 0xbb};
+        const auto original = output;
+        std::size_t written = 17;
+        opentlv::format_diagnostic diag{OPENTLV_OK, OPENTLV_DIAGNOSTIC_FIELD_TAG, 1, 1, 1, 3, 4, 5};
+        EXPECT_EQ(result::invalid_arg,
+                  format.encode(element, {output.data(), output.size()}, written, invalid, &diag));
+        EXPECT_EQ(OPENTLV_ERR_INVALID_ARG, diag.result);
+        EXPECT_EQ(OPENTLV_DIAGNOSTIC_FIELD_NONE, diag.field);
+        EXPECT_EQ(0, diag.has_offset);
+        EXPECT_EQ(0, diag.has_required);
+        EXPECT_EQ(0, diag.has_available);
+        EXPECT_EQ(0u, diag.offset);
+        EXPECT_EQ(0u, diag.required);
+        EXPECT_EQ(0u, diag.available);
+        EXPECT_EQ(result::invalid_arg,
+                  format.encode(element, {output.data(), output.size()}, written, invalid));
+        EXPECT_EQ(original, output);
+        EXPECT_EQ(17u, written);
+    }
 }
 
 TEST(GenericFormat, FixedDescriptorOwnsWidthsAndMatchesEveryLengthEncoding)

@@ -93,15 +93,13 @@ OPENTLV_NODISCARD static int valid_groups(unsigned flags, const opentlv_format_o
     const unsigned emit = OPENTLV_FORMAT_CAPABILITY_EMIT;
     const unsigned read = OPENTLV_FORMAT_CAPABILITY_STRUCTURAL_READ;
     const unsigned begin = OPENTLV_FORMAT_CAPABILITY_MEASURED_BEGIN;
-    const unsigned unknown = OPENTLV_FORMAT_CAPABILITY_UNMEASURED_BEGIN;
     const unsigned preserve = OPENTLV_FORMAT_CAPABILITY_SIZE_PRESERVING;
     const unsigned operations = (ops->decode ? decode : 0u) | (ops->classify ? classify : 0u) |
                                 (ops->measure ? measure : 0u) | (ops->emit ? emit : 0u);
-    const unsigned promises = read | begin | unknown | preserve;
+    const unsigned promises = read | begin | preserve;
     return operations && (flags & ~promises) == operations &&
            (!has(flags, emit) || has(flags, measure)) &&
            (!has(flags, read) || has(flags, decode)) && (!has(flags, begin) || has(flags, emit)) &&
-           (!has(flags, unknown) || has(flags, begin)) &&
            (!has(flags, preserve) || has(flags, decode | emit));
 }
 

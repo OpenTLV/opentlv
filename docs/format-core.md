@@ -43,6 +43,12 @@ emits both framing spans and copies the payload once. Fixed TLV accepts any
 positive native tag width whose header fits and 1–8 length octets in either
 byte order.
 
+The C++17 `measure` and `encode` methods accept an omitted kind,
+`kind::primitive` or `kind::constructed`. Any other kind returns
+`result::invalid_arg` before dispatch. Measurement, destination bytes and
+the written count are preserved. If supplied, the encode diagnostic reports
+the error with an empty field and zero counts.
+
 ## Custom operations
 
 `opentlv_format_init` borrows a constant operation table and context. Keep both
@@ -56,7 +62,7 @@ matching callback, and each supplied operation requires its flag.
 | Emit | Measure |
 | Structural read | Decode with a contiguous child interval. A caller supplies the kind policy when classify is absent. |
 | Measured BEGIN | Emit. The identifier, kind and child byte count determine both framing spans. |
-| Unmeasured BEGIN | Measured BEGIN. The format can reserve and finalize framing in place at the same width. |
+| Unmeasured BEGIN | Built-in Fixed TLV only. It can finalize its fixed-width length in place. The custom operation table has no reservation or finalization callbacks, so custom initialization rejects this flag with `OPENTLV_ERR_INVALID_ARG`. |
 | Size-preserving re-encoding | Decode and emit. Re-encoding unchanged semantic content preserves its complete extent recursively. |
 
 Callbacks must give repeatable results for equal inputs, allow concurrent

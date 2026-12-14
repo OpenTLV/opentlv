@@ -14,7 +14,7 @@ present and validates the three diagnostic presence flags together.
 Using the reference Ubuntu 24.04 x86-64 build with GCC 13.3.0 produced
 these measurements.
 
-| Metric | Initial prototype | Current implementation |
+| Metric | Initial prototype | Baseline `92c3fed` |
 | --- | ---: | ---: |
 | Static Core file, bytes | 19,266 | 18,866 |
 | Shared Core file, bytes | 20,928 | 20,928 |
@@ -29,6 +29,12 @@ section and an 8-byte `.rodata.cst8` section. The shared library still has
 an additional 40-byte `.data.rel.ro` section. The pinned comparator requires
 matching section sets. GCC Debug passed 437 of 437 CTest cases and covered
 all 239 lines and 256 branch outcomes in `src/core/format.c`.
+
+Restricting unmeasured BEGIN to Fixed TLV reduced the static Core archive
+to 18,834 bytes. The shared library measured 20,928 bytes. Compared with
+`92c3fed`, the `.text` section shrank by 16 bytes in each build. All 190
+file and section measurements met the baseline limits, and all 56 released
+flat workloads matched the baseline instruction counts in two Callgrind runs.
 
 ## Initial prototype measurements
 

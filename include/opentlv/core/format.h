@@ -25,6 +25,7 @@ typedef enum opentlv_format_capability {
     OPENTLV_FORMAT_CAPABILITY_EMIT = 8,
     OPENTLV_FORMAT_CAPABILITY_STRUCTURAL_READ = 16,
     OPENTLV_FORMAT_CAPABILITY_MEASURED_BEGIN = 32,
+    /** Built-in Fixed TLV can finalize its length in place. Custom init rejects this flag. */
     OPENTLV_FORMAT_CAPABILITY_UNMEASURED_BEGIN = 64,
     OPENTLV_FORMAT_CAPABILITY_SIZE_PRESERVING = 128
 } opentlv_format_capability_t;

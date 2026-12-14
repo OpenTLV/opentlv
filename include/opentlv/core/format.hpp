@@ -44,6 +44,11 @@ struct decoded {
 
 namespace detail {
 
+OPENTLV_NODISCARD constexpr bool valid_format_kind(kind role) noexcept
+{
+    return role == kind::primitive || role == kind::constructed;
+}
+
 OPENTLV_NODISCARD inline std::optional<kind> optional_kind(const opentlv_kind_t *role) noexcept
 {
     return role ? std::optional<kind>{from_c(*role)} : std::nullopt;
@@ -66,7 +71,7 @@ template<format_capability Capabilities, typename Policy> struct format_policy {
                 auto role = static_cast<kind>(-1);
                 static_assert(noexcept(policy.classify(from_c(*tag), role)));
                 const auto code = policy.classify(from_c(*tag), role);
-                if (code == result::ok && (role == kind::primitive || role == kind::constructed)) {
+                if (code == result::ok && valid_format_kind(role)) {
                     *out = to_c(role);
                 }
                 return to_c(code);
@@ -164,8 +169,12 @@ public:
     OPENTLV_NODISCARD result measure(tag_view tag, logical_size value, measurement &out,
                                      std::optional<kind> role = std::nullopt) const noexcept
     {
+        const auto requested = role.value_or(kind::primitive);
+        if (!detail::valid_format_kind(requested)) {
+            return result::invalid_arg;
+        }
         const auto source = to_c(tag);
-        const auto native_role = to_c(role.value_or(kind::primitive));
+        const auto native_role = to_c(requested);
         return from_c(
             opentlv_format_measure(&native_, &source, value, role ? &native_role : nullptr, &out));
     }
@@ -174,8 +183,16 @@ public:
                                     std::size_t &written, std::optional<kind> role = std::nullopt,
                                     format_diagnostic *diagnostic = nullptr) const noexcept
     {
+        const auto requested = role.value_or(kind::primitive);
+        if (!detail::valid_format_kind(requested)) {
+            if (diagnostic) {
+                *diagnostic = {};
+                diagnostic->result = OPENTLV_ERR_INVALID_ARG;
+            }
+            return result::invalid_arg;
+        }
         const auto source = to_c(element);
-        const auto native_role = to_c(role.value_or(kind::primitive));
+        const auto native_role = to_c(requested);
         return from_c(opentlv_format_encode(&native_, &source, role ? &native_role : nullptr,
                                             output.data, output.size, &written, diagnostic));
     }
