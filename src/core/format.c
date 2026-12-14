@@ -6,15 +6,6 @@
 #include "internal/validation.h"
 #include <string.h>
 
-static void shortage(opentlv_format_diagnostic_t *diag, opentlv_diagnostic_field_t field,
-                     size_t offset, opentlv_size_t required, size_t available)
-{
-    if (diag) {
-        *diag = (opentlv_format_diagnostic_t){
-            OPENTLV_ERR_TRUNCATED, field, 1, 1, 1, offset, required, available};
-    }
-}
-
 OPENTLV_NODISCARD static opentlv_result_t fixed_decode(const void *context, const uint8_t *input,
                                                        size_t size, opentlv_framing_t *framing,
                                                        opentlv_format_diagnostic_t *diag)
@@ -23,11 +14,10 @@ OPENTLV_NODISCARD static opentlv_result_t fixed_decode(const void *context, cons
     const size_t tag = fixed->identifier.size;
     const size_t length = fixed->length.size;
     const size_t prefix = tag + length; /* Checked at construction. */
-    if (size < tag) {
-        shortage(diag, OPENTLV_DIAGNOSTIC_FIELD_TAG, 0, tag, size);
-    } else if (size < prefix) {
-        shortage(diag, OPENTLV_DIAGNOSTIC_FIELD_LENGTH, tag, length, size - tag);
-    } else {
+    opentlv_diagnostic_field_t field = OPENTLV_DIAGNOSTIC_FIELD_TAG;
+    size_t offset = 0;
+    opentlv_size_t required = tag;
+    if (size >= prefix) {
         const opentlv_size_t value = opentlv_fixed_length_decode(fixed->length, input + tag);
         if (value <= size - prefix) {
             const size_t end = prefix + (size_t)value;
@@ -35,7 +25,17 @@ OPENTLV_NODISCARD static opentlv_result_t fixed_decode(const void *context, cons
                 end, prefix, end, 0, tag, tag, length, 0, OPENTLV_KIND_PRIMITIVE};
             return OPENTLV_OK;
         }
-        shortage(diag, OPENTLV_DIAGNOSTIC_FIELD_VALUE, prefix, value, size - prefix);
+        field = OPENTLV_DIAGNOSTIC_FIELD_VALUE;
+        offset = prefix;
+        required = value;
+    } else if (size >= tag) {
+        field = OPENTLV_DIAGNOSTIC_FIELD_LENGTH;
+        offset = tag;
+        required = length;
+    }
+    if (diag) {
+        *diag = (opentlv_format_diagnostic_t){
+            OPENTLV_ERR_TRUNCATED, field, 1, 1, 1, offset, required, size - offset};
     }
     return OPENTLV_ERR_TRUNCATED;
 }
@@ -95,12 +95,11 @@ OPENTLV_NODISCARD static int valid_groups(unsigned flags, const opentlv_format_o
     const unsigned begin = OPENTLV_FORMAT_CAPABILITY_MEASURED_BEGIN;
     const unsigned unknown = OPENTLV_FORMAT_CAPABILITY_UNMEASURED_BEGIN;
     const unsigned preserve = OPENTLV_FORMAT_CAPABILITY_SIZE_PRESERVING;
-    return flags &&
-           !(flags & ~(decode | classify | measure | emit | read | begin | unknown | preserve)) &&
-           has(flags, decode) == (ops->decode != NULL) &&
-           has(flags, classify) == (ops->classify != NULL) &&
-           has(flags, measure) == (ops->measure != NULL) &&
-           has(flags, emit) == (ops->emit != NULL) && (!has(flags, emit) || has(flags, measure)) &&
+    const unsigned operations = (ops->decode ? decode : 0u) | (ops->classify ? classify : 0u) |
+                                (ops->measure ? measure : 0u) | (ops->emit ? emit : 0u);
+    const unsigned promises = read | begin | unknown | preserve;
+    return operations && (flags & ~promises) == operations &&
+           (!has(flags, emit) || has(flags, measure)) &&
            (!has(flags, read) || has(flags, decode)) && (!has(flags, begin) || has(flags, emit)) &&
            (!has(flags, unknown) || has(flags, begin)) &&
            (!has(flags, preserve) || has(flags, decode | emit));
@@ -228,17 +227,13 @@ OPENTLV_NODISCARD static int valid_framing(const opentlv_framing_t *f, size_t si
 
 OPENTLV_NODISCARD static int valid_diagnostic(const opentlv_format_diagnostic_t *d, size_t size)
 {
-    if (d->field < OPENTLV_DIAGNOSTIC_FIELD_NONE || d->field > OPENTLV_DIAGNOSTIC_FIELD_FRAMING ||
-        (d->has_offset != 0 && d->has_offset != 1) ||
-        (d->has_required != 0 && d->has_required != 1) ||
-        (d->has_available != 0 && d->has_available != 1)) {
-        return 0;
-    }
-    return (d->field != OPENTLV_DIAGNOSTIC_FIELD_NONE ||
-            !(d->has_offset || d->has_required || d->has_available)) &&
-           (d->has_offset ? d->offset <= size : !d->offset) &&
-           (d->has_available ? d->available <= size - d->offset : !d->available) &&
-           (d->has_required || !d->required);
+    /* Each presence flag must be either zero or one. */
+    const unsigned present =
+        (unsigned)d->has_offset | (unsigned)d->has_required | (unsigned)d->has_available;
+    return present <= 1 && (unsigned)d->field <= OPENTLV_DIAGNOSTIC_FIELD_FRAMING &&
+           (d->field != OPENTLV_DIAGNOSTIC_FIELD_NONE || !present) && d->offset <= size &&
+           (d->has_offset || !d->offset) && d->available <= size - d->offset &&
+           (d->has_available || !d->available) && (d->has_required || !d->required);
 }
 
 OPENTLV_NODISCARD static opentlv_result_t decode_one(const opentlv_format_t *format,

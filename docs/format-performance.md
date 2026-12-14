@@ -1,13 +1,37 @@
 # Fixed TLV generic Core prototype
 
-**The prototype exceeds the zero-growth footprint budget and needs maintainer
-review before IO migration.** The static Core archive grew by 8,302 bytes and
-the shared Core library by 4,704 bytes. All 56 released flat workloads kept
-their instruction counts against both v0.2.0 and the deterministic pin.
-The [measurement record](../benchmarks/evidence/format-core-linux-x86_64.json)
-includes every changed file and section measurement.
+**The static Core archive exceeds the pinned size by 7,902 bytes and the
+shared Core library by 4,704 bytes.** All 56 released flat workloads kept
+their pinned instruction counts in two Callgrind runs.
 
-## Release and pinned comparisons
+## Core footprint and dispatch
+
+The Fixed decoder fills a single diagnostic for a truncated tag, length or
+value. The dispatcher checks the declared capabilities against the callbacks
+present and validates the three diagnostic presence flags together.
+Using the reference Ubuntu 24.04 x86-64 build with GCC 13.3.0 produced
+these measurements.
+
+| Metric | Initial prototype | Current implementation |
+| --- | ---: | ---: |
+| Static Core file, bytes | 19,266 | 18,866 |
+| Shared Core file, bytes | 20,928 | 20,928 |
+| Static Core `.text`, bytes | 5,584 | 5,408 |
+| Shared Core `.text`, bytes | 5,814 | 5,638 |
+| Generic Fixed decode, instructions per call | 215 | 209 |
+| Generic Fixed measure, instructions per call | 124 | 124 |
+| Generic Fixed encode, instructions per call | 348 | 348 |
+
+The static archive still contains an additional 40-byte `.data.rel.ro.local`
+section and an 8-byte `.rodata.cst8` section. The shared library still has
+an additional 40-byte `.data.rel.ro` section. The pinned comparator requires
+matching section sets. GCC Debug passed 437 of 437 CTest cases and covered
+all 239 lines and 256 branch outcomes in `src/core/format.c`.
+
+## Initial prototype measurements
+
+The remaining measurements describe the snapshot identified in the
+[measurement record](../benchmarks/evidence/format-core-linux-x86_64.json).
 
 The [repository collector](performance-baseline.md#reproduce-a-comparison)
 built the pin, v0.2.0 and a clean local snapshot of the prototype on one
