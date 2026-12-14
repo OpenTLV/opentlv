@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-14
+
 ### Changed
 
 - GCC and Clang now warn when an internal C caller ignores a required result in Core, IO or Document. The [caller audit](docs/compiler-portability.md#internal-c-results) records the covered functions and intentional exclusions. (#166)
@@ -19,28 +21,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Exported `OpenTLV::document` in the build-tree and installed CMake packages for static and shared C99 and C++17 consumers. (#185)
 - Added ordered edits and wire-backed subtree insertion and replacement to the C++17 Document API. Callers can measure and encode all roots or one subtree in a destination Fixed TLV format and retry a short buffer using the reported size. (#183)
 - Added the move-only C++17 `opentlv::document` owner for creating and parsing trees. Its borrowed node handles support ordered traversal, duplicate-tag lookup and read-only access to node bytes and source locations. (#182)
-- Specified the planned C++17 Document owner, node access and editing API, including which handles and views survive moves, edits and reparsing. See the [Document facade contract](docs/document-cpp.md). (#181)
+- Specified the C++17 Document owner, node access and editing API, including which handles and views survive moves, edits and reparsing. See the [Document facade contract](docs/document-cpp.md). (#181)
 - Added `OPENTLV_STATIC_ASSERT(expr, msg)` for compile-time checks in headers shared by C99 and C++17 callers. (#167)
 - Documented the [compiler portability policy](docs/compiler-portability.md), including the approved macro inventory, fallback contracts and verified compiler coverage. (#165)
 - Defined the [C++17 ownership and construction contracts](docs/cpp-api.md#ownership-and-lifetimes) for borrowed cursors and owning handles, including copy, move, destruction and acquisition failure. (#161)
 - Documented how C99 and C++17 callers handle results, request byte diagnostics and retry failed operations across Core, IO and Document. See the [error-handling contract](docs/error-handling.md). (#162)
 - Defined the C ownership and lifecycle contracts for borrowed views, caller-owned initialization and library-owned creation and destruction, including copy and transfer semantics, failure cleanup and an audited API inventory. (#160)
 - Added end-to-end verification for Document import, wire edits, source locations and encoding, with literal vectors, damaged input and an allocation failure at every point, plus import and location benchmarks. (#152)
-- Documents can now be measured and encoded as Fixed TLV: `tlv_document_measure` reports the size of a whole document or one node's subtree, and `tlv_document_encode` writes it, also with another length field width or byte order. A failed encoding writes nothing, and a short buffer reports the required size. (#151)
-- Documents can record where each imported node lay in its Fixed TLV input: set `TLV_DOCUMENT_SOURCE_LOCATIONS` in the new `flags` option and read a node's offset and size with `tlv_document_source_location`. Without the flag, nodes use no extra storage. Set `flags` to zero in existing option initializers. (#150)
+- Documents can now be measured and encoded as Fixed TLV: `opentlv_document_measure` reports the size of a whole document or one node's subtree, and `opentlv_document_encode` writes it, also with another length field width or byte order. A failed encoding writes nothing, and a short buffer reports the required size. (#151)
+- Documents can record where each imported node lay in its Fixed TLV input: set `OPENTLV_DOCUMENT_FLAG_SOURCE_LOCATIONS` in the new `flags` option and read a node's offset and size with `opentlv_document_source_location`. Without the flag, nodes use no extra storage. Set `flags` to zero in existing option initializers. (#150)
 - Documents can atomically insert or replace a constructed node from its encoded Fixed TLV value and insert a selected element from its exact wire span. Each edit copies the full subtree before committing and increments the revision once. (#149)
-- Documents can now be imported from Fixed TLV: `tlv_document_parse` reads a complete buffer, and a builder takes structural events so roots can arrive in chunks. A failed import publishes nothing and releases every block it allocated. (#148)
-- Defined the Document import contracts: the planned `tlv_document_parse` for a complete Fixed TLV buffer and a builder that takes structural events, so roots can arrive in chunks. A failed import never publishes a document. See the [Document import contracts](docs/document-import.md). (#147)
+- Documents can now be imported from Fixed TLV: `opentlv_document_parse` reads a complete buffer, and a builder takes structural events so roots can arrive in chunks. A failed import publishes nothing and releases every block it allocated. (#148)
+- Defined the Document import contracts: `opentlv_document_parse` for a complete Fixed TLV buffer and a builder that takes structural events, so roots can arrive in chunks. A failed import never publishes a document. See the [Document import contracts](docs/document-import.md). (#147)
 - Added verification for Documents: random edits checked against an independent model with an allocation failure at every point, allocation checks, and benchmarks of time and storage per node. (#141)
 - Documents can now be edited: insert nodes at the end or before a sibling, erase a node with its descendants, and replace a node in place. Each edit copies the bytes it needs, enforces the depth, length, node and size limits, and either succeeds or leaves the document unchanged, including when allocation fails. (#140)
 - Documents can now be navigated and searched: walk roots, children, siblings and parents in insertion order, read each node's kind, tag and payload, and find direct children by tag, including duplicates. These reads never allocate or change the document. (#139)
 - Added the `OpenTLV::document` library to the source build. It creates and destroys documents with the default or a caller's allocator, never falling back to another one, and reads their revision. (#138)
-- Defined the Document contracts for an owned, editable tree of Fixed TLV nodes: the planned C99 functions, allocator and limits, node handles and revisions, and the new `TLV_ERR_ALLOCATION` and `TLV_ERR_LIMIT` results. See the [Document contracts](docs/document.md). (#137)
+- Defined the Document contracts for an owned, editable tree of Fixed TLV nodes: the C99 functions, allocator and limits, node handles and revisions, and the new `OPENTLV_ERR_ALLOCATION` and `OPENTLV_ERR_LIMIT` results. See the [Document contracts](docs/document.md). (#137)
 - Added verification for nested reading and writing: C and C++17 round trips with the flat cursors, Tree Reader and Tree Writer fuzz targets, allocation checks, and benchmarks of depth and workspace cost. (#131)
 - Added the C++17 `tree_reader` and `tree_writer`, structural events and a `classifier` that calls a caller's policy object, through `<opentlv/tlv.hpp>` and the installed packages. Runnable C99 and C++17 examples write a nested element and read it back. See [reading and writing nested elements](docs/cpp-api.md#reading-and-writing-nested-elements). (#130)
 - Added the C99 Tree Writer to encode nested Fixed TLV into a caller-owned buffer. It uses one workspace frame per open container and rejects an event that would exceed a length or capacity limit before changing the output. See [writing nested elements](docs/structural-io.md#writing-nested-elements). (#129)
 - Added the Tree Reader, which reads nested Fixed TLV as begin, element and end events using a caller-owned workspace, without allocating. It can skip the rest of an element. See [reading nested elements](docs/structural-io.md#reading-nested-elements). (#128)
-- Defined the contracts for reading and writing nested Fixed TLV: tags classified by a caller policy through `tlv_classify`, shared begin, element and end events, a caller-owned workspace that limits depth, and the new `TLV_ERR_NESTING` and `TLV_ERR_DEPTH` results. See the [structural contracts](docs/structural-io.md). (#127)
+- Defined the contracts for reading and writing nested Fixed TLV: tags classified by a caller policy through `opentlv_classifier_classify`, shared begin, element and end events, a caller-owned workspace that limits depth, and the new `OPENTLV_ERR_NESTING` and `OPENTLV_ERR_DEPTH` results. See the [structural contracts](docs/structural-io.md). (#127)
 
 ## [0.1.0] - 2026-12-07
 
@@ -118,6 +120,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added the public `<opentlv/tlv.h>` header and documented the C99 and C++11 API conventions for the Fixed TLV Foundation. (#4)
 - Documented how to contribute, report vulnerabilities privately, and merge changes under the repository's branch protections. (#1)
 
-[Unreleased]: https://github.com/OpenTLV/opentlv/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/OpenTLV/opentlv/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/OpenTLV/opentlv/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/OpenTLV/opentlv/compare/v0.1.0-rc.1...v0.1.0
 [0.1.0-rc.1]: https://github.com/OpenTLV/opentlv/releases/tag/v0.1.0-rc.1
