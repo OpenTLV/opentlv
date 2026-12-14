@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Documented the [proposed v0.3.0 generic format contract](docs/generic-format-contract.md), including a bounded definite-length BER profile and a compatibility plan for Fixed TLV callers. (#206)
+
 ## [0.2.0] - 2026-12-14
 
 ### Changed
