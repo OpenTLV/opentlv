@@ -66,12 +66,23 @@ if(OPENTLV_TEST_COVERAGE)
     add_link_options(--coverage)
 endif()
 
+add_executable(opentlv_format_c_test core/format_arguments.c)
+target_link_libraries(opentlv_format_c_test PRIVATE OpenTLV::core)
+set_target_properties(opentlv_format_c_test PROPERTIES
+    C_STANDARD 99 C_STANDARD_REQUIRED YES C_EXTENSIONS OFF
+    RUNTIME_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:opentlv_core>"
+)
+opentlv_strict_compile_options(opentlv_format_c_test C)
+add_test(NAME GenericFormat.C99Arguments COMMAND opentlv_format_c_test)
+set_tests_properties(GenericFormat.C99Arguments PROPERTIES LABELS core)
+
 add_executable(opentlv_core_tests
     core/cpp_core_test.cpp
     core/cpp_fixed_test.cpp
     core/cpp_structure_test.cpp
     core/fixed_length_test.cpp
     core/fixed_measure_test.cpp
+    core/format_test.cpp
     core/result_test.cpp
     core/size_test.cpp
     core/structure_test.cpp

@@ -1,0 +1,106 @@
+# Fixed TLV generic Core prototype
+
+**The prototype exceeds the zero-growth footprint budget and needs maintainer
+review before IO migration.** The static Core archive grew by 8,302 bytes and
+the shared Core library by 4,704 bytes. All 56 released flat workloads kept
+their instruction counts against both v0.2.0 and the deterministic pin.
+The [measurement record](../benchmarks/evidence/format-core-linux-x86_64.json)
+includes every changed file and section measurement.
+
+## Release and pinned comparisons
+
+The [repository collector](performance-baseline.md#reproduce-a-comparison)
+built the pin, v0.2.0 and a clean local snapshot of the prototype on one
+Ubuntu 24.04 x86-64 userspace under WSL2. All three used GCC/G++ 13.3.0,
+Valgrind 3.22.0, GNU size 2.42 and Google Benchmark 1.9.4. The collector
+used its normal flags, workload catalog and three repetitions of 8,192
+iterations. All 3,584 timing workloads supplied valid samples in each build.
+Each of the two instruction runs per revision produced identical totals.
+
+| Release artifact | Pin and v0.2.0 bytes | Prototype bytes | Delta |
+| --- | ---: | ---: | ---: |
+| Static Core | 10,964 | 19,266 | +8,302 |
+| Shared Core | 16,224 | 20,928 | +4,704 |
+| Static / shared IO | 15,084 / 21,072 | 15,084 / 21,072 | 0 |
+| Statically linked C99 / C++17 writer | 16,888 / 17,088 | 16,888 / 17,088 | 0 |
+| Dynamically linked C99 / C++17 writer | 16,208 / 16,456 | 16,208 / 16,456 | 0 |
+
+The comparator returned `invalid` for both comparisons because the set of
+sections changed. The new shared Core section `.data.rel.ro` occupies 40
+bytes. The static Core sections `.data.rel.ro.local` and `.rodata.cst8`
+occupy 40 and 32 bytes respectively. Core also adds six public functions,
+the Fixed operation table and the checked dispatch code. Static Core
+`.text` grew by 4,135 bytes and shared Core `.text` by 4,144. Each static
+writer gained 48 bytes of `.text` and 76 bytes of `.rodata`, even though
+its file size stayed the same. The zero-byte allowance applies to sections
+as well as files. The [pinned revision](../benchmarks/performance-baseline.txt)
+continues to govern the gate.
+
+## Dispatch and allocation
+
+The [C99 probe](../benchmarks/format_callgrind.c) compares the released entry
+points and generic Core on the same seven-byte element, with a two-byte raw
+identifier and a two-byte big-endian length. Construction and result checks
+are outside each collection window. The generic decoder also produces the
+framing intervals and raw length view. The following counts are instructions
+per successful call, including the probe boundary. Two runs agreed exactly.
+
+| Operation | Released Fixed | Generic Fixed | Delta |
+| --- | ---: | ---: | ---: |
+| Decode | 122 | 215 | +93 |
+| Measure | 65 | 124 | +59 |
+| Encode | 191 | 348 | +157 |
+
+The release-path comparison and this opt-in probe answer different questions.
+The package still exposes the specialized entry points. The generic caller
+pays for capability dispatch, checked callback results and publication of
+the richer framing or measurement. These single-element observations do
+not establish a throughput threshold.
+
+The GDB allocation observer exercised generic Fixed construction, decode,
+measurement and encoding under static and shared linkage. Both builds passed
+the allocator controls and observed zero heap calls in the measured windows.
+The same runs covered 3,584 flat workloads, 30 structural workloads, ten
+structural failures and 101 Document checks.
+
+The [paired Document and structural harness](document-performance.md) collected
+102 timing workloads. All 13 instruction profiles, 325 allocator and storage
+counters, and 34 Document footprint metrics agreed with v0.2.0. The Document
+archive measured 25,420 bytes and the shared library 30,216 bytes.
+The released cursor and frame layouts still pass their ABI probes.
+
+## Contract validation
+
+GCC 13.3 Debug on Linux x86-64 and MSVC 19.52 Release on Windows x64 each
+passed 437 CTest cases. Win32 Release passed 440, including logical sizes
+above the native limit. Two fresh GCC coverage builds produced identical
+reports with all 1,650 production lines, all 1,272 reachable branch outcomes
+and all 60 public C functions covered. The static and shared Linux package
+audits verified 17 Core, 18 IO and 25 Document exports, header isolation,
+and installed C99 and C++17 consumers.
+
+## Reproduction and review
+
+Run the [pinned comparison](performance-baseline.md#reproduce-a-comparison)
+on the candidate, then repeat with v0.2.0 as the reference. The measurement
+record identifies both reference revisions and the local snapshot. Its
+production digest covers `CMakeLists.txt` and all files under `include/`
+and `src/`. In sorted path order, hash each UTF-8 repository-relative path,
+a NUL byte and the binary SHA-256 of that file with LF line endings, into
+one SHA-256 digest.
+
+To repeat the dispatch observation, use the candidate collector's Callgrind
+build. Set `profile` to that build's absolute path and run these commands
+from a fresh output directory. Each client-request dump names the operation
+and reports its count on the `totals:` line.
+
+```sh
+cmake --build "$profile" --target opentlv_format_callgrind
+LD_BIND_NOW=1 valgrind --command-line-only=yes --tool=callgrind \
+  --collect-atstart=no --cache-sim=no --branch-sim=no \
+  --callgrind-out-file=callgrind.out "$profile/benchmarks/opentlv_format_callgrind"
+```
+
+The review decision is whether these measured Core and linked-writer costs
+are acceptable for the additive API, or whether the implementation needs a
+smaller representation before generic IO work proceeds.

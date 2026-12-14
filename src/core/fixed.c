@@ -12,12 +12,6 @@ OPENTLV_NODISCARD static int valid_length_field(opentlv_fixed_length_t field)
             field.byte_order == OPENTLV_BYTE_ORDER_LITTLE_ENDIAN);
 }
 
-/* A full-width count always fits. Narrower fields use at most a 56-bit shift. */
-OPENTLV_NODISCARD static int length_fits(size_t width, opentlv_size_t length)
-{
-    return width == 8 || length < (UINT64_C(1) << (8 * width));
-}
-
 opentlv_result_t opentlv_fixed_length_read(const opentlv_fixed_length_t *config,
                                            const uint8_t *data, size_t available,
                                            opentlv_size_t *length, size_t *consumed)
@@ -49,7 +43,7 @@ opentlv_result_t opentlv_fixed_length_write(const opentlv_fixed_length_t *config
     if (!valid_length_field(field)) {
         return OPENTLV_ERR_INVALID_ARG;
     }
-    if (!length_fits(field.size, length)) {
+    if (!opentlv_fixed_length_fits(field.size, length)) {
         return OPENTLV_ERR_INVALID_LENGTH;
     }
     if (data) {
@@ -107,7 +101,7 @@ opentlv_result_t opentlv_fixed_format_element_size(const opentlv_fixed_format_t 
     if (result != OPENTLV_OK) {
         return result;
     }
-    if (!length_fits(format->length.size, element->value.size)) {
+    if (!opentlv_fixed_length_fits(format->length.size, element->value.size)) {
         return OPENTLV_ERR_INVALID_LENGTH;
     }
     size_t header_size;

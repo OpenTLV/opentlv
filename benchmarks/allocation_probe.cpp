@@ -5,6 +5,7 @@
 #include "fixtures.hpp"
 #include "structure.hpp"
 #include "timing.hpp"
+#include <opentlv/core/format.hpp>
 
 #include <cstddef>
 #include <cstdlib>
@@ -93,6 +94,30 @@ bool check_controls()
             << "Allocation controls failed (empty/malloc/calloc/realloc/new/new[]/aligned new): "
             << empty << '/' << malloc_seen << '/' << calloc_seen << '/' << realloc_seen << '/'
             << new_seen << '/' << array_seen << '/' << aligned_seen << '\n';
+        return false;
+    }
+    return true;
+}
+
+bool check_generic_format()
+{
+    const std::uint8_t input[] = {0, 0x85, 1, 0xaa};
+    std::uint8_t output[sizeof input]{};
+    opentlv::format format;
+    opentlv::decoded decoded;
+    opentlv::measurement sizes{};
+    std::size_t written = 0;
+    bool valid = false;
+    const bool heap = allocated([&] {
+        valid =
+            format.init({{2}, {1, opentlv::byte_order::big_endian}}) == opentlv::result::ok &&
+            format.decode({input, sizeof input}, decoded) == opentlv::result::ok &&
+            format.measure(decoded.element.tag, decoded.element.value.size, sizes) ==
+                opentlv::result::ok &&
+            format.encode(decoded.element, {output, sizeof output}, written) == opentlv::result::ok;
+    });
+    if (heap || !valid || sizes.prefix != 3 || written != sizeof input || output[3] != input[3]) {
+        std::cerr << "Generic Fixed format failed its allocation or round-trip check\n";
         return false;
     }
     return true;
@@ -336,7 +361,7 @@ int main()
         opentlv_allocation_active = 0;
         std::cerr << "Allocation controls failed: operator new could not allocate memory\n";
     }
-    if (!controls || !check_core_views()) {
+    if (!controls || !check_core_views() || !check_generic_format()) {
         return EXIT_FAILURE;
     }
     const auto cases = workloads();
@@ -366,9 +391,9 @@ int main()
     if (documents == 0) {
         return EXIT_FAILURE;
     }
-    std::cout << "Zero observed heap allocations in Core result/value checks, " << 2 * cases.size()
-              << " C99 and C++17 workloads, " << 2 * structural.size() << " structural workloads, "
-              << failures << " structural failures and " << documents
+    std::cout << "Zero observed heap allocations in Core result/value and generic format checks, "
+              << 2 * cases.size() << " C99 and C++17 workloads, " << 2 * structural.size()
+              << " structural workloads, " << failures << " structural failures and " << documents
               << " Document checks. All allocation controls passed.\n";
     return EXIT_SUCCESS;
 }

@@ -6,6 +6,12 @@
 
 #include "opentlv/core/field/fixed.h"
 
+/* A full-width count always fits. Narrower fields use at most a 56-bit shift. */
+OPENTLV_NODISCARD static inline int opentlv_fixed_length_fits(size_t width, opentlv_size_t length)
+{
+    return width == 8 || length < (UINT64_C(1) << (8 * width));
+}
+
 /* The field is valid and data contains at least field.size readable bytes. */
 OPENTLV_NODISCARD static inline opentlv_size_t
 opentlv_fixed_length_decode(opentlv_fixed_length_t field, const uint8_t *data)

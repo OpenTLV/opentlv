@@ -65,6 +65,12 @@ asserts its expected behavior.
 | `opentlv_result_string` | `CoreResult.ClassifiesAndDescribesEveryNamedResult` |
 | `opentlv_fixed_length_read` | `WireLayouts/FixedLength.ReadsExactlyOneField/BigEndian1` |
 | `opentlv_fixed_length_write` | `WireLayouts/FixedLength.MeasuresAndWritesExactlyOneField/LittleEndian3` |
+| `opentlv_format_init` | `GenericFormat.ValidatesCapabilitiesAndPreservesPreviousDescriptor` |
+| `opentlv_format_init_fixed` | `GenericFormat.FixedDescriptorOwnsWidthsAndMatchesEveryLengthEncoding` |
+| `opentlv_format_decode` | `GenericFormat.BoundsTagLengthValueAndTrailerBeforePublication` |
+| `opentlv_format_classify` | `GenericFormat.BoundsTagLengthValueAndTrailerBeforePublication` |
+| `opentlv_format_measure` | `GenericFormat.FixedLogicalAndNativeLimitsPreserveOutputs` |
+| `opentlv_format_encode` | `GenericFormat.PreflightsSizesAndChecksBothEmissionCounts` |
 | `opentlv_fixed_format_header_size` | `FixedMeasurement.MeasuresAnExactNativeHeaderAndRejectsTheNextWidth` |
 | `opentlv_fixed_format_element_size` | `FixedElementSize.RejectsMismatchedTagWidths` |
 | `opentlv_classifier_classify` | `CoreStructure.RejectsEndAndUnreportedOrUnknownKinds` |

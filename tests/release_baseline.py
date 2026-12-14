@@ -7,14 +7,21 @@ from pathlib import Path
 BASELINES = Path(__file__).resolve().parent / "baselines"
 # Released reference: behavior, layouts and CTest cases that later releases must keep.
 BASELINE = BASELINES / "v0.1.0"
-# Exact header and C function inventories of the current source tree.
+# Released header and C function inventories.
 INVENTORY = BASELINES / "v0.2.0"
 # Reviewed current names of the released C identifiers, one #define each.
 RENAMES = INVENTORY / "renames.h"
 
 
 def abi_functions(directory, module):
-    inventory = (directory / f"{module}.h").read_text(encoding="utf-8")
+    return signature_names(directory / f"{module}.h")
+
+
+FORMAT_SIGNATURES = BASELINES.parent / "abi" / "format-functions.inc"
+
+
+def signature_names(path):
+    inventory = path.read_text(encoding="utf-8")
     return set(re.findall(r"^OPENTLV_ABI_FUNCTION\([^,]+,\s*(\w+),", inventory, re.MULTILINE))
 
 
@@ -47,7 +54,9 @@ def package_headers(include):
     check_additive()
     headers = {path.relative_to(include).as_posix() for path in include.rglob("*")
                if path.is_file() and path.suffix in (".h", ".hpp")}
-    expected = header_inventory(INVENTORY) | DETAIL_HEADERS
+    expected = header_inventory(INVENTORY) | DETAIL_HEADERS | {
+        "opentlv/core/format.h", "opentlv/core/format.hpp",
+    }
     if headers != expected:
         raise SystemExit(f"{include}: missing package headers {sorted(expected - headers)}, "
                          f"unexpected {sorted(headers - expected)}")

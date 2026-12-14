@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 
 from check_doc_examples import code_block
-from release_baseline import BASELINE, INVENTORY, RENAMES, package_headers
+from release_baseline import BASELINE, FORMAT_SIGNATURES, INVENTORY, RENAMES, package_headers
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -133,6 +133,11 @@ int probe(void);
         else:
             directory = io_build
         expect(header, f"#include <{header}>\n" * 2 + "int probe(void);\n", directory=directory)
+    if mode in ("c99", "c++17"):
+        language, heading = (("c", "Decode a Fixed element in C99") if mode == "c99" else
+                             ("cpp", "Bind a C++17 policy"))
+        expect("generic Core example", code_block(ROOT / "docs" / "format-core.md", heading, language),
+               directory=core_build)
     if mode == "c++17":
         example = code_block(ROOT / "docs" / "document-cpp.md",
                              "Acquiring and replacing a document", "cpp")
@@ -185,6 +190,8 @@ void probe(int value) {
                 inventory = baseline / f"{module}.h"
                 if inventory.exists():
                     signatures += inventory.read_text(encoding="utf-8")
+            if baseline == INVENTORY:
+                signatures += FORMAT_SIGNATURES.read_text(encoding="utf-8")
             expect(f"{baseline.name} C function pointer types", signatures)
         # Copy only the modules available at each dependency boundary.
         for module, headers_build, modules in (("core", core_build, ("core",)),

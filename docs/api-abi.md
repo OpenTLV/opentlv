@@ -10,6 +10,8 @@ v0.2.0 renames every public identifier to follow the [naming conventions](../NAM
 This page lists the v0.1.0 interface under its current names. The released
 inventories keep the v0.1.0 names. See [migrating from v0.1.0](#migrating-from-v010).
 
+Generic Core adds six [C signatures](../tests/abi/format-functions.inc) and two [Core headers](format-core.md). The package audit checks the union of these additions and the released v0.2.0 inventory for both linkages.
+
 ## C99 binary interface
 
 The [Core](../tests/baselines/v0.1.0/core.h) and [IO](../tests/baselines/v0.1.0/io.h) inventories

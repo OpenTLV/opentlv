@@ -6,7 +6,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from release_baseline import INVENTORY, abi_functions, check_additive
+from release_baseline import FORMAT_SIGNATURES, INVENTORY, abi_functions, check_additive, signature_names
 
 
 def tool_output(*command):
@@ -127,6 +127,8 @@ def check_symbols(prefix, shared, build):
     check_additive()
     for module in ("core", "io", "document"):
         expected = abi_functions(INVENTORY, module)
+        if module == "core":
+            expected |= signature_names(FORMAT_SIGNATURES)
         name = f"opentlv_{module}"
         if windows and shared:
             filenames = {name + ".dll", "lib" + name + ".dll"}

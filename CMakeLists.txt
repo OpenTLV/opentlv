@@ -18,6 +18,7 @@ option(OPENTLV_BUILD_FOOTPRINT "Measure Fixed TLV libraries and linked consumers
 
 add_library(opentlv_core
     src/core/fixed.c
+    src/core/format.c
     src/core/result.c
     src/core/size.c
     src/core/structure.c
