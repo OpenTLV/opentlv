@@ -34,6 +34,10 @@ Variable-width field encodings, automatic nested decoding, schemas, queries,
 EMV processing, bindings for other languages, and single-file amalgamation
 are outside the Fixed TLV Foundation.
 
+The [proposed v0.3.0 generic format contract](docs/generic-format-contract.md)
+defines the format operations, structural workspace and additional wire profile
+under review.
+
 ## Build and install
 
 Build Core, IO and Document from the source checkout or extract
