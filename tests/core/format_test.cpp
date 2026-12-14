@@ -96,6 +96,42 @@ TEST(GenericFormat, ValidatesCapabilitiesAndPreservesPreviousDescriptor)
     EXPECT_EQ(result::invalid_arg, handle.init<operations>(policy));
 }
 
+TEST(GenericFormat, CopiedOperationsUseTheCustomValidationBoundary)
+{
+    const opentlv_fixed_format_t fixed{{1}, {1, OPENTLV_BYTE_ORDER_BIG_ENDIAN}};
+    opentlv_format_t builtin{}, custom{};
+    ASSERT_EQ(OPENTLV_OK, opentlv_format_init_fixed(&builtin, &fixed));
+    auto ops = *builtin.ops;
+    const unsigned flags = OPENTLV_FORMAT_CAPABILITY_DECODE | OPENTLV_FORMAT_CAPABILITY_MEASURE |
+                           OPENTLV_FORMAT_CAPABILITY_EMIT;
+    ASSERT_EQ(OPENTLV_OK, opentlv_format_init(&custom, flags, &ops, &fixed));
+    const uint8_t bytes[]{0x81, 1, 0x7f};
+    opentlv_decoded_t item{};
+    opentlv_format_diagnostic_t diag{};
+    ASSERT_EQ(OPENTLV_ERR_TRUNCATED, opentlv_format_decode(&custom, bytes, 2, &item, &diag));
+    EXPECT_EQ(1, diag.has_required);
+    EXPECT_EQ(1u, diag.required);
+    ASSERT_EQ(OPENTLV_OK, opentlv_format_decode(&custom, bytes, 3, &item, &diag));
+    EXPECT_EQ(0, item.framing.has_kind);
+    uint8_t output[sizeof bytes]{};
+    size_t written = 0;
+    ASSERT_EQ(OPENTLV_OK, opentlv_format_encode(&custom, &item.element, nullptr, output,
+                                                sizeof output, &written, &diag));
+    EXPECT_EQ(sizeof bytes, written);
+    EXPECT_TRUE(std::equal(output, output + sizeof output, bytes));
+
+    auto rejecting = ops;
+    rejecting.measure = [](const void *, const opentlv_tag_t *, opentlv_size_t,
+                           const opentlv_kind_t *, opentlv_measurement_t *) { return OPENTLV_END; };
+    ASSERT_EQ(OPENTLV_OK, opentlv_format_init(&custom, flags, &rejecting, &fixed));
+    opentlv_measurement_t sizes{4, 5, 6};
+    EXPECT_EQ(OPENTLV_ERR_CALLBACK,
+              opentlv_format_measure(&custom, &item.element.tag, 1, nullptr, &sizes));
+    EXPECT_EQ(4u, sizes.prefix);
+    EXPECT_EQ(5u, sizes.value);
+    EXPECT_EQ(6u, sizes.trailer);
+}
+
 TEST(GenericFormat, RejectsIncoherentStructuralPromises)
 {
     using cap = opentlv::format_capability;
@@ -281,6 +317,10 @@ TEST(GenericFormat, PreflightsSizesAndChecksBothEmissionCounts)
     EXPECT_EQ(result::overflow, format.measure(element.tag, 1, sizes));
     policy.sizes = {1, 1, UINT64_MAX};
     EXPECT_EQ(result::overflow, format.measure(element.tag, 1, sizes));
+    policy.sizes = {UINT64_MAX - 1, 1, 1};
+    EXPECT_EQ(result::overflow, format.encode(element, {output.data(), output.size()}, written));
+    EXPECT_EQ(99u, written);
+    EXPECT_EQ(original, output);
     EXPECT_EQ(71u, sizes.prefix);
     EXPECT_EQ(72u, sizes.value);
     EXPECT_EQ(73u, sizes.trailer);
@@ -404,6 +444,14 @@ TEST(GenericFormat, FixedLogicalAndNativeLimitsPreserveOutputs)
     EXPECT_EQ(result::ok, format.measure({wire, 1}, UINT64_MAX - 9, sizes));
     EXPECT_EQ(result::overflow, format.measure({wire, 1}, UINT64_MAX - 8, sizes));
     EXPECT_EQ(UINT64_MAX - 9, sizes.value);
+#if SIZE_MAX == UINT64_MAX
+    std::size_t count = 17;
+    EXPECT_EQ(result::overflow,
+              format.encode({{wire, 1}, {wire, UINT64_MAX - 8}}, {}, count, std::nullopt, &diag));
+    EXPECT_EQ(OPENTLV_ERR_OVERFLOW, diag.result);
+    EXPECT_EQ(OPENTLV_DIAGNOSTIC_FIELD_NONE, diag.field);
+    EXPECT_EQ(17u, count);
+#endif
     EXPECT_EQ(result::overflow, format.init({{SIZE_MAX}, {1, opentlv::byte_order::big_endian}}));
     EXPECT_EQ(result::invalid_arg, format.init({{0}, {1, opentlv::byte_order::big_endian}}));
     ASSERT_EQ(result::ok, format.init({{1}, {1, opentlv::byte_order::little_endian}}));

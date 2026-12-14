@@ -40,6 +40,18 @@ OPENTLV_NODISCARD static opentlv_result_t fixed_decode(const void *context, cons
     return OPENTLV_ERR_TRUNCATED;
 }
 
+/* Only publish a measurement whose complete encoding fits the logical size domain. */
+OPENTLV_NODISCARD static opentlv_result_t
+publish_measurement(const opentlv_measurement_t *candidate, opentlv_measurement_t *out)
+{
+    if (candidate->prefix > OPENTLV_SIZE_MAX - candidate->value ||
+        candidate->trailer > OPENTLV_SIZE_MAX - candidate->value - candidate->prefix) {
+        return OPENTLV_ERR_OVERFLOW;
+    }
+    *out = *candidate;
+    return OPENTLV_OK;
+}
+
 OPENTLV_NODISCARD static opentlv_result_t
 fixed_measure(const void *context, const opentlv_tag_t *tag, opentlv_size_t value,
               const opentlv_kind_t *kind, opentlv_measurement_t *measurement)
@@ -52,8 +64,8 @@ fixed_measure(const void *context, const opentlv_tag_t *tag, opentlv_size_t valu
     if (!opentlv_fixed_length_fits(fixed->length.size, value)) {
         return OPENTLV_ERR_INVALID_LENGTH;
     }
-    *measurement = (opentlv_measurement_t){tag->size + fixed->length.size, value, 0};
-    return OPENTLV_OK;
+    const opentlv_measurement_t sizes = {tag->size + fixed->length.size, value, 0};
+    return publish_measurement(&sizes, measurement);
 }
 
 OPENTLV_NODISCARD static opentlv_result_t
@@ -73,11 +85,6 @@ fixed_emit(const void *context, const opentlv_tag_t *tag, const opentlv_kind_t *
 }
 
 static const opentlv_format_ops_t fixed_ops = {NULL, fixed_decode, NULL, fixed_measure, fixed_emit};
-
-OPENTLV_NODISCARD static const void *format_context(const opentlv_format_t *format)
-{
-    return format->ops == &fixed_ops ? &format->fixed : format->context;
-}
 
 OPENTLV_NODISCARD static int has(unsigned flags, unsigned required)
 {
@@ -178,6 +185,23 @@ OPENTLV_NODISCARD static int valid_kind(opentlv_kind_t kind)
     return kind == OPENTLV_KIND_PRIMITIVE || kind == OPENTLV_KIND_CONSTRUCTED;
 }
 
+/* The caller has checked the capability and the identifier view. */
+OPENTLV_NODISCARD static opentlv_result_t
+classify_checked(const opentlv_format_t *format, const opentlv_tag_t *tag, opentlv_kind_t *kind)
+{
+    opentlv_kind_t candidate = (opentlv_kind_t)2;
+    const opentlv_result_t code =
+        callback_status(format->ops->classify(format->context, tag, &candidate));
+    if (code != OPENTLV_OK) {
+        return code;
+    }
+    if (!valid_kind(candidate)) {
+        return OPENTLV_ERR_CALLBACK;
+    }
+    *kind = candidate;
+    return OPENTLV_OK;
+}
+
 opentlv_result_t opentlv_format_classify(const opentlv_format_t *format, const opentlv_tag_t *tag,
                                          opentlv_kind_t *kind)
 {
@@ -191,15 +215,7 @@ opentlv_result_t opentlv_format_classify(const opentlv_format_t *format, const o
     if (!tag->size) {
         return OPENTLV_ERR_INVALID_TAG_SIZE;
     }
-    opentlv_kind_t candidate = (opentlv_kind_t)2;
-    code = callback_status(format->ops->classify(format_context(format), tag, &candidate));
-    if (code == OPENTLV_OK) {
-        if (!valid_kind(candidate)) {
-            return OPENTLV_ERR_CALLBACK;
-        }
-        *kind = candidate;
-    }
-    return code;
+    return classify_checked(format, tag, kind);
 }
 
 OPENTLV_NODISCARD static int within(size_t start, size_t size, size_t limit)
@@ -234,6 +250,37 @@ OPENTLV_NODISCARD static int valid_diagnostic(const opentlv_format_diagnostic_t 
            (d->has_available || !d->available) && (d->has_required || !d->required);
 }
 
+OPENTLV_NODISCARD static opentlv_result_t decode_custom(const opentlv_format_t *format,
+                                                        const uint8_t *input, size_t size,
+                                                        opentlv_framing_t *out,
+                                                        opentlv_format_diagnostic_t *diag)
+{
+    opentlv_framing_t framing = {0};
+    framing.kind = (opentlv_kind_t)2;
+    const opentlv_result_t code = format->ops->decode(format->context, input, size, &framing, diag);
+    if (diag && !valid_diagnostic(diag, size)) {
+        return OPENTLV_ERR_CALLBACK;
+    }
+    if (code != OPENTLV_OK) {
+        return code == OPENTLV_ERR_TRUNCATED ? code : callback_status(code);
+    }
+    const int classified = format->ops->classify != NULL;
+    if (!valid_framing(&framing, size, classified)) {
+        return OPENTLV_ERR_CALLBACK;
+    }
+    if (classified) {
+        const opentlv_tag_t tag = {input + framing.tag_offset, framing.tag_size};
+        opentlv_kind_t kind;
+        if (classify_checked(format, &tag, &kind) != OPENTLV_OK || framing.kind != kind) {
+            return OPENTLV_ERR_CALLBACK;
+        }
+    } else {
+        framing.kind = OPENTLV_KIND_PRIMITIVE; /* No observation. */
+    }
+    *out = framing;
+    return OPENTLV_OK;
+}
+
 OPENTLV_NODISCARD static opentlv_result_t decode_one(const opentlv_format_t *format,
                                                      const uint8_t *input, size_t size,
                                                      opentlv_decoded_t *decoded,
@@ -246,32 +293,17 @@ OPENTLV_NODISCARD static opentlv_result_t decode_one(const opentlv_format_t *for
     if (code != OPENTLV_OK || !size) {
         return code == OPENTLV_OK ? OPENTLV_END : code;
     }
-    opentlv_framing_t framing = {0};
-    framing.kind = (opentlv_kind_t)2;
-    code = format->ops->decode(format_context(format), input, size, &framing, diag);
-    if (diag && !valid_diagnostic(diag, size)) {
-        return OPENTLV_ERR_CALLBACK;
-    }
+    opentlv_framing_t *framing = &decoded->framing;
+    code = format->ops == &fixed_ops ? fixed_decode(&format->fixed, input, size, framing, diag)
+                                     : decode_custom(format, input, size, framing, diag);
     if (code != OPENTLV_OK) {
-        return code == OPENTLV_ERR_TRUNCATED ? code : callback_status(code);
+        return code;
     }
-    const int classified = has(format->capabilities, OPENTLV_FORMAT_CAPABILITY_CLASSIFY);
-    if (!valid_framing(&framing, size, classified)) {
-        return OPENTLV_ERR_CALLBACK;
-    }
-    const opentlv_tag_t tag = {input + framing.tag_offset, framing.tag_size};
-    if (classified) {
-        opentlv_kind_t kind;
-        if (opentlv_format_classify(format, &tag, &kind) != OPENTLV_OK || framing.kind != kind) {
-            return OPENTLV_ERR_CALLBACK;
-        }
-    } else {
-        framing.kind = OPENTLV_KIND_PRIMITIVE; /* No observation. */
-    }
-    *decoded = (opentlv_decoded_t){
-        framing,
-        {tag, {input + framing.value_begin, framing.value_end - framing.value_begin}},
-        {framing.length_size ? input + framing.length_offset : NULL, framing.length_size}};
+    decoded->element = (opentlv_element_t){
+        {input + framing->tag_offset, framing->tag_size},
+        {input + framing->value_begin, framing->value_end - framing->value_begin}};
+    decoded->length = (opentlv_length_t){
+        framing->length_size ? input + framing->length_offset : NULL, framing->length_size};
     return OPENTLV_OK;
 }
 
@@ -292,26 +324,13 @@ opentlv_result_t opentlv_format_decode(const opentlv_format_t *format, const uin
     return code;
 }
 
-opentlv_result_t opentlv_format_measure(const opentlv_format_t *format, const opentlv_tag_t *tag,
-                                        opentlv_size_t value, const opentlv_kind_t *kind,
-                                        opentlv_measurement_t *measurement)
+OPENTLV_NODISCARD static opentlv_result_t
+measure_custom(const opentlv_format_t *format, const opentlv_tag_t *tag, opentlv_size_t value,
+               const opentlv_kind_t *kind, opentlv_measurement_t *measurement)
 {
-    if (!tag || !measurement || (!tag->data && tag->size)) {
-        return OPENTLV_ERR_NULL_ARG;
-    }
-    opentlv_result_t code = require(format, OPENTLV_FORMAT_CAPABILITY_MEASURE);
-    if (code != OPENTLV_OK) {
-        return code;
-    }
-    if (!tag->size) {
-        return OPENTLV_ERR_INVALID_TAG_SIZE;
-    }
-    if (kind && !valid_kind(*kind)) {
-        return OPENTLV_ERR_INVALID_ARG;
-    }
-    if (has(format->capabilities, OPENTLV_FORMAT_CAPABILITY_CLASSIFY)) {
+    if (format->ops->classify) {
         opentlv_kind_t intrinsic;
-        code = opentlv_format_classify(format, tag, &intrinsic);
+        const opentlv_result_t code = classify_checked(format, tag, &intrinsic);
         if (code != OPENTLV_OK) {
             return code;
         }
@@ -320,19 +339,67 @@ opentlv_result_t opentlv_format_measure(const opentlv_format_t *format, const op
         }
     }
     opentlv_measurement_t candidate = {0, ~value, 0};
-    code =
-        callback_status(format->ops->measure(format_context(format), tag, value, kind, &candidate));
+    const opentlv_result_t code =
+        format->ops->measure(format->context, tag, value, kind, &candidate);
     if (code != OPENTLV_OK) {
-        return code;
+        return callback_status(code);
     }
     if (candidate.value != value || candidate.prefix < tag->size) {
         return OPENTLV_ERR_CALLBACK;
     }
-    if (candidate.prefix > OPENTLV_SIZE_MAX - value ||
-        candidate.trailer > OPENTLV_SIZE_MAX - value - candidate.prefix) {
-        return OPENTLV_ERR_OVERFLOW;
+    return publish_measurement(&candidate, measurement);
+}
+
+/* Both callers have checked the identifier view and the required operation. */
+OPENTLV_NODISCARD static inline opentlv_result_t
+measure_checked(const opentlv_format_t *format, const opentlv_tag_t *tag, opentlv_size_t value,
+                const opentlv_kind_t *kind, opentlv_measurement_t *measurement)
+{
+    if (kind && !valid_kind(*kind)) {
+        return OPENTLV_ERR_INVALID_ARG;
     }
-    *measurement = candidate;
+    if (format->ops == &fixed_ops) {
+        return fixed_measure(&format->fixed, tag, value, kind, measurement);
+    }
+    return measure_custom(format, tag, value, kind, measurement);
+}
+
+opentlv_result_t opentlv_format_measure(const opentlv_format_t *format, const opentlv_tag_t *tag,
+                                        opentlv_size_t value, const opentlv_kind_t *kind,
+                                        opentlv_measurement_t *measurement)
+{
+    if (!tag || !measurement || (!tag->data && tag->size)) {
+        return OPENTLV_ERR_NULL_ARG;
+    }
+    const opentlv_result_t code = require(format, OPENTLV_FORMAT_CAPABILITY_MEASURE);
+    if (code != OPENTLV_OK) {
+        return code;
+    }
+    if (!tag->size) {
+        return OPENTLV_ERR_INVALID_TAG_SIZE;
+    }
+    return measure_checked(format, tag, value, kind, measurement);
+}
+
+/* Emit only into the two framing spans. Payload copying follows successful emission. */
+OPENTLV_NODISCARD static opentlv_result_t
+emit_checked(const opentlv_format_t *format, const opentlv_tag_t *tag, const opentlv_kind_t *kind,
+             const opentlv_measurement_t *sizes, uint8_t *output, size_t total)
+{
+    const size_t prefix = (size_t)sizes->prefix;
+    const size_t trailer = (size_t)sizes->trailer;
+    uint8_t *tail = output + (total - trailer);
+    size_t prefix_written = ~prefix, trailer_written = ~trailer;
+    if (format->ops == &fixed_ops) {
+        return fixed_emit(&format->fixed, tag, kind, sizes, output, prefix, tail, trailer,
+                          &prefix_written, &trailer_written);
+    }
+    const opentlv_result_t code =
+        format->ops->emit(format->context, tag, kind, sizes, output, prefix, tail, trailer,
+                          &prefix_written, &trailer_written);
+    if (code != OPENTLV_OK || prefix_written != prefix || trailer_written != trailer) {
+        return OPENTLV_ERR_CALLBACK;
+    }
     return OPENTLV_OK;
 }
 
@@ -360,7 +427,7 @@ OPENTLV_NODISCARD static opentlv_result_t encode_one(const opentlv_format_t *for
         return code;
     }
     opentlv_measurement_t sizes;
-    code = opentlv_format_measure(format, tag, element->value.size, kind, &sizes);
+    code = measure_checked(format, tag, element->value.size, kind, &sizes);
     if (code != OPENTLV_OK) {
         return code;
     }
@@ -376,18 +443,12 @@ OPENTLV_NODISCARD static opentlv_result_t encode_one(const opentlv_format_t *for
         *written = total;
         return OPENTLV_ERR_BUFFER_TOO_SHORT;
     }
-    const size_t prefix = (size_t)sizes.prefix;
-    const size_t trailer = (size_t)sizes.trailer;
-    size_t prefix_written = ~prefix;
-    size_t trailer_written = ~trailer;
-    code =
-        format->ops->emit(format_context(format), tag, kind, &sizes, output, prefix,
-                          output + (total - trailer), trailer, &prefix_written, &trailer_written);
-    if (code != OPENTLV_OK || prefix_written != prefix || trailer_written != trailer) {
-        return OPENTLV_ERR_CALLBACK;
+    code = emit_checked(format, tag, kind, &sizes, output, total);
+    if (code != OPENTLV_OK) {
+        return code;
     }
     if (sizes.value) {
-        memcpy(output + prefix, element->value.data, (size_t)sizes.value);
+        memcpy(output + (size_t)sizes.prefix, element->value.data, (size_t)sizes.value);
     }
     *written = total;
     return OPENTLV_OK;

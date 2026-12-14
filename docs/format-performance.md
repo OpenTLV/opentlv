@@ -6,7 +6,60 @@ Core archive grew by 7,902 bytes and the shared Core library by 4,704 bytes.
 All 56 released flat workloads matched that reference in two instruction
 count runs.
 
-## Core footprint and dispatch
+## Shared preflight and checked dispatch
+
+The reference collector reports **a footprint regression against `92c3fed`**.
+All 56 released flat workloads reproduced their pinned instruction counts in
+both Callgrind runs. Seven of the 246 deterministic metrics increased. Both
+revisions supplied all 3,584 timing medians.
+
+The separate dispatch probe used Ubuntu 24.04 x86-64, GCC 13.3.0 and
+Valgrind 3.22.0. The same probe object was linked against the Core and IO
+libraries from `e342590` and the candidate. Each count below was reproduced
+twice. The Fixed probe uses the same seven-byte element for both APIs.
+The custom probe uses a one-byte identifier, three payload bytes and a
+one-byte trailer, with user-supplied measure and emit callbacks.
+
+| Instructions per call | Before (`e342590`) | Candidate |
+| --- | ---: | ---: |
+| Generic Fixed decode | 209 | 144 |
+| Generic Fixed measure | 124 | 65 |
+| Generic Fixed encode | 348 | 237 |
+| Custom measure | 112 | 111 |
+| Custom encode | 289 | 258 |
+| Released Fixed decode / measure / encode | 122 / 65 / 191 | 122 / 65 / 191 |
+
+| Release artifact or section, bytes | CI pin (`92c3fed`) | Candidate | Delta |
+| --- | ---: | ---: | ---: |
+| Static Core archive | 18,866 | 19,106 | +240 |
+| Static Core `.text` | 5,408 | 5,590 | +182 |
+| Static Core `.eh_frame` | 976 | 1,048 | +72 |
+| Shared Core library | 20,928 | 21,000 | +72 |
+| Shared Core `.text` | 5,638 | 5,814 | +176 |
+| Shared Core `.eh_frame` | 948 | 1,020 | +72 |
+| Shared Core `.eh_frame_hdr` | 204 | 220 | +16 |
+
+The static Release `format.c.o` measured 7,296 bytes at `e342590` and
+7,568 bytes in the candidate. The existing zero-growth rule applies to each
+file and section individually. The measured `src/core/format.c` has the
+LF-normalized SHA-256 `43965e4d39c311ae606513a7c8960984791d0da6b3cc1c719d033a70aa3d8dc6`.
+
+The candidate passed 439 CTest cases in GCC Debug, GCC Release and Windows
+x64 Release, and 442 in Win32 Release. GCC covered all 1,673 production
+lines, 1,262 reachable branch outcomes and 60 public C functions. The static
+and shared GDB allocation checks each passed their controls and observed
+zero heap calls in the measured windows. Clang 18 passed all 439 cases with
+AddressSanitizer and UndefinedBehaviorSanitizer enabled.
+
+To reproduce the dispatch comparison, build the candidate's
+`opentlv_format_callgrind` target in the collector's Callgrind build. Use
+that target's link command to link its probe object once against each
+revision's Callgrind-build IO and Core libraries. Run each executable
+twice with the Valgrind options below, using fresh output directories for
+each run. Omit arguments for the Fixed comparison and pass `--custom` for
+the custom record.
+
+## Baseline footprint and dispatch
 
 The Fixed decoder fills a single diagnostic for a truncated tag, length or
 value. The dispatcher checks the declared capabilities against the callbacks

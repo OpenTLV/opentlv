@@ -51,6 +51,15 @@ the error with an empty field and zero counts.
 
 ## Custom operations
 
+The Core engine owns view publication, checked measurement and encoding into
+a bounded buffer. Fixed uses its immutable operation table as an internal
+identity. Core can call its wire operations directly because they construct
+valid framing or return an error. For custom tables, Core validates the
+callback's status, framing, diagnostics and classification before publishing
+views. Both paths check the complete logical size, including any trailer,
+before publishing a measurement. Encoding reuses this measurement step,
+checks native capacity and copies the payload after successful framing.
+
 `opentlv_format_init` borrows a constant operation table and context. Keep both
 at stable addresses until the last use of every descriptor copy. The optional
 `validate` callback checks context settings before publication. Declare at
