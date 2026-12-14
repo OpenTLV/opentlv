@@ -1,8 +1,10 @@
 # Fixed TLV generic Core prototype
 
-**The static Core archive exceeds the pinned size by 7,902 bytes and the
-shared Core library by 4,704 bytes.** All 56 released flat workloads kept
-their pinned instruction counts in two Callgrind runs.
+**The performance baseline is the optimized Core at `92c3fed`.** Compared
+with the reference used to evaluate the prototype (`3c5a4b1`), the static
+Core archive grew by 7,902 bytes and the shared Core library by 4,704 bytes.
+All 56 released flat workloads matched that reference in two instruction
+count runs.
 
 ## Core footprint and dispatch
 
@@ -34,14 +36,14 @@ The remaining measurements describe the snapshot identified in the
 [measurement record](../benchmarks/evidence/format-core-linux-x86_64.json).
 
 The [repository collector](performance-baseline.md#reproduce-a-comparison)
-built the pin, v0.2.0 and a clean local snapshot of the prototype on one
+built `3c5a4b1`, v0.2.0 and a clean local snapshot of the prototype on one
 Ubuntu 24.04 x86-64 userspace under WSL2. All three used GCC/G++ 13.3.0,
 Valgrind 3.22.0, GNU size 2.42 and Google Benchmark 1.9.4. The collector
 used its normal flags, workload catalog and three repetitions of 8,192
 iterations. All 3,584 timing workloads supplied valid samples in each build.
 Each of the two instruction runs per revision produced identical totals.
 
-| Release artifact | Pin and v0.2.0 bytes | Prototype bytes | Delta |
+| Release artifact | `3c5a4b1` and v0.2.0 bytes | Prototype bytes | Delta |
 | --- | ---: | ---: | ---: |
 | Static Core | 10,964 | 19,266 | +8,302 |
 | Shared Core | 16,224 | 20,928 | +4,704 |
@@ -124,7 +126,3 @@ LD_BIND_NOW=1 valgrind --command-line-only=yes --tool=callgrind \
   --collect-atstart=no --cache-sim=no --branch-sim=no \
   --callgrind-out-file=callgrind.out "$profile/benchmarks/opentlv_format_callgrind"
 ```
-
-The review decision is whether these measured Core and linked-writer costs
-are acceptable for the additive API, or whether the implementation needs a
-smaller representation before generic IO work proceeds.
