@@ -202,7 +202,7 @@ their normal packing and calling conventions. C++17 checks cover source
 compatibility when consumers recompile the inline wrappers. Review additions
 inside existing headers separately, since the listed signatures can still
 compile alongside a new declaration. The package consumers request version
-`0.1.0 EXACT`. Testing a later package version
+`0.2.0 EXACT`. Testing a later package version
 requires selecting that version in the consumer harness. The symbol audit
 covers ELF and PE/COFF. The wire vectors cover both byte orders on the
 tested hosts.
@@ -248,7 +248,7 @@ interfaces added after v0.1.0 use the conventions from the start.
 ## Additions for v0.2.0
 
 The [v0.2.0 inventories](../tests/baselines/v0.2.0/) record the accepted
-additions for the next release. They contain the [headers](../tests/baselines/v0.2.0/headers.txt),
+additions for v0.2.0. They contain the [headers](../tests/baselines/v0.2.0/headers.txt),
 the [Core](../tests/baselines/v0.2.0/core.h) and [IO](../tests/baselines/v0.2.0/io.h)
 functions, and the [layouts](../tests/baselines/v0.2.0/abi_layout.cpp) of the
 new records. The v0.1.0 files above stay unchanged. The `abi-layout` test

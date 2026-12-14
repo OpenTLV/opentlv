@@ -11,7 +11,7 @@ show how to locate an incomplete field or size a write retry. The
 [error-handling contract](docs/error-handling.md) covers result propagation,
 failure state and recovery across Core, IO and Document.
 The [architecture guide](docs/architecture.md)
-describes the Core and IO modules, buffer ownership, API stability, and how
+describes the Core, IO and Document modules, buffer ownership, API stability, and how
 to check the headers. The [structural contracts](docs/structural-io.md)
 define the events exchanged by the [Tree Reader](docs/structural-io.md#reading-nested-elements)
 and [Tree Writer](docs/structural-io.md#writing-nested-elements).
@@ -36,9 +36,8 @@ are outside the Fixed TLV Foundation.
 
 ## Build and install
 
-For Document support, run the commands below from the current source checkout.
-For the v0.1.0 Core and IO release, extract `opentlv-0.1.0-source.tar.gz`
-and run them from `opentlv-0.1.0/`. The [release artifact guide](docs/release-artifacts.md)
+Build Core, IO and Document from the source checkout or extract
+`opentlv-0.2.0-source.tar.gz` and run the commands from `opentlv-0.2.0/`. The [release artifact guide](docs/release-artifacts.md)
 lists the archive contents and explains how to reproduce it from a commit.
 
 Build the libraries with CMake 3.15 or newer and a C99 compiler. Replace
@@ -72,8 +71,8 @@ reports, sanitizers, coverage and fuzz reproduction. It also explains how to
 run the [formatting and static analysis checks](docs/testing.md#formatting-and-static-analysis).
 The [compiler and architecture
 matrix](docs/testing.md#compiler-and-architecture-matrix) lists the supported
-configurations for Core and IO. The [v0.1.0 release baseline](docs/api-abi.md#compare-a-release-candidate)
-records their public interfaces, native layouts and Fixed TLV behavior.
+configurations for Core, IO and Document. The [API and ABI guide](docs/api-abi.md#additions-for-v020)
+records the v0.2.0 interfaces and native layouts and explains how to check the v0.1.0 baseline.
 The [benchmark workload catalog](docs/testing.md#benchmark-workload-catalog)
 provides equivalent C99 and C++17 inputs. The [Google Benchmark runner](docs/testing.md#runtime-and-throughput)
 measures Core and IO latency and throughput and writes JSON reports.
@@ -127,13 +126,13 @@ for serialization from the same directory. C++17 callers include
 cmake_minimum_required(VERSION 3.15)
 project(example LANGUAGES C)
 
-find_package(OpenTLV 0.1.0 EXACT CONFIG REQUIRED)
+find_package(OpenTLV 0.2.0 EXACT CONFIG REQUIRED)
 add_executable(example write.c)
 set_target_properties(example PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED YES C_EXTENSIONS OFF)
 target_link_libraries(example PRIVATE OpenTLV::io)
 ```
 
-The 0.1.0 package uses exact version matching. Omit `0.1.0 EXACT` to
+The 0.2.0 package uses exact version matching. Omit `0.2.0 EXACT` to
 accept the package at the selected prefix regardless of version.
 
 From the consumer directory, configure with the installation prefix and build
@@ -160,7 +159,7 @@ dependencies for both static and shared builds.
 cmake_minimum_required(VERSION 3.15)
 project(document_example LANGUAGES CXX)
 
-find_package(OpenTLV CONFIG REQUIRED)
+find_package(OpenTLV 0.2.0 EXACT CONFIG REQUIRED)
 add_executable(document-example document.cpp)
 set_target_properties(document-example PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(document-example PRIVATE OpenTLV::document)
@@ -216,7 +215,7 @@ FetchContent_MakeAvailable(opentlv)
 ```
 
 To build from a source archive, replace `SOURCE_DIR` and its path with
-`URL "/absolute/path/to/opentlv-0.1.0-source.tar.gz"`. For a remote archive,
+`URL "/absolute/path/to/opentlv-0.2.0-source.tar.gz"`. For a remote archive,
 supply its URL and expected `URL_HASH SHA256=<digest>`.
 
 Configure and build the consumer from its directory.

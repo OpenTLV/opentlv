@@ -234,7 +234,8 @@ with its [C ABI inventory](api-abi.md#visibility-and-verification).
 The consumer projects build OpenTLV from the candidate checkout with
 `add_subdirectory` and with `FetchContent`. Both enable the parent's tests
 and check that OpenTLV's own test targets stay disabled. The package
-consumers request the exact `0.1.0` version with `find_package` at three locations.
+consumers require `0.2.0 EXACT` and check that `find_package` rejects a
+request for `0.1.0` at three locations.
 They first build and run against the build tree. After installation the check
 removes the temporary library source and build trees, then builds and runs
 fresh consumers at the original prefix. It moves the installation and repeats
@@ -250,8 +251,8 @@ and calls Core through IO's transitive dependency.
 The checks disable GTest discovery in the consumer projects and look for test
 artifacts in the install tree. They inspect installed CMake files for test
 dependencies and paths to the source, build or original installation. They
-also build the C99 consumer directly from the README's CMake project and
-compare its output and the five example programs' output with the
+also build the README's C99 IO and C++17 Document consumers and compare
+their output and the seven example programs' output with the
 [README table](../README.md#run-the-examples). The two programs in the
 [C++17 API guide](cpp-api.md) run against the relocated Core and IO targets.
 

@@ -1,11 +1,17 @@
 # v0.2.0 Document release verification
 
-**Candidate preparation failed on 2026-12-14.** Protected
+[Issue #203](https://github.com/OpenTLV/opentlv/issues/203) tracks preparation of the
+versioned candidate. Independent verification in [issue #197](https://github.com/OpenTLV/opentlv/issues/197)
+uses the resulting protected `main` SHA.
+
+## Pre-versioning checks on 2026-12-14
+
+Candidate preparation failed when protected
 `main` pointed to [`121a5aa2436190d2a995eb78dcc521f496f6961d`](https://github.com/OpenTLV/opentlv/commit/121a5aa2436190d2a995eb78dcc521f496f6961d).
-Its CMake project declares `0.1.0`, its Document changes are under
-`Unreleased`, and its first dated changelog section is `0.1.0`.
-The release artifact guide describes the v0.1.0 Core and IO distribution.
-No `v0.2.0*` tag was present on the remote. [Verification issue #197](https://github.com/OpenTLV/opentlv/issues/197)
+Its CMake project declared `0.1.0`, its Document changes were under
+`Unreleased`, and its first dated changelog section was `0.1.0`.
+The release artifact guide described the v0.1.0 Core and IO distribution.
+No `v0.2.0*` tag was present on the remote.
 
 ## Candidate and baselines
 
