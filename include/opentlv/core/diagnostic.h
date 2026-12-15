@@ -19,7 +19,8 @@ typedef enum opentlv_diagnostic_field {
     OPENTLV_DIAGNOSTIC_FIELD_TAG,      /**< Incomplete input tag. */
     OPENTLV_DIAGNOSTIC_FIELD_LENGTH,   /**< Incomplete input length field. */
     OPENTLV_DIAGNOSTIC_FIELD_VALUE,    /**< Incomplete input payload. */
-    OPENTLV_DIAGNOSTIC_FIELD_ELEMENT   /**< Insufficient space for the entire output element. */
+    OPENTLV_DIAGNOSTIC_FIELD_ELEMENT,  /**< Insufficient space for the entire output element. */
+    OPENTLV_DIAGNOSTIC_FIELD_FRAMING   /**< Format-specific framing. */
 } opentlv_diagnostic_field_t;
 
 /**

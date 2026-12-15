@@ -469,11 +469,12 @@ for the lifetime of the program. Both lookups accept codes representable by
 | --- | --- | --- |
 | `success` | `ok` | The operation completed. |
 | `end` | `end` | The reader exhausted its input at an element boundary. |
-| `invalid_argument` | `null_arg`, `invalid_arg` | A required pointer is null, or a format or cursor is invalid. |
-| `malformed_data` | `invalid_tag_size`, `invalid_length`, `nesting` | The supplied tag width or payload length does not fit the format, or a child extends past its parent. |
+| `invalid_argument` | `null_arg`, `invalid_arg`, `callback` | A required pointer is null, a format or cursor is invalid, or a format callback violated its contract. |
+| `malformed_data` | `invalid_tag_size`, `invalid_length`, `nesting`, `malformed` | An identifier, length or framing violates the wire profile, or a child extends past its parent. |
 | `truncated` | `truncated` | Input ends inside a tag, length or payload. |
 | `capacity` | `buffer_too_short`, `depth`, `allocation`, `limit` | The destination is too small, a constructed element needs a frame beyond the workspace or depth limit, an allocator failed, or a document limit would be exceeded. |
 | `range` | `native_size`, `overflow` | A logical count exceeds `SIZE_MAX`, or a sum exceeds its result type's maximum. |
+| `unsupported` | `unsupported` | The format lacks the requested capability. |
 | `unknown` | Any unassigned code | `result_string` returns `"unknown result"`. |
 
 Pass an optional `opentlv::diagnostic` pointer to a one-shot read or write,

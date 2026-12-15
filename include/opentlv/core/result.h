@@ -27,7 +27,10 @@ typedef enum opentlv_result {
     OPENTLV_ERR_BUFFER_TOO_SHORT = 14, /**< The destination has insufficient capacity. */
     OPENTLV_ERR_DEPTH = 15,            /**< Nesting exceeds the workspace or depth limit. */
     OPENTLV_ERR_OVERFLOW = 16,         /**< A size calculation exceeded its result type's range. */
-    OPENTLV_ERR_NATIVE_SIZE = 17       /**< A logical size cannot be represented by size_t. */
+    OPENTLV_ERR_NATIVE_SIZE = 17,      /**< A logical size cannot be represented by size_t. */
+    OPENTLV_ERR_UNSUPPORTED = 18,      /**< The descriptor lacks a required capability. */
+    OPENTLV_ERR_MALFORMED = 19,        /**< Framing violates the wire profile. */
+    OPENTLV_ERR_CALLBACK = 20          /**< A custom operation violated its contract. */
 } opentlv_result_t;
 
 /** Groups related operation outcomes for callers that share recovery logic. */
@@ -42,12 +45,13 @@ typedef enum {
                                            or OPENTLV_ERR_NESTING for a child outside its parent. */
     OPENTLV_RESULT_CATEGORY_TRUNCATED = 4, /**< OPENTLV_ERR_TRUNCATED for incomplete input. */
     OPENTLV_RESULT_CATEGORY_CAPACITY =
-        5,                              /**< OPENTLV_ERR_BUFFER_TOO_SHORT for an undersized output,
+        5,                               /**< OPENTLV_ERR_BUFFER_TOO_SHORT for an undersized output,
                                            OPENTLV_ERR_DEPTH for an undersized workspace or depth
                                            limit, OPENTLV_ERR_ALLOCATION for failed allocation, or
                                            OPENTLV_ERR_LIMIT for another exceeded limit. */
-    OPENTLV_RESULT_CATEGORY_RANGE = 6,  /**< OPENTLV_ERR_OVERFLOW or OPENTLV_ERR_NATIVE_SIZE. */
-    OPENTLV_RESULT_CATEGORY_UNKNOWN = 7 /**< Unrecognized result code. */
+    OPENTLV_RESULT_CATEGORY_RANGE = 6,   /**< OPENTLV_ERR_OVERFLOW or OPENTLV_ERR_NATIVE_SIZE. */
+    OPENTLV_RESULT_CATEGORY_UNKNOWN = 7, /**< Unrecognized result code. */
+    OPENTLV_RESULT_CATEGORY_UNSUPPORTED = 8 /**< Operation unavailable. */
 } opentlv_result_category_t;
 
 #ifdef __cplusplus

@@ -13,6 +13,7 @@ result codes. IO depends on Core. Core can be used on its own. The fixed
 format defines how to encode an element and determine its extent in a
 buffer. The reader and writer use those rules and manage their own cursors.
 Protocol-specific interpretation stays outside both modules.
+The [generic format API](format-core.md) validates bounded framing and measured emission in Core. A caller can use it without linking IO or Document.
 Core also defines the tag classification, structural events and traversal
 frames that nested readers and writers share. See the
 [structural contracts](structural-io.md). The IO Tree Reader frames nested

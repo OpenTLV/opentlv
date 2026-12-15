@@ -23,7 +23,10 @@ enum class result {
     buffer_too_short = OPENTLV_ERR_BUFFER_TOO_SHORT,
     depth = OPENTLV_ERR_DEPTH,
     overflow = OPENTLV_ERR_OVERFLOW,
-    native_size = OPENTLV_ERR_NATIVE_SIZE
+    native_size = OPENTLV_ERR_NATIVE_SIZE,
+    unsupported = OPENTLV_ERR_UNSUPPORTED,
+    malformed = OPENTLV_ERR_MALFORMED,
+    callback = OPENTLV_ERR_CALLBACK
 };
 
 /** Groups of results that share recovery behavior. */
@@ -35,7 +38,8 @@ enum class result_category {
     truncated = OPENTLV_RESULT_CATEGORY_TRUNCATED,
     capacity = OPENTLV_RESULT_CATEGORY_CAPACITY,
     range = OPENTLV_RESULT_CATEGORY_RANGE,
-    unknown = OPENTLV_RESULT_CATEGORY_UNKNOWN
+    unknown = OPENTLV_RESULT_CATEGORY_UNKNOWN,
+    unsupported = OPENTLV_RESULT_CATEGORY_UNSUPPORTED
 };
 
 /** Convert a result code representable by opentlv_result_t. */

@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Marek Cingel
+
+#ifndef OPENTLV_CORE_FORMAT_H
+#define OPENTLV_CORE_FORMAT_H
+
+#include "opentlv/core/diagnostic.h"
+#include "opentlv/core/formats/fixed.h"
+#include "opentlv/core/length.h"
+#include "opentlv/core/structure.h"
+
+/** @file
+ * @brief Allocation-free format operations for one bounded element.
+ * @ingroup core
+ */
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef enum opentlv_format_capability {
+    OPENTLV_FORMAT_CAPABILITY_DECODE = 1,
+    OPENTLV_FORMAT_CAPABILITY_CLASSIFY = 2,
+    OPENTLV_FORMAT_CAPABILITY_MEASURE = 4,
+    OPENTLV_FORMAT_CAPABILITY_EMIT = 8,
+    OPENTLV_FORMAT_CAPABILITY_STRUCTURAL_READ = 16,
+    OPENTLV_FORMAT_CAPABILITY_MEASURED_BEGIN = 32,
+    /** Built-in Fixed TLV can finalize its length in place. Custom init rejects this flag. */
+    OPENTLV_FORMAT_CAPABILITY_UNMEASURED_BEGIN = 64,
+    OPENTLV_FORMAT_CAPABILITY_SIZE_PRESERVING = 128
+} opentlv_format_capability_t;
+
+/** Native half-open intervals relative to the beginning of the input.
+ * A zero length_size and length_offset denote an absent raw length field.
+ * has_kind must be one for intrinsically classified formats and zero otherwise.
+ */
+typedef struct opentlv_framing {
+    size_t extent;
+    size_t value_begin;
+    size_t value_end;
+    size_t tag_offset;
+    size_t tag_size;
+    size_t length_offset;
+    size_t length_size;
+    int has_kind;
+    opentlv_kind_t kind;
+} opentlv_framing_t;
+
+typedef struct opentlv_decoded {
+    opentlv_framing_t framing;
+    opentlv_element_t element;
+    opentlv_length_t length;
+} opentlv_decoded_t;
+
+/** Logical sizes can be measured without supplying native payload storage. */
+typedef struct opentlv_measurement {
+    opentlv_size_t prefix;
+    opentlv_size_t value;
+    opentlv_size_t trailer;
+} opentlv_measurement_t;
+
+/** Relative input diagnostic. Each presence flag is zero or one.
+ * A callback receives a zeroed diagnostic when the caller requests details.
+ * Core supplies result. With field NONE, all three quantities are absent.
+ */
+typedef struct opentlv_format_diagnostic {
+    opentlv_result_t result;
+    opentlv_diagnostic_field_t field;
+    int has_offset;
+    int has_required;
+    int has_available;
+    size_t offset;
+    opentlv_size_t required;
+    opentlv_size_t available;
+} opentlv_format_diagnostic_t;
+
+typedef opentlv_result_t (*opentlv_format_validate_fn_t)(const void *context);
+typedef opentlv_result_t (*opentlv_format_decode_fn_t)(const void *context, const uint8_t *input,
+                                                       size_t size, opentlv_framing_t *framing,
+                                                       opentlv_format_diagnostic_t *diagnostic);
+typedef opentlv_result_t (*opentlv_format_classify_fn_t)(const void *context,
+                                                         const opentlv_tag_t *tag,
+                                                         opentlv_kind_t *kind);
+typedef opentlv_result_t (*opentlv_format_measure_fn_t)(const void *context,
+                                                        const opentlv_tag_t *tag,
+                                                        opentlv_size_t value,
+                                                        const opentlv_kind_t *kind,
+                                                        opentlv_measurement_t *measurement);
+typedef opentlv_result_t (*opentlv_format_emit_fn_t)(
+    const void *context, const opentlv_tag_t *tag, const opentlv_kind_t *kind,
+    const opentlv_measurement_t *measurement, uint8_t *prefix, size_t prefix_size, uint8_t *trailer,
+    size_t trailer_size, size_t *prefix_written, size_t *trailer_written);
+
+/** Immutable operations. validate is optional. Every other pointer corresponds
+ * exactly to its capability. Measure validates all fallible emission inputs.
+ * After successful preflight emit must succeed and write exactly both spans.
+ * A misbehaving emitter's writes cannot be rolled back. All callbacks must
+ * respect buffer bounds, retain no call-local pointers and contain exceptions.
+ */
+typedef struct opentlv_format_ops {
+    opentlv_format_validate_fn_t validate;
+    opentlv_format_decode_fn_t decode;
+    opentlv_format_classify_fn_t classify;
+    opentlv_format_measure_fn_t measure;
+    opentlv_format_emit_fn_t emit;
+} opentlv_format_ops_t;
+
+/** Initialize before use and treat members as read-only. Copies share the
+ * custom table and context. Keep both alive and immutable at stable addresses
+ * through the last use of any copy. Built-in settings are owned by value.
+ */
+typedef struct opentlv_format {
+    const opentlv_format_ops_t *ops;
+    const void *context;
+    unsigned capabilities;
+    opentlv_fixed_format_t fixed;
+} opentlv_format_t;
+
+OPENTLV_NODISCARD OPENTLV_CORE_API opentlv_result_t
+opentlv_format_init(opentlv_format_t *format, unsigned capabilities,
+                    const opentlv_format_ops_t *ops, const void *context);
+OPENTLV_NODISCARD OPENTLV_CORE_API opentlv_result_t
+opentlv_format_init_fixed(opentlv_format_t *format, const opentlv_fixed_format_t *settings);
+
+/** Decode one complete encoding. END preserves decoded at an empty boundary.
+ * Only success publishes decoded. The optional diagnostic is set on every call.
+ */
+OPENTLV_NODISCARD OPENTLV_CORE_API opentlv_result_t
+opentlv_format_decode(const opentlv_format_t *format, const uint8_t *input, size_t size,
+                      opentlv_decoded_t *decoded, opentlv_format_diagnostic_t *diagnostic);
+
+/** Classify a bare identifier. Only success publishes kind. */
+OPENTLV_NODISCARD OPENTLV_CORE_API opentlv_result_t opentlv_format_classify(
+    const opentlv_format_t *format, const opentlv_tag_t *tag, opentlv_kind_t *kind);
+
+/** An optional kind must agree with intrinsic classification. Only success publishes sizes. */
+OPENTLV_NODISCARD OPENTLV_CORE_API opentlv_result_t opentlv_format_measure(
+    const opentlv_format_t *format, const opentlv_tag_t *tag, opentlv_size_t value,
+    const opentlv_kind_t *kind, opentlv_measurement_t *measurement);
+
+/** Measure, emit framing and copy the payload once. Source, destination,
+ * outputs and context must be disjoint. Short output publishes the required
+ * native size. Other failures preserve written. See the emitter contract above.
+ */
+OPENTLV_NODISCARD OPENTLV_CORE_API opentlv_result_t opentlv_format_encode(
+    const opentlv_format_t *format, const opentlv_element_t *element, const opentlv_kind_t *kind,
+    uint8_t *output, size_t capacity, size_t *written, opentlv_format_diagnostic_t *diagnostic);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* OPENTLV_CORE_FORMAT_H */

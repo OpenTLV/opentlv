@@ -44,6 +44,12 @@ TEST(CoreResult, ClassifiesAndDescribesEveryNamedResult)
          result_category::capacity},
         {OPENTLV_ERR_OVERFLOW, result::overflow, OPENTLV_RESULT_CATEGORY_RANGE,
          result_category::range},
+        {OPENTLV_ERR_UNSUPPORTED, result::unsupported, OPENTLV_RESULT_CATEGORY_UNSUPPORTED,
+         result_category::unsupported},
+        {OPENTLV_ERR_CALLBACK, result::callback, OPENTLV_RESULT_CATEGORY_INVALID_ARGUMENT,
+         result_category::invalid_argument},
+        {OPENTLV_ERR_MALFORMED, result::malformed, OPENTLV_RESULT_CATEGORY_MALFORMED_DATA,
+         result_category::malformed_data},
         {OPENTLV_ERR_NATIVE_SIZE, result::native_size, OPENTLV_RESULT_CATEGORY_RANGE,
          result_category::range},
     };
@@ -67,7 +73,7 @@ TEST(CoreResult, ReturnsTheFallbackForUnassignedCodes)
 {
     // Both a gap and a code above the last enumerator fit the C++ enum's range.
     const opentlv_result_t unassigned[] = {static_cast<opentlv_result_t>(2),
-                                           static_cast<opentlv_result_t>(18)};
+                                           static_cast<opentlv_result_t>(21)};
     const char *retained = opentlv_result_string(OPENTLV_END);
     for (const opentlv_result_t code : unassigned) {
         SCOPED_TRACE(code);

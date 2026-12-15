@@ -41,6 +41,13 @@ OPENTLV_NODISCARD static struct result_info describe(opentlv_result_t result)
         return (struct result_info){OPENTLV_RESULT_CATEGORY_RANGE, "size overflow"};
     case OPENTLV_ERR_NATIVE_SIZE:
         return (struct result_info){OPENTLV_RESULT_CATEGORY_RANGE, "size exceeds SIZE_MAX"};
+    case OPENTLV_ERR_UNSUPPORTED:
+        return (struct result_info){OPENTLV_RESULT_CATEGORY_UNSUPPORTED, "unsupported operation"};
+    case OPENTLV_ERR_MALFORMED:
+        return (struct result_info){OPENTLV_RESULT_CATEGORY_MALFORMED_DATA, "malformed framing"};
+    case OPENTLV_ERR_CALLBACK:
+        return (struct result_info){OPENTLV_RESULT_CATEGORY_INVALID_ARGUMENT,
+                                    "invalid callback result"};
     default:
         return (struct result_info){OPENTLV_RESULT_CATEGORY_UNKNOWN, "unknown result"};
     }

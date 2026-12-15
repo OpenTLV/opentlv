@@ -34,6 +34,18 @@ int main(void)
         decoded != sizeof payload || count != 1)
         return EXIT_FAILURE;
 
+    opentlv_format_t generic;
+    opentlv_decoded_t frame;
+    uint8_t encoding[4];
+    if (opentlv_format_init_fixed(&generic, &format) != OPENTLV_OK ||
+        opentlv_format_encode(&generic, &element, NULL, encoding, sizeof encoding, &count, NULL) !=
+            OPENTLV_OK ||
+        count != sizeof encoding ||
+        opentlv_format_decode(&generic, encoding, count, &frame, NULL) != OPENTLV_OK ||
+        frame.framing.extent != count || frame.element.tag.data != encoding ||
+        memcmp(frame.element.value.data, payload, sizeof payload) != 0)
+        return EXIT_FAILURE;
+
     /* Exercise unassigned enum values through the C ABI. */
     const opentlv_fixed_length_t invalid = {1, (opentlv_byte_order_t)99};
     if (opentlv_fixed_length_read(&invalid, &wire_length, 1, &decoded, &count) !=

@@ -1,9 +1,9 @@
 # Generic format contract for v0.3.0
 
-**Proposed for maintainer review in [#206](https://github.com/OpenTLV/opentlv/issues/206).**
+**Approved in [#206](https://github.com/OpenTLV/opentlv/issues/206#issuecomment-7700829296).**
 The release decision is to keep Fixed TLV and add one bounded definite-length
-BER framing profile. The public operations below describe the proposed C99
-contract and its C++17 facade. Implementation starts after approval. The
+BER framing profile. The [generic Core implementation](format-core.md) covers
+the C99 operations, C++17 policy boundary and Fixed adapter. The
 [v0.2.0 API inventory](../tests/baselines/v0.2.0/) describes the released API.
 
 ## What v0.2.0 depends on
@@ -327,7 +327,7 @@ Document allocator profiles, instructions and footprint with the
 [paired measurements](document-performance.md). Structural and Document timings
 have no approved regression threshold.
 
-Approval of this proposal settles the profile, capability dependencies,
-measured BEGIN, workspace bounds and additive migration strategy for
-[#205](https://github.com/OpenTLV/opentlv/issues/205). Record the maintainer's
-decision in #206 before those implementation tasks proceed.
+The maintainer approved the profile, capability dependencies, measured BEGIN,
+workspace bounds and additive migration strategy for
+[#205](https://github.com/OpenTLV/opentlv/issues/205). The [Core performance
+report](format-performance.md) records the prototype review gate.

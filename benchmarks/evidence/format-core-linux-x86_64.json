@@ -1,0 +1,207 @@
+{
+  "baseline": "3c5a4b11ecca09e18f2099997a2f887ab4f1cb41",
+  "callgrind": {
+    "identical_repeats_per_revision": 2,
+    "workloads": 56,
+    "workloads_with_delta": {
+      "baseline": 0,
+      "release": 0
+    }
+  },
+  "comparison_status": {
+    "baseline": "invalid",
+    "release": "invalid"
+  },
+  "dispatch_instructions": {
+    "run_1": {
+      "fixed/decode": 122,
+      "fixed/encode": 191,
+      "fixed/measure": 65,
+      "generic/decode": 215,
+      "generic/encode": 348,
+      "generic/measure": 124
+    },
+    "run_2": {
+      "fixed/decode": 122,
+      "fixed/encode": 191,
+      "fixed/measure": 65,
+      "generic/decode": 215,
+      "generic/encode": 348,
+      "generic/measure": 124
+    }
+  },
+  "document_and_structure": {
+    "allocation_and_storage_counters": 325,
+    "deterministic_deltas": {},
+    "footprint_metrics": 34,
+    "instruction_profiles": 13,
+    "timing_workloads": 102
+  },
+  "environment": {
+    "gcc": "13.3.0",
+    "link_time_optimization": false,
+    "release_flags": "-O2 -DNDEBUG -march=x86-64 -mtune=generic",
+    "system": "Ubuntu 24.04 x86-64 on WSL2",
+    "valgrind": "3.22.0"
+  },
+  "footprint_changes_bytes": {
+    "shared/core/file_bytes": {
+      "pin": 16224,
+      "prototype": 20928,
+      "v0.2.0": 16224
+    },
+    "shared/core/section_bytes/.data.rel.ro": {
+      "pin": null,
+      "prototype": 40,
+      "v0.2.0": null
+    },
+    "shared/core/section_bytes/.dynstr": {
+      "pin": 429,
+      "prototype": 584,
+      "v0.2.0": 429
+    },
+    "shared/core/section_bytes/.dynsym": {
+      "pin": 408,
+      "prototype": 576,
+      "v0.2.0": 408
+    },
+    "shared/core/section_bytes/.eh_frame": {
+      "pin": 388,
+      "prototype": 964,
+      "v0.2.0": 388
+    },
+    "shared/core/section_bytes/.eh_frame_hdr": {
+      "pin": 132,
+      "prototype": 204,
+      "v0.2.0": 132
+    },
+    "shared/core/section_bytes/.gnu.hash": {
+      "pin": 80,
+      "prototype": 168,
+      "v0.2.0": 80
+    },
+    "shared/core/section_bytes/.gnu.version": {
+      "pin": 34,
+      "prototype": 48,
+      "v0.2.0": 34
+    },
+    "shared/core/section_bytes/.gnu.version_r": {
+      "pin": 48,
+      "prototype": 64,
+      "v0.2.0": 48
+    },
+    "shared/core/section_bytes/.got.plt": {
+      "pin": 32,
+      "prototype": 64,
+      "v0.2.0": 32
+    },
+    "shared/core/section_bytes/.plt": {
+      "pin": 32,
+      "prototype": 96,
+      "v0.2.0": 32
+    },
+    "shared/core/section_bytes/.plt.sec": {
+      "pin": 16,
+      "prototype": 80,
+      "v0.2.0": 16
+    },
+    "shared/core/section_bytes/.rela.dyn": {
+      "pin": 168,
+      "prototype": 240,
+      "v0.2.0": 168
+    },
+    "shared/core/section_bytes/.rela.plt": {
+      "pin": 24,
+      "prototype": 120,
+      "v0.2.0": 24
+    },
+    "shared/core/section_bytes/.rodata": {
+      "pin": 336,
+      "prototype": 444,
+      "v0.2.0": 336
+    },
+    "shared/core/section_bytes/.text": {
+      "pin": 1670,
+      "prototype": 5814,
+      "v0.2.0": 1670
+    },
+    "static/c99-write/section_bytes/.rodata": {
+      "pin": 400,
+      "prototype": 476,
+      "v0.2.0": 400
+    },
+    "static/c99-write/section_bytes/.text": {
+      "pin": 2869,
+      "prototype": 2917,
+      "v0.2.0": 2869
+    },
+    "static/core/file_bytes": {
+      "pin": 10964,
+      "prototype": 19266,
+      "v0.2.0": 10964
+    },
+    "static/core/section_bytes/.comment": {
+      "pin": 230,
+      "prototype": 276,
+      "v0.2.0": 230
+    },
+    "static/core/section_bytes/.data.rel.ro.local": {
+      "pin": null,
+      "prototype": 40,
+      "v0.2.0": null
+    },
+    "static/core/section_bytes/.eh_frame": {
+      "pin": 392,
+      "prototype": 992,
+      "v0.2.0": 392
+    },
+    "static/core/section_bytes/.note.gnu.property": {
+      "pin": 160,
+      "prototype": 192,
+      "v0.2.0": 160
+    },
+    "static/core/section_bytes/.rodata": {
+      "pin": 72,
+      "prototype": 84,
+      "v0.2.0": 72
+    },
+    "static/core/section_bytes/.rodata.cst8": {
+      "pin": null,
+      "prototype": 32,
+      "v0.2.0": null
+    },
+    "static/core/section_bytes/.rodata.str1.1": {
+      "pin": 263,
+      "prototype": 327,
+      "v0.2.0": 263
+    },
+    "static/core/section_bytes/.text": {
+      "pin": 1449,
+      "prototype": 5584,
+      "v0.2.0": 1449
+    },
+    "static/cpp17-write/section_bytes/.rodata": {
+      "pin": 448,
+      "prototype": 524,
+      "v0.2.0": 448
+    },
+    "static/cpp17-write/section_bytes/.text": {
+      "pin": 2981,
+      "prototype": 3029,
+      "v0.2.0": 2981
+    }
+  },
+  "production_sha256": "4d7095e2ead381cce0a7c9bd1dc0e6c3c575bae61f579ee21786a5019d5fb7eb",
+  "prototype": "1a46b11852ce4b77c084f433c749f0adacdd52be",
+  "release": "63cde84f5b7f7f45785e29eff58e30c5bb7caf4c",
+  "schema_version": 1,
+  "timing": {
+    "iterations": 8192,
+    "repetitions": 3,
+    "valid_workloads": {
+      "baseline": 3584,
+      "release": 3584,
+      "verified": 3584
+    }
+  }
+}
