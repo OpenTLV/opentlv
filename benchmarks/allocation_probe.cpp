@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdlib>
 #include <iostream>
+#include <iterator>
 #include <memory>
 #include <new>
 #include <string>
@@ -156,7 +157,7 @@ bool check_generic_io()
                 writer.write(item) == ok && writer.finish() == ok;
     });
     return valid && !heap && writer.position() == sizeof input &&
-           std::equal(input, input + sizeof input, output);
+           std::equal(std::begin(input), std::end(input), std::begin(output), std::end(output));
 }
 
 bool check_core_views()
