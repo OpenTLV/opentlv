@@ -9,6 +9,14 @@
 
 namespace opentlv {
 
+using read_frame = opentlv_read_frame_t;
+using write_frame = opentlv_write_frame_t;
+
+// Inline member definitions bind to the cursor symbols of their own mode.
+#ifdef OPENTLV_LINKED_FORMAT_IO
+inline namespace linked_format_io {
+#endif
+
 class format_reader {
 public:
     OPENTLV_NODISCARD result init(const format &settings, byte_view input) noexcept
@@ -57,9 +65,6 @@ public:
 private:
     opentlv_format_writer_t cursor_{};
 };
-
-using read_frame = opentlv_read_frame_t;
-using write_frame = opentlv_write_frame_t;
 
 class format_tree_reader {
 public:
@@ -140,6 +145,9 @@ public:
 private:
     opentlv_format_tree_writer_t cursor_{};
 };
+#ifdef OPENTLV_LINKED_FORMAT_IO
+} // namespace linked_format_io
+#endif
 } // namespace opentlv
 
 #endif /* OPENTLV_IO_FORMAT_IO_HPP */

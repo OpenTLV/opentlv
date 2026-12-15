@@ -68,7 +68,8 @@ def aggregate_counts(by_source):
             # Branch indices belong to one object. Keep repeated sources' counters separate.
             suffix = (unit,) if len(profiles) > 1 else ()
             for function in entry["functions"]:
-                calls[function["name"]] += function["execution_count"]
+                name_in_api = function["name"].replace("opentlv_linked_format_", "opentlv_format_", 1)
+                calls[name_in_api] += function["execution_count"]
             for line in entry["lines"]:
                 key = (name, line["line_number"])
                 lines[(*key, *suffix)] += line["count"]

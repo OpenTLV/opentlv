@@ -138,7 +138,11 @@ def check_symbols(prefix, shared, build):
 
     check_additive()
     for module in ("core", "io", "format_io", "document"):
-        expected = signature_names(IO_SIGNATURES) if module == "format_io" else abi_functions(INVENTORY, module)
+        if module == "format_io":
+            expected = {name.replace("opentlv_format_", "opentlv_linked_format_", 1)
+                        for name in signature_names(IO_SIGNATURES)}
+        else:
+            expected = abi_functions(INVENTORY, module)
         if module == "document":
             expected |= signature_names(DOCUMENT_SIGNATURES)
         if module == "core":

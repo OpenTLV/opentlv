@@ -113,7 +113,7 @@ def check_consumers(work, location, include_root, shared, mode="find_package", d
         if language == "C":
             expected.add("format-io-consumer")
         if language == "CXX":
-            expected.add("abi-layout")
+            expected.update(("abi-layout", "mixed-format-io-consumer"))
             if doc_examples:
                 expected.update(("doc-core", "doc-io"))
         check_registered_tests(consumer, expected)

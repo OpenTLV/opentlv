@@ -993,6 +993,33 @@ TEST_F(DocumentFormat, ParseReleasesEveryPartialTreeAndPreservesAnExistingOutput
     EXPECT_EQ(1u, heap.live.size());
 }
 
+TEST_F(DocumentFormat, ShortMeasureStackPrecedesAnEarlierDestinationTagError)
+{
+    // A wide primitive is followed by an empty container. Fixed accepts one-byte tags.
+    const uint8_t input[] = {0x81, 1, 0, 0xee, 0x20, 0, 0xee};
+    ASSERT_EQ(OPENTLV_OK,
+              opentlv_document_parse_format(&options, input, sizeof input, frames, 2, &tree));
+    format fixed;
+    ASSERT_EQ(result::ok, fixed.init({{1}, {1, byte_order::big_endian}}));
+    opentlv_document_measure_frame_t sum{};
+    opentlv_write_frame_t writer{};
+    size_t saved = 0, size = 99;
+    opentlv_document_workspace_t work{&sum, 0, &saved, 1, &writer, 1};
+    std::array<uint8_t, 8> output{};
+    output.fill(0xcc);
+    const auto sentinel = output;
+    for (const auto expected : {OPENTLV_ERR_DEPTH, OPENTLV_ERR_INVALID_TAG_SIZE}) {
+        EXPECT_EQ(expected,
+                  opentlv_document_measure_format(tree, nullptr, &fixed.native(), &work, &size));
+        EXPECT_EQ(99u, size);
+        EXPECT_EQ(expected, opentlv_document_encode_format(tree, nullptr, &fixed.native(), &work,
+                                                           output.data(), output.size(), &size));
+        EXPECT_EQ(99u, size);
+        EXPECT_EQ(sentinel, output);
+        work.measure_capacity = 1;
+    }
+}
+
 TEST_F(DocumentFormat, ChecksEveryWorkspaceArrayAndPreservesShortOutput)
 {
     ASSERT_EQ(OPENTLV_OK,

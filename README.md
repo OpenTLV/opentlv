@@ -155,8 +155,12 @@ or the umbrella `<opentlv/tlv.hpp>`.
 
 Generic cursor users can link `OpenTLV::format_io` to share the compiled
 implementation used by Document. The target selects the linked declarations
-in both C99 and C++17. Linking only `OpenTLV::io` keeps the generic cursor
-definitions in the headers.
+in both C99 and C++17. These resolve to `opentlv_linked_format_*` symbols.
+Linking only `OpenTLV::io` keeps the generic cursor
+definitions in the headers. Both modes can coexist in one program. At a
+boundary between translation units built in different modes, exchange C
+cursor structs or views. The C++ cursor classes have a distinct type
+identity in linked mode so their inline methods call the selected backend.
 
 ### Use Document from an installed package
 

@@ -11,6 +11,18 @@
 #ifndef OPENTLV_FORMAT_IO_API
 #define OPENTLV_FORMAT_IO_API
 #endif
+/* The compiled entry points have distinct C symbols so header-defined C++
+ * functions in another translation unit cannot interpose on these calls. */
+#define opentlv_format_reader_init opentlv_linked_format_reader_init
+#define opentlv_format_reader_next opentlv_linked_format_reader_next
+#define opentlv_format_writer_init opentlv_linked_format_writer_init
+#define opentlv_format_writer_write opentlv_linked_format_writer_write
+#define opentlv_format_tree_reader_init opentlv_linked_format_tree_reader_init
+#define opentlv_format_tree_reader_next opentlv_linked_format_tree_reader_next
+#define opentlv_format_tree_reader_skip opentlv_linked_format_tree_reader_skip
+#define opentlv_format_tree_writer_init opentlv_linked_format_tree_writer_init
+#define opentlv_format_tree_writer_write opentlv_linked_format_tree_writer_write
+#define opentlv_format_tree_writer_finish opentlv_linked_format_tree_writer_finish
 #define OPENTLV_DETAIL_CURSOR_API OPENTLV_FORMAT_IO_API
 #else
 #define OPENTLV_DETAIL_CURSOR_API OPENTLV_DETAIL_IO_INLINE

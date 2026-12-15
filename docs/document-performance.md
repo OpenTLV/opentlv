@@ -43,9 +43,9 @@ respectively. Encoding requested zero additional blocks on both revisions.
 | --- | ---: | ---: | ---: | ---: |
 | Core | 19,402 | 19,402 | 20,992 | 20,992 |
 | Fixed IO | 15,012 | 15,012 | 21,064 | 21,064 |
-| Compiled generic IO | ? | 8,276 | ? | 20,544 |
-| Document | 25,660 | 43,420 | 30,280 | 44,232 |
-| **All library files** | **60,074** | **86,110** | **72,336** | **106,832** |
+| Compiled generic IO | n/a | 8,418 | n/a | 20,616 |
+| Document | 25,660 | 43,620 | 30,280 | 44,264 |
+| **All library files** | **60,074** | **86,452** | **72,336** | **106,936** |
 
 The table measures unstripped Release build artifacts before installation.
 The protected flat IO benchmarks have their own [performance baseline](performance-baseline.md).

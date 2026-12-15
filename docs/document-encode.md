@@ -40,8 +40,8 @@ The destination may exceed the home byte limit. It must support measured
 BEGIN, and the complete selection must fit its wire and native ranges.
 
 A supplied capacity whose array size exceeds `SIZE_MAX` returns
-`OPENTLV_ERR_OVERFLOW`. Short workspace returns `OPENTLV_ERR_DEPTH`. After successful preflight,
-short output returns `OPENTLV_ERR_BUFFER_TOO_SHORT` with the required count.
+`OPENTLV_ERR_OVERFLOW`. Short workspace returns `OPENTLV_ERR_DEPTH` before
+the first destination measurement callback. After successful preflight, short output returns `OPENTLV_ERR_BUFFER_TOO_SHORT` with the required count.
 Other failures preserve that count. These checks precede the first output
 write. Custom emitters must fulfill the post-measurement contract. Separate
 readers may measure or encode concurrently with disjoint scratch and output.
