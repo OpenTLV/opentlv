@@ -9,6 +9,7 @@ and this project adheres to Semantic Versioning.
 
 ### Added
 
+- Added C99 and C++17 Document operations for importing, editing, measuring and encoding trees with custom formats. Measurement and encoding use caller-provided workspace. (#209)
 - Added allocation-free C99 and C++17 cursors for reading and writing flat and nested elements with custom formats. (#208)
 - Added an allocation-free C99 format API and C++17 policy adapter for decoding, measuring and encoding Fixed TLV elements. (#207)
 - Documented the proposed v0.3.0 generic format contract, including a bounded definite-length BER profile and a compatibility plan for Fixed TLV callers. (#206)

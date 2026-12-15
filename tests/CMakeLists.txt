@@ -107,6 +107,7 @@ add_executable(opentlv_document_tests
     document/cpp_document_test.cpp
     document/editing_test.cpp
     document/encode_test.cpp
+    document/format_test.cpp
     document/import_test.cpp
     document/lifecycle_test.cpp
     document/navigation_test.cpp

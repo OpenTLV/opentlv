@@ -8,12 +8,14 @@ opentlv_result_t fixture_insert(opentlv_document_t *document, const opentlv_docu
 {
     opentlv_document_node_t *created;
     const opentlv_document_source_location_t none = {0, 0};
-    const opentlv_result_t result =
-        opentlv_document_node_create(document, element, kind, &none, &created);
+    const size_t payload = kind == OPENTLV_KIND_PRIMITIVE ? (size_t)element->value.size : 0;
+    const opentlv_result_t result = opentlv_document_node_create(
+        document, element, kind, document->header_size + payload, &none, &created);
     if (result != OPENTLV_OK) {
         return result;
     }
     /* The document owns its nodes, so it may modify them through its handles. */
+    fixture_grow(document, parent, opentlv_document_node_encoded_size(created));
     opentlv_document_node_link(document, (opentlv_document_node_t *)parent,
                                (opentlv_document_node_t *)before, created, 1);
     *node = created;
@@ -50,7 +52,7 @@ void fixture_grow(opentlv_document_t *document, const opentlv_document_node_t *n
 
 void fixture_inspect_document(const opentlv_document_t *document, fixture_document_t *state)
 {
-    state->format = document->format;
+    state->format = document->home.fixed;
     state->classifier = document->classifier;
     state->allocator = document->allocator;
     state->max_depth = document->max_depth;
@@ -68,7 +70,7 @@ void fixture_inspect_document(const opentlv_document_t *document, fixture_docume
 void fixture_inspect_node(const opentlv_document_t *document, const opentlv_document_node_t *node,
                           fixture_node_t *state)
 {
-    const size_t tag_size = document->format.identifier.size;
+    const size_t tag_size = node->tag_size;
     state->document = node->document;
     state->parent = node->parent;
     state->prev = node->prev;

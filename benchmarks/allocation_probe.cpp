@@ -5,6 +5,7 @@
 #include "fixtures.hpp"
 #include "structure.hpp"
 #include "timing.hpp"
+#include <opentlv/document/document.hpp>
 #include <opentlv/io/format_io.hpp>
 
 #include <algorithm>
@@ -120,6 +121,53 @@ bool check_generic_format()
     });
     if (heap || !valid || sizes.prefix != 3 || written != sizeof input || output[3] != input[3]) {
         std::cerr << "Generic Fixed format failed its allocation or round-trip check\n";
+        return false;
+    }
+    return true;
+}
+
+bool check_generic_document()
+{
+    const std::uint8_t input[] = {0x20, 2, 1, 0};
+    const std::uint8_t expected[] = {0x20, 0, 3, 1, 0, 0};
+    auto classify = [](opentlv::tag_view tag, opentlv::kind &kind) noexcept {
+        kind = tag.data[0] == 0x20 ? opentlv::kind::constructed : opentlv::kind::primitive;
+        return opentlv::result::ok;
+    };
+    opentlv::format home, dest;
+    if (home.init({{1}, {1, opentlv::byte_order::big_endian}}) != opentlv::result::ok ||
+        dest.init({{1}, {2, opentlv::byte_order::big_endian}}) != opentlv::result::ok) {
+        return false;
+    }
+    const opentlv_document_format_options_t options{home.native(),
+                                                    opentlv::to_c(opentlv::classifier{classify}),
+                                                    nullptr,
+                                                    1,
+                                                    2,
+                                                    sizeof input,
+                                                    0};
+    opentlv_read_frame_t reader{};
+    opentlv::document document;
+    if (opentlv::document::parse(options, {input, sizeof input}, &reader, 1, document) !=
+        opentlv::result::ok) {
+        return false;
+    }
+    opentlv_document_measure_frame_t sum{};
+    opentlv_write_frame_t writer{};
+    size_t saved = 0, measured = 0, written = 0;
+    opentlv_document_requirements_t counts{};
+    opentlv_document_workspace_t work{&sum, 1, &saved, 1, &writer, 1};
+    std::uint8_t output[sizeof expected]{};
+    bool valid = false;
+    const bool heap = allocated([&] {
+        valid = document.requirements({}, &dest, counts) == opentlv::result::ok &&
+                document.measure({}, &dest, &work, measured) == opentlv::result::ok &&
+                document.encode({}, &dest, {output, sizeof output}, &work, written) ==
+                    opentlv::result::ok;
+    });
+    if (heap || !valid || measured != sizeof expected || written != measured ||
+        !std::equal(std::begin(output), std::end(output), expected)) {
+        std::cerr << "Generic Document destination planning or allocation check failed\n";
         return false;
     }
     return true;
@@ -398,7 +446,8 @@ int main()
         opentlv_allocation_active = 0;
         std::cerr << "Allocation controls failed: operator new could not allocate memory\n";
     }
-    if (!controls || !check_core_views() || !check_generic_format() || !check_generic_io()) {
+    if (!controls || !check_core_views() || !check_generic_format() || !check_generic_io() ||
+        !check_generic_document()) {
         return EXIT_FAILURE;
     }
     const auto cases = workloads();

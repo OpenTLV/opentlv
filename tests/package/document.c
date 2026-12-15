@@ -1,4 +1,5 @@
-#include <opentlv/document/document.h>
+#include <opentlv/document/encode.h>
+#include <opentlv/document/import.h>
 
 #include <stdlib.h>
 
@@ -26,5 +27,19 @@ int main(void)
         opentlv_document_first_child(document, NULL, &first) == OPENTLV_OK && first != NULL &&
         first == inserted;
     opentlv_document_destroy(document);
-    return success ? EXIT_SUCCESS : EXIT_FAILURE;
+    if (!success)
+        return EXIT_FAILURE;
+    opentlv_document_format_options_t generic = {{0}, {classify, NULL}, NULL, 0, 1, 2, 0};
+    const uint8_t input[] = {1, 0};
+    if (opentlv_format_init_fixed(&generic.format, &options.format) != OPENTLV_OK ||
+        opentlv_document_parse_format(&generic, input, sizeof input, NULL, 0, &document) !=
+            OPENTLV_OK)
+        return EXIT_FAILURE;
+    size_t size = 0;
+    uint8_t bytes[2] = {0, 0};
+    const int encoded = opentlv_document_encode_format(document, NULL, NULL, NULL, bytes,
+                                                       sizeof bytes, &size) == OPENTLV_OK &&
+                        size == sizeof input && bytes[0] == 1 && bytes[1] == 0;
+    opentlv_document_destroy(document);
+    return encoded ? EXIT_SUCCESS : EXIT_FAILURE;
 }

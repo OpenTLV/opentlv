@@ -551,6 +551,17 @@ TEST(DocumentInsert, KeepsTheOutermostAncestorWithinTheLengthField)
     EXPECT_EQ(0U, private_size(huge.document));
 }
 
+TEST(DocumentInsert, ReportsFixedWireOverflowBeforeNativeOverflow)
+{
+    const opentlv_fixed_format_t format{{1}, {sizeof(size_t), OPENTLV_BYTE_ORDER_BIG_ENDIAN}};
+    doc d(format);
+    const auto root = d.append(nullptr, container);
+    const size_t header = 1 + sizeof(size_t);
+    fixture_grow(d.document, root, SIZE_MAX - header);
+    const owned child{{'A'}, {1}};
+    expect_insert_error(d, OPENTLV_ERR_INVALID_LENGTH, root, nullptr, &child.view, 1);
+}
+
 TEST(DocumentInsert, LimitsTheLiveNodesAndTheEncodedSize)
 {
     const owned empty{{'N'}};

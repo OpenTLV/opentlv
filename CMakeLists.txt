@@ -38,6 +38,8 @@ add_library(opentlv_document
     src/document/document.c
     src/document/editing.c
     src/document/encode.c
+    src/document/format_encode.c
+    src/document/format_import.c
     src/document/import.c
     src/document/navigation.c
 )

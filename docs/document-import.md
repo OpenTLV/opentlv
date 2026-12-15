@@ -1,6 +1,6 @@
 # Document import contracts
 
-Wire import turns Fixed TLV input into an owned [Document](document.md).
+Wire import turns framed input into an owned [Document](document.md).
 `opentlv_document_parse` reads one complete input buffer into a new document.
 A builder takes [structural events](structural-io.md#structural-events) one
 at a time and publishes the document when the caller finishes it, so a
@@ -14,6 +14,37 @@ The Tree Reader also frames elements for atomic
 The `OpenTLV::document` target defines the functions.
 [Document Parsing, Builder and Serialization](https://github.com/OpenTLV/opentlv/issues/124)
 covers this work and [encoding](document-encode.md).
+
+## Generic import
+
+`opentlv_document_parse_format` reads zero or more complete roots in the home
+format. Supply one `opentlv_read_frame_t` per open constructed node. The
+descriptor must support structural read and measurement. The reader bounds
+children by the decoded value interval and resumes after the trailer.
+The document measures each constructed value after all its children have
+been accounted for. A decoder may accept a wider length field than its
+encoder emits, so canonical home size can already differ from source size
+at revision zero.
+
+`opentlv_document_insert_subtree_format` requires exactly one complete
+element. Its offsets start at the supplied buffer. The generic constructed
+insert and replace calls take a semantic root tag plus a wire sequence of
+children. The root has no recorded span and child offsets start at the first
+byte of that sequence. These calls stage the complete subtree with the
+document allocator and publish it after checking the containing ancestors.
+
+`opentlv_document_builder_create_format` accepts the same options as generic
+creation. `opentlv_document_builder_add_source` accepts a complete source
+span with BEGIN or ELEMENT. Pass null for semantic input. A custom-format
+builder accounts for open identifiers and completed children as it goes,
+then validates the final container and charges its remaining framing on END.
+A rejected END leaves the container open for another child and a retry.
+
+With source recording enabled, `opentlv_document_source_span` returns the
+original start and complete encoded extent, including any trailer. Its
+`present` flag distinguishes an observed span beginning at zero from a node
+without a source. The location of a surviving node persists across edits.
+The following examples use the Fixed entry points and their frame layout.
 
 ## Module and headers
 

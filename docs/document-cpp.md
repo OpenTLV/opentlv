@@ -8,6 +8,18 @@ the [installed package](../README.md#use-document-from-an-installed-package).
 The owner supports creation, parsing, navigation, metadata access, ordered edits
 and serialization of a whole document or a selected subtree.
 
+## Generic formats
+
+The move-only `opentlv::document` owner accepts
+`opentlv_document_format_options_t` in its `create` and `parse` overloads.
+Initialize the format member from `opentlv::format::native()`. Generic parse
+and wire-backed edits take a pointer and a count of `opentlv_read_frame_t`.
+Use `source_span` to read the presence and original extent of an imported node.
+
+The `requirements`, `measure` and `encode` overloads take a destination
+format pointer. Pass null to select home. Scratch counts and types follow
+the [generic destination contract](document-encode.md#generic-destinations).
+
 ## Acquiring and replacing a document
 
 | Member of `document` | Effect |

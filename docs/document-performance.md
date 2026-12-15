@@ -1,5 +1,38 @@
 # Document and structural IO performance
 
+## Generic Document measurements
+
+The x86-64 build with GCC 15.2.0 uses a 168-byte document record and an
+80-byte node record. Each node allocation adds its actual identifier and
+primitive payload, plus 16 bytes when source recording is enabled. In the
+four-node variable-format test, parse makes five allocator requests. Home
+measurement reads a cached size. For an alternate destination the measurement
+callback runs four times, once for each selected node. The same test parses
+15 source bytes under a 13-byte home limit and emits 15 destination bytes.
+
+For that tree, two constructed nodes are open at the deepest point. Home
+encoding uses two 40-byte writer frames. Alternate-format encoding adds two
+16-byte accumulator frames and two 8-byte saved sizes. Each thread supplies
+its own arrays. The allocation probe exercises requirements, measurement and
+alternate-format encoding inside its GDB allocation window and checks every
+output byte. [Behavioral tests](../tests/document/format_test.cpp),
+[allocation probe](../benchmarks/allocation_probe.cpp).
+
+The following Fixed C99 workloads used the repository's
+`opentlv_document_callgrind` driver on Linux x86-64 with GCC 15.2.0,
+`-O2 -DNDEBUG -march=x86-64 -mtune=generic` and Valgrind 3.26.0.
+Each count repeated exactly in two runs with `--collect-atstart=no`.
+The static Document archive was 49,730 bytes in this build.
+
+| Workload under `document/c99/v1/` | Instructions | Published reference below |
+| --- | ---: | ---: |
+| `parse/flat64` | 40,224 | 37,008 |
+| `measure/chain4` | 156 | 153 |
+| `encode/chain4` | 3,087 | 3,087 |
+| `encode-selected/chain4` | 2,511 | 2,510 |
+
+## Fixed Document reference
+
 The comparison covers 72 C99 Document workloads and 30 C99/C++17 structural
 IO workloads. The baseline is the commit that exports the Document CMake
 target, `f6f761bb992ea5e3b307be778de66b046fd50278`. The candidate is

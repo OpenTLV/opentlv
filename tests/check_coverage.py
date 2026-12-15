@@ -44,7 +44,7 @@ def read_profiles(build, gcov, version):
     expected.update(INLINE_HEADERS)
     expected.update({"src/core/internal/fixed.h", "src/core/internal/fixed_reader.h", "src/core/internal/fixed_writer.h",
                      "src/core/internal/diagnostic.h", "src/core/internal/validation.h",
-                     "src/document/internal/storage.h"})
+                     "src/document/internal/storage.h", "src/document/internal/import.h"})
     missing = sorted(expected - by_source.keys())
     unexpected = sorted(by_source.keys() - expected)
     if missing or unexpected:

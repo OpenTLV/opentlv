@@ -6,7 +6,7 @@
 
 #include "opentlv/core/attributes.h"
 #include "opentlv/core/element.h"
-#include "opentlv/core/formats/fixed.h"
+#include "opentlv/core/format.h"
 #include "opentlv/core/result.h"
 #include "opentlv/core/structure.h"
 #include "opentlv/document/export.h"
@@ -14,7 +14,7 @@
 #include <stdint.h>
 
 /** @file
- * @brief An owned, mutable tree of Fixed TLV nodes with caller-selected
+ * @brief An owned, mutable tree of TLV nodes with caller-selected
  * allocation, limits and tag classification.
  * @ingroup document
  */
@@ -64,9 +64,26 @@ typedef struct opentlv_document_options {
     uint32_t flags;                       /**< Zero or OPENTLV_DOCUMENT_FLAG_SOURCE_LOCATIONS. */
 } opentlv_document_options_t;
 
+/** Generic home format and owned tree limits. */
+typedef struct opentlv_document_format_options {
+    opentlv_format_t format; /**< Home format. Custom ops and context must outlive the tree. */
+    opentlv_classifier_t classifier;      /**< Optional when the format classifies identifiers. */
+    const opentlv_allocator_t *allocator; /**< Null selects malloc and free. */
+    size_t max_depth;                     /**< Frames a Tree Reader needs: constructed nesting. */
+    size_t max_nodes;                     /**< Most live nodes. */
+    size_t max_size;                      /**< Most bytes in the document's encoding. */
+    uint32_t flags;                       /**< Zero or OPENTLV_DOCUMENT_FLAG_SOURCE_LOCATIONS. */
+} opentlv_document_format_options_t;
+
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+/** Create an empty document. The format must support measurement and the
+ * format or classifier must resolve node kinds. All outputs publish on success.
+ */
+OPENTLV_NODISCARD OPENTLV_DOCUMENT_API opentlv_result_t opentlv_document_create_format(
+    const opentlv_document_format_options_t *options, opentlv_document_t **document);
 
 /**
  * @brief Validate and copy the options and create an empty document.
@@ -189,9 +206,10 @@ opentlv_document_insert(opentlv_document_t *document, const opentlv_document_nod
 /**
  * @brief Remove node and its descendants and release their storage.
  *
- * Erasing never allocates, calls the classifier or recurses.
+ * Erasing remeasures affected ancestors before releasing any nodes. A custom
+ * format may reject their new values. The application classifier is never called.
  * @return OPENTLV_OK, OPENTLV_ERR_NULL_ARG or OPENTLV_ERR_INVALID_ARG. On failure the
- * document is unchanged.
+ * document is unchanged. Format measurement errors also propagate.
  */
 OPENTLV_NODISCARD OPENTLV_DOCUMENT_API opentlv_result_t
 opentlv_document_erase(opentlv_document_t *document, const opentlv_document_node_t *node);

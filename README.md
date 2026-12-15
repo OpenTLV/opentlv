@@ -18,7 +18,7 @@ and [Tree Writer](docs/structural-io.md#writing-nested-elements).
 The [Document contracts](docs/document.md) define the owned,
 editable tree of nodes, its allocator, limits and node handles. The
 [Document import contracts](docs/document-import.md) define how a document
-is parsed from Fixed TLV input or built from structural events, and the
+is parsed from framed input or built from structural events, and the
 [Document encoding contracts](docs/document-encode.md) how it is measured
 and encoded.
 
@@ -34,9 +34,9 @@ Variable-width field encodings, automatic nested decoding, schemas, queries,
 EMV processing, bindings for other languages, and single-file amalgamation
 are outside the Fixed TLV Foundation.
 
-The [proposed v0.3.0 generic format contract](docs/generic-format-contract.md)
-defines the format operations, structural workspace and additional wire profile
-under review.
+The [generic format contract](docs/generic-format-contract.md) defines the
+format operations used by Core, IO and Document. A custom format can supply
+variable-width identifiers, measured framing and intrinsic classification.
 
 ## Build and install
 
@@ -169,8 +169,10 @@ set_target_properties(document-example PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(document-example PRIVATE OpenTLV::document)
 ```
 
-Document owns a tree of Fixed TLV elements. Supply the tag and length widths
-and a classifier that decides which tags contain children. The examples use
+Document owns each identifier and primitive payload. The Fixed examples
+supply tag and length widths and a classifier that identifies containers.
+Generic callers supply a [home format](docs/document.md#home-format-and-editing)
+and can measure the same tree for other destinations. The examples use
 primitive roots, so parsing and encoding need zero workspace frames. For
 nested data, supply one frame per open constructed node.
 

@@ -3,12 +3,13 @@
 
 #include "opentlv/document/document.h"
 #include "internal/storage.h"
+#include "opentlv/core/value.h"
 
 /*
  * Insertion and replacement validate the element and every limit, then
  * allocate the new node, and only then change the tree. Nothing after the
  * allocation can fail, so a failed call leaves the document as it was.
- * Erasing cannot fail after its argument checks.
+ * Erasure also preflights the new values of surviving ancestors.
  */
 
 /*
@@ -20,19 +21,29 @@ OPENTLV_NODISCARD static opentlv_result_t
 create_checked(opentlv_document_t *document, const opentlv_document_node_t *parent,
                const opentlv_element_t *element, size_t removed, opentlv_document_node_t **node)
 {
-    size_t added;
-    opentlv_result_t result = opentlv_fixed_format_element_size(&document->format, element, &added);
+    size_t added = 0;
+    opentlv_result_t result =
+        document->header_size
+            ? opentlv_fixed_format_element_size(&document->home.fixed, element, &added)
+            : opentlv_value_validate(&element->value);
     if (result != OPENTLV_OK) {
         return result;
     }
     opentlv_kind_t kind;
-    result = opentlv_classifier_classify(&document->classifier, &element->tag, &kind);
+    result = opentlv_document_classify(document, &element->tag, &kind);
     if (result != OPENTLV_OK) {
         return result;
     }
     /* Children are separate nodes, so a constructed node has no value bytes. */
     if (kind == OPENTLV_KIND_CONSTRUCTED && element->value.size != 0) {
         return OPENTLV_ERR_INVALID_ARG;
+    }
+    if (!document->header_size) {
+        result = opentlv_document_extent(&document->home, &element->tag, element->value.size, kind,
+                                         &added);
+        if (result != OPENTLV_OK) {
+            return result;
+        }
     }
     /* A replacement removes at least one node, and only it removes bytes.
      * The document holds that node, so the count cannot wrap. */
@@ -43,7 +54,7 @@ create_checked(opentlv_document_t *document, const opentlv_document_node_t *pare
     }
     /* A node built from a caller's element has no source location. */
     const opentlv_document_source_location_t none = {0, 0};
-    return opentlv_document_node_create(document, element, kind, &none, node);
+    return opentlv_document_node_create(document, element, kind, added, &none, node);
 }
 
 opentlv_result_t opentlv_document_insert(opentlv_document_t *document,
@@ -64,6 +75,8 @@ opentlv_result_t opentlv_document_insert(opentlv_document_t *document,
         return result;
     }
     /* The document owns its nodes, so it may modify them through its handles. */
+    (void)opentlv_document_resize(document, (opentlv_document_node_t *)parent,
+                                  opentlv_document_node_encoded_size(created), 0, 1);
     opentlv_document_node_link(document, (opentlv_document_node_t *)parent,
                                (opentlv_document_node_t *)before, created, 1);
     ++document->revision;
@@ -83,6 +96,13 @@ opentlv_result_t opentlv_document_erase(opentlv_document_t *document,
         return OPENTLV_ERR_INVALID_ARG;
     }
     opentlv_document_node_t *target = (opentlv_document_node_t *)node;
+    const size_t removed = opentlv_document_node_encoded_size(target);
+    const opentlv_result_t result =
+        opentlv_document_resize(document, target->parent, 0, removed, 0);
+    if (result != OPENTLV_OK) {
+        return result;
+    }
+    (void)opentlv_document_resize(document, target->parent, 0, removed, 1);
     opentlv_document_node_unlink(document, target);
     document->nodes -= opentlv_document_release_subtree(document, target);
     ++document->revision;
@@ -104,12 +124,14 @@ opentlv_result_t opentlv_document_replace(opentlv_document_t *document,
     opentlv_document_node_t *created;
     /* Copy element, which may borrow target's bytes, before releasing target.
      * A node's encoded size includes its header, so removed is never zero. */
-    const opentlv_result_t result =
-        create_checked(document, target->parent, element,
-                       opentlv_document_node_encoded_size(document, target), &created);
+    const opentlv_result_t result = create_checked(
+        document, target->parent, element, opentlv_document_node_encoded_size(target), &created);
     if (result != OPENTLV_OK) {
         return result;
     }
+    (void)opentlv_document_resize(document, target->parent,
+                                  opentlv_document_node_encoded_size(created),
+                                  opentlv_document_node_encoded_size(target), 1);
     opentlv_document_node_replace(document, target, created, 1);
     ++document->revision;
     if (replacement) {

@@ -12,6 +12,11 @@ inventories keep the v0.1.0 names. See [migrating from v0.1.0](#migrating-from-v
 
 Generic Core adds six [C signatures](../tests/abi/format-functions.inc) and two [Core headers](format-core.md). The package audit checks the union of these additions and the released v0.2.0 inventory for both linkages.
 
+Generic Document adds eleven exported C functions in the existing Document
+headers. Its new options, source observation and scratch records have their
+own types. The package checks exercise C99 and C++17 consumers and audit
+the exported names against the [Document additions](../tests/abi/document-format-functions.inc).
+
 ## C99 binary interface
 
 The [Core](../tests/baselines/v0.1.0/core.h) and [IO](../tests/baselines/v0.1.0/io.h) inventories

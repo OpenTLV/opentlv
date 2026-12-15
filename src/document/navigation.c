@@ -112,7 +112,7 @@ opentlv_result_t opentlv_document_element(const opentlv_document_t *document,
     if (result != OPENTLV_OK) {
         return result;
     }
-    const size_t tag_size = document->format.identifier.size;
+    const size_t tag_size = node->tag_size;
     element->tag.data = opentlv_document_node_bytes(node);
     element->tag.size = tag_size;
     element->value.data = NULL;
@@ -144,12 +144,13 @@ opentlv_result_t opentlv_document_find_child(const opentlv_document_t *document,
         return OPENTLV_ERR_NULL_ARG;
     }
     /* A valid format has a positive tag width, so a null tag never has it. */
-    const size_t tag_size = document->format.identifier.size;
-    if (!tag->data || tag->size != tag_size) {
+    const size_t tag_size = tag->size;
+    if (!tag_size || (document->header_size && tag_size != document->home.fixed.identifier.size)) {
         return OPENTLV_ERR_INVALID_TAG_SIZE;
     }
     const opentlv_document_node_t *child = after ? after->next : first_of(document, parent);
-    while (child && memcmp(opentlv_document_node_bytes(child), tag->data, tag_size) != 0) {
+    while (child && (child->tag_size != tag_size ||
+                     memcmp(opentlv_document_node_bytes(child), tag->data, tag_size) != 0)) {
         child = child->next;
     }
     *match = child;

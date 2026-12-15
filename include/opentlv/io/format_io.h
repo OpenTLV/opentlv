@@ -34,23 +34,6 @@ typedef struct opentlv_format_writer {
     opentlv_format_t format;
 } opentlv_format_writer_t;
 
-/** One saved BEGIN and its absolute child limit and resume position. */
-typedef struct opentlv_read_frame {
-    opentlv_element_t element;
-    size_t start;
-    size_t value_end;
-    size_t end;
-} opentlv_read_frame_t;
-
-/** An open output reservation. limit includes the enclosing value budget. */
-typedef struct opentlv_write_frame {
-    size_t start;
-    size_t value_begin;
-    size_t limit;
-    size_t end;
-    int measured;
-} opentlv_write_frame_t;
-
 typedef struct opentlv_format_tree_reader {
     opentlv_format_reader_t input;
     opentlv_classifier_t classifier;

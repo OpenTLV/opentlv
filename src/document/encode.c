@@ -43,6 +43,7 @@ OPENTLV_NODISCARD static opentlv_result_t visit(walk_t *walk, const opentlv_docu
                                                 const opentlv_document_node_t *node,
                                                 opentlv_event_kind_t kind)
 {
+    (void)document;
     if (kind == OPENTLV_EVENT_KIND_BEGIN) {
         if (walk->depth == walk->limit) {
             return OPENTLV_ERR_DEPTH;
@@ -56,7 +57,7 @@ OPENTLV_NODISCARD static opentlv_result_t visit(walk_t *walk, const opentlv_docu
     }
     /* The writer reads the tag of a BEGIN and ignores the element of an END. */
     opentlv_event_t event = {kind, 0, 0, {{NULL, 0}, {NULL, 0}}};
-    const size_t tag_size = document->format.identifier.size;
+    const size_t tag_size = node->tag_size;
     event.element.tag.data = opentlv_document_node_bytes(node);
     event.element.tag.size = tag_size;
     if (kind == OPENTLV_EVENT_KIND_ELEMENT) {
@@ -121,16 +122,18 @@ OPENTLV_NODISCARD static opentlv_result_t measure(const opentlv_document_t *docu
                                                   const opentlv_fixed_format_t *format,
                                                   size_t *size)
 {
+    if (!document->header_size) {
+        return OPENTLV_ERR_UNSUPPORTED;
+    }
     size_t header;
     const opentlv_result_t result = opentlv_fixed_format_header_size(format, &header);
     if (result != OPENTLV_OK) {
         return result;
     }
-    if (format->identifier.size != document->format.identifier.size) {
+    if (format->identifier.size != document->home.fixed.identifier.size) {
         return OPENTLV_ERR_INVALID_TAG_SIZE;
     }
-    const size_t stored =
-        node ? opentlv_document_node_encoded_size(document, node) : document->size;
+    const size_t stored = node ? opentlv_document_node_encoded_size(node) : document->size;
     if (header >= document->header_size) {
         /*
          * Each descendant takes at least 1 + n bytes of a value whose
@@ -161,7 +164,7 @@ OPENTLV_NODISCARD static opentlv_result_t measure(const opentlv_document_t *docu
     size_t total = 0;
     const opentlv_document_node_t *root = node ? node : document->first;
     while (root) {
-        const size_t encoded = opentlv_document_node_encoded_size(document, root) -
+        const size_t encoded = opentlv_document_node_encoded_size(root) -
                                opentlv_document_subtree_nodes(root) * shrink;
         if (encoded - header > limit) {
             return OPENTLV_ERR_INVALID_LENGTH;

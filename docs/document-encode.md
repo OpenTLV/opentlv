@@ -1,7 +1,7 @@
 # Document encoding contracts
 
 Encoding turns an owned [Document](document.md), or one node and its
-descendants, back into Fixed TLV. `opentlv_document_measure` stores the size of
+descendants, into a selected wire format. `opentlv_document_measure` stores the size of
 the encoding. `opentlv_document_encode` writes it into a caller's buffer with
 the [Tree Writer](structural-io.md#writing-nested-elements), which frames
 every element. Both calls can use another length field than the
@@ -13,6 +13,38 @@ The `OpenTLV::document` target defines the functions.
 [Document Parsing, Builder and Serialization](https://github.com/OpenTLV/opentlv/issues/124)
 covers the other wire functions, described in the
 [import contracts](document-import.md).
+
+## Generic destinations
+
+`opentlv_document_measure_format` and `opentlv_document_encode_format`
+select all roots with a null node, or exactly one subtree with its handle.
+A null format selects the home encoding. Home measurement reads the cached
+extent in constant time. A copied Fixed descriptor matches by settings.
+Custom descriptors match by operations, capabilities and context identity.
+
+Call `opentlv_document_requirements` for the selection and destination.
+It returns counts in typed entries. Supply disjoint, aligned arrays through
+`opentlv_document_workspace_t`. A null workspace supplies zero entries.
+
+| Workspace member | Entries required |
+| --- | --- |
+| `measure_frames` | One per open constructed node for a different destination, zero for home. |
+| `constructed_sizes` | One `size_t` per selected constructed node for encoding to a different destination. |
+| `write_frames` | One `opentlv_write_frame_t` per open constructed node during encoding. |
+
+Measurement uses only the first array. General destination measurement
+visits children before parents, checking each stored identifier, kind and
+value length. Encoding also saves the child byte count of each container
+in preorder, then passes that count to the structural writer at BEGIN.
+The destination may exceed the home byte limit. It must support measured
+BEGIN, and the complete selection must fit its wire and native ranges.
+
+Short workspace returns `OPENTLV_ERR_DEPTH`. After successful preflight,
+short output returns `OPENTLV_ERR_BUFFER_TOO_SHORT` with the required count.
+Other failures preserve that count. These checks precede the first output
+write. Custom emitters must fulfill the post-measurement contract. Separate
+readers may measure or encode concurrently with disjoint scratch and output.
+The Fixed entry points below use their original workspace types.
 
 ## Module and headers
 
