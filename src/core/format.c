@@ -3,6 +3,7 @@
 
 #include "opentlv/core/format.h"
 #include "internal/fixed.h"
+#include "opentlv/core/detail/framing.h"
 #include "internal/validation.h"
 #include <string.h>
 
@@ -397,7 +398,7 @@ emit_checked(const opentlv_format_t *format, const opentlv_tag_t *tag, const ope
     const opentlv_result_t code =
         format->ops->emit(format->context, tag, kind, sizes, output, prefix, tail, trailer,
                           &prefix_written, &trailer_written);
-    if (code != OPENTLV_OK || prefix_written != prefix || trailer_written != trailer) {
+    if (OPENTLV_DETAIL_EMIT_FAILED(code, prefix_written, prefix, trailer_written, trailer)) {
         return OPENTLV_ERR_CALLBACK;
     }
     return OPENTLV_OK;

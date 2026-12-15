@@ -3,10 +3,7 @@
 
 #include "opentlv/io/writer/writer.h"
 #include "opentlv/core/compiler.h"
-#include "../../core/internal/fixed.h"
-#include "../internal/diagnostic.h"
-
-#include <string.h>
+#include "../../core/internal/fixed_writer.h"
 
 /* Both entry points supply a valid count pointer and a bounded output slice. */
 OPENTLV_NODISCARD static opentlv_result_t
@@ -31,14 +28,7 @@ write_element(uint8_t *data, size_t capacity, const opentlv_fixed_format_t *form
         return OPENTLV_ERR_BUFFER_TOO_SHORT;
     }
 
-    const size_t tag_size = element->tag.size;
-    /* Measurement proved the length fits its field, and the whole element fits here. */
-    opentlv_fixed_length_encode(format->length, element->value.size, data + tag_size);
-    memcpy(data, element->tag.data, tag_size);
-    if (element->value.size != 0) {
-        memcpy(data + tag_size + format->length.size, element->value.data,
-               (size_t)element->value.size);
-    }
+    opentlv_fixed_write_element(format, element, data);
     *written = required;
     return opentlv_diagnostic_report(diagnostic, OPENTLV_OK);
 }

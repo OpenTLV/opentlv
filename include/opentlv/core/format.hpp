@@ -138,6 +138,9 @@ public:
 
     template<format_capability Capabilities, typename Policy> result init(const Policy &&) = delete;
 
+    /** Immutable native descriptor for C interoperability. */
+    OPENTLV_NODISCARD const opentlv_format_t &native() const noexcept { return native_; }
+
     OPENTLV_NODISCARD bool supports(format_capability flags) const noexcept
     {
         const auto requested = static_cast<unsigned>(flags);

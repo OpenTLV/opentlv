@@ -5,8 +5,9 @@
 #include "fixtures.hpp"
 #include "structure.hpp"
 #include "timing.hpp"
-#include <opentlv/core/format.hpp>
+#include <opentlv/io/format_io.hpp>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdlib>
 #include <iostream>
@@ -121,6 +122,41 @@ bool check_generic_format()
         return false;
     }
     return true;
+}
+
+bool check_generic_io()
+{
+    const std::uint8_t input[] = {0x20, 2, 1, 0};
+    std::uint8_t output[sizeof input]{};
+    auto classify = [](opentlv::tag_view tag, opentlv::kind &kind) noexcept {
+        kind = tag.data[0] == 0x20 ? opentlv::kind::constructed : opentlv::kind::primitive;
+        return opentlv::result::ok;
+    };
+    const opentlv::classifier policy(classify);
+    opentlv::format settings;
+    opentlv::read_frame read_frame{};
+    opentlv::write_frame write_frame{};
+    opentlv::format_tree_reader reader;
+    opentlv::format_tree_writer writer;
+    opentlv::format_reader flat;
+    opentlv::format_writer sink;
+    opentlv::event item;
+    opentlv::decoded decoded;
+    constexpr auto ok = opentlv::result::ok;
+    bool valid = false;
+    const bool heap = allocated([&] {
+        valid = settings.init({{1}, {1, opentlv::byte_order::big_endian}}) == ok &&
+                flat.init(settings, {input, sizeof input}) == ok && flat.next(decoded) == ok &&
+                sink.init(settings, {output, sizeof output}) == ok &&
+                sink.write(decoded.element) == ok &&
+                reader.init(settings, {input, sizeof input}, &read_frame, 1, &policy) == ok &&
+                writer.init(settings, {output, sizeof output}, &write_frame, 1, &policy) == ok &&
+                reader.next(item) == ok && writer.write(item, item.element.value.size) == ok &&
+                reader.next(item) == ok && writer.write(item) == ok && reader.next(item) == ok &&
+                writer.write(item) == ok && writer.finish() == ok;
+    });
+    return valid && !heap && writer.position() == sizeof input &&
+           std::equal(input, input + sizeof input, output);
 }
 
 bool check_core_views()
@@ -361,7 +397,7 @@ int main()
         opentlv_allocation_active = 0;
         std::cerr << "Allocation controls failed: operator new could not allocate memory\n";
     }
-    if (!controls || !check_core_views() || !check_generic_format()) {
+    if (!controls || !check_core_views() || !check_generic_format() || !check_generic_io()) {
         return EXIT_FAILURE;
     }
     const auto cases = workloads();

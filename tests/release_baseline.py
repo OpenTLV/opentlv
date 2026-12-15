@@ -18,6 +18,7 @@ def abi_functions(directory, module):
 
 
 FORMAT_SIGNATURES = BASELINES.parent / "abi" / "format-functions.inc"
+IO_SIGNATURES = BASELINES.parent / "abi" / "format-io-functions.inc"
 
 
 def signature_names(path):
@@ -47,7 +48,8 @@ def check_additive():
 
 
 # Installed dependencies of header-only wrappers, outside the public API baseline.
-DETAIL_HEADERS = {"opentlv/io/detail/diagnostic_access.hpp"}
+DETAIL_HEADERS = {"opentlv/core/detail/framing.h", "opentlv/io/detail/format_io.h",
+                  "opentlv/io/detail/diagnostic_access.hpp"}
 
 
 def package_headers(include):
@@ -56,6 +58,7 @@ def package_headers(include):
                if path.is_file() and path.suffix in (".h", ".hpp")}
     expected = header_inventory(INVENTORY) | DETAIL_HEADERS | {
         "opentlv/core/format.h", "opentlv/core/format.hpp",
+        "opentlv/io/format_io.h", "opentlv/io/format_io.hpp",
     }
     if headers != expected:
         raise SystemExit(f"{include}: missing package headers {sorted(expected - headers)}, "

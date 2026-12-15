@@ -4,8 +4,9 @@ Link `OpenTLV::core` and include `<opentlv/core/format.h>` in C99 or
 `<opentlv/core/format.hpp>` in C++17. The six [C entry points](../tests/abi/format-functions.inc)
 construct a descriptor for Fixed TLV or a custom format, classify a raw
 identifier, decode one bounded element, measure its wire size and encode it.
-The released Fixed functions, IO cursors and Document use the specialized
-Fixed path. The [prototype measurements](format-performance.md) cover both paths.
+The [generic IO cursors](structural-io.md#generic-format-cursors) use the descriptor
+for flat and structural operations. The released Fixed entry points use the
+specialized Fixed operations. The [prototype measurements](format-performance.md) cover both paths.
 
 ## Decode a Fixed element in C99
 

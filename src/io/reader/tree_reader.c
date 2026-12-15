@@ -3,7 +3,7 @@
 
 #include "opentlv/io/reader/tree_reader.h"
 #include "opentlv/io/reader/reader.h"
-#include "../internal/diagnostic.h"
+#include "../../core/internal/diagnostic.h"
 
 /* Every cursor operation needs the input and, below its capacity, the workspace. */
 OPENTLV_NODISCARD static int missing_storage(const opentlv_tree_reader_t *reader)
