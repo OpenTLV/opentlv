@@ -117,6 +117,10 @@ public:
                                    std::optional<logical_size> value_size = std::nullopt,
                                    format_diagnostic *diagnostic = nullptr) noexcept
     {
+        if (item.kind != event_kind::begin && item.kind != event_kind::element &&
+            item.kind != event_kind::end) {
+            return from_c(opentlv_detail_report(diagnostic, OPENTLV_ERR_INVALID_ARG));
+        }
         const auto native = to_c(item);
         return from_c(opentlv_format_tree_writer_write(
             &cursor_, &native, value_size ? &*value_size : nullptr, diagnostic));

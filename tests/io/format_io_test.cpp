@@ -190,6 +190,17 @@ TEST(FormatIO, WriterPreflightsExtentsAndCanRetryFailedEvents)
     ASSERT_EQ(result::ok, writer.init(settings, {output.data(), 9}, &frame, 1));
     ASSERT_EQ(result::ok, writer.write(begin, 4));
     const auto open = output;
+    auto invalid = leaf;
+    invalid.kind = static_cast<event_kind>(4);
+    EXPECT_EQ(result::invalid_arg, writer.write(invalid, std::nullopt, &diag));
+    EXPECT_EQ(OPENTLV_ERR_INVALID_ARG, diag.result);
+    EXPECT_EQ(OPENTLV_DIAGNOSTIC_FIELD_NONE, diag.field);
+    EXPECT_FALSE(diag.has_offset);
+    EXPECT_FALSE(diag.has_required);
+    EXPECT_FALSE(diag.has_available);
+    EXPECT_EQ(4u, writer.position());
+    EXPECT_EQ(1u, writer.depth());
+    EXPECT_EQ(open, output);
     EXPECT_EQ(result::invalid_length, writer.write(end));
     EXPECT_EQ(result::invalid_arg, writer.finish());
     EXPECT_EQ(result::depth, writer.write(begin, 0));
@@ -442,6 +453,9 @@ TEST(FormatIO, RejectsNullArgumentsAndUninitializedCursors)
               opentlv_format_tree_writer_write(&writer, nullptr, nullptr, &diag));
     EXPECT_EQ(OPENTLV_ERR_INVALID_ARG, opentlv_format_tree_writer_finish(&writer));
     writer.output.format = settings;
+    const opentlv_event_t unknown_event{};
+    EXPECT_EQ(OPENTLV_ERR_INVALID_ARG,
+              opentlv_format_tree_writer_write(&writer, &unknown_event, nullptr, &diag));
     writer.depth = 1;
     EXPECT_EQ(OPENTLV_ERR_INVALID_ARG, opentlv_format_tree_writer_finish(&writer));
     writer.capacity = 1;
