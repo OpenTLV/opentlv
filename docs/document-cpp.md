@@ -11,7 +11,7 @@ and serialization of a whole document or a selected subtree.
 ## Generic formats
 
 The move-only `opentlv::document` owner accepts
-`opentlv_document_format_options_t` in its `create` and `parse` overloads.
+`opentlv_document_format_options_t` in `create_format` and the generic `parse` overload.
 Initialize the format member from `opentlv::format::native()`. Generic parse
 and wire-backed edits take a pointer and a count of `opentlv_read_frame_t`.
 Use `source_span` to read the presence and original extent of an imported node.

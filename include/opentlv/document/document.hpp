@@ -92,8 +92,8 @@ public:
         return from_c(status);
     }
 
-    OPENTLV_NODISCARD static result create(const opentlv_document_format_options_t &options,
-                                           document &out) noexcept
+    OPENTLV_NODISCARD static result create_format(const opentlv_document_format_options_t &options,
+                                                  document &out) noexcept
     {
         opentlv_document_t *tree = nullptr;
         const auto status = opentlv_document_create_format(&options, &tree);

@@ -89,6 +89,19 @@ class SymbolTables(unittest.TestCase):
             with self.subTest(output=output), patch("check_symbols.tool_output", return_value=output):
                 self.assertEqual(msvc_symbols(Path("library"), "link", shared), expected)
 
+    def test_msvc_vector_literal_requires_read_only_comdat(self):
+        literal = "__xmm@00000001000000010000000100000004"
+        archive = MSVC_ARCHIVE.replace("??_C@_07IPNMCAN@success@", literal).replace(
+            "14C machine (x86)", "8664 machine (x64)")
+        symbols = ("159 00000000 SECT65 notype       Static       | .rdata\n"
+                   "    Section length   10, #relocs    0, #linenums    0, checksum 3B826713, "
+                   "selection    2 (pick any)\n"
+                   f"15B 00000000 SECT65 notype       External     | {literal}\n")
+        for table, keep in ((symbols, False), (symbols.replace(".rdata", ".text"), True),
+                            (symbols.replace("15B 00000000 SECT65", "15B 00000000 SECT55"), True)):
+            with self.subTest(table=table), patch("check_symbols.tool_output", side_effect=[archive, table]):
+                self.assertEqual(literal in msvc_symbols(Path("lib"), "link", False), keep)
+
     def test_msvc_rejects_missing_truncated_or_malformed_tables(self):
         for output, shared in (
                 ("File Type: DLL", True), ("File Type: LIBRARY", False),

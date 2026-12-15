@@ -300,6 +300,14 @@ TEST_F(DocumentFormat, FixedWireEditsUseTheSurvivingAncestorsLengthLimit)
     EXPECT_EQ(OPENTLV_ERR_INVALID_TAG_SIZE,
               opentlv_document_insert_constructed_format(tree, nullptr, nullptr, &wrong_width,
                                                          frames, 2, &node));
+    const opentlv_element_t empty_container{{input, 1}, {}};
+    EXPECT_EQ(OPENTLV_ERR_DEPTH, opentlv_document_insert_constructed_format(
+                                     tree, inner, nullptr, &empty_container, frames, 2, &node));
+#if SIZE_MAX < OPENTLV_SIZE_MAX
+    const opentlv_element_t too_large{{input, 1}, {input, opentlv_size_t{SIZE_MAX} + 1}};
+    EXPECT_EQ(OPENTLV_ERR_NATIVE_SIZE, opentlv_document_insert_constructed_format(
+                                           tree, root, nullptr, &too_large, frames, 2, &node));
+#endif
     // The leaf fits the inner container exactly, but the outer value would be 257.
     std::vector<uint8_t> leaf(255, 0xab);
     leaf[0] = 1;
@@ -416,6 +424,207 @@ TEST_F(DocumentFormat, WireAndSemanticImportsRejectTheSameClassifierErrors)
     EXPECT_EQ(2u, heap.live.size());
 }
 
+TEST_F(DocumentFormat, RejectsInvalidEmitterResultsWithoutPublishingTheWrittenCount)
+{
+    enum class fault { callback, prefix, trailer };
+    struct faulty_profile : profile {
+        fault failure{};
+        result emit(tag_view, std::optional<kind>, const measurement &, mutable_byte_view prefix,
+                    mutable_byte_view trailer, size_t &lead, size_t &tail) const noexcept
+        {
+            lead = failure == fault::prefix ? 0 : prefix.size;
+            tail = failure == fault::trailer ? 0 : trailer.size;
+            return failure == fault::callback ? result::invalid_arg : result::ok;
+        }
+    };
+    const uint8_t primitive[] = {2, 0, 0xee};
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_parse_format(&options, primitive, sizeof primitive,
+                                                        nullptr, 0, &tree));
+    for (auto fault_case : {fault::callback, fault::prefix, fault::trailer}) {
+        faulty_profile broken;
+        broken.failure = fault_case;
+        format dest;
+        ASSERT_EQ(result::ok, dest.init<capabilities>(broken));
+        uint8_t output[sizeof primitive]{};
+        size_t written = 91;
+        EXPECT_EQ(OPENTLV_ERR_CALLBACK,
+                  opentlv_document_encode_format(tree, nullptr, &dest.native(), nullptr, output,
+                                                 sizeof output, &written));
+        EXPECT_EQ(91u, written);
+    }
+}
+
+TEST_F(DocumentFormat, ParseAndBuilderApplyTheFinalContainerFramingToTheSizeLimit)
+{
+    const uint8_t empty[] = {0x20, 0, 0xee};
+    const opentlv_event_t begin{OPENTLV_EVENT_KIND_BEGIN, 0, 0, {{empty, 1}, {}}};
+    const opentlv_event_t end{OPENTLV_EVENT_KIND_END, 0, 0, {}};
+    options.max_size = sizeof empty - 1;
+    EXPECT_EQ(OPENTLV_ERR_LIMIT,
+              opentlv_document_parse_format(&options, empty, sizeof empty, frames, 2, &tree));
+    EXPECT_EQ(nullptr, tree);
+    EXPECT_TRUE(heap.live.empty());
+    opentlv_document_builder_t *builder = nullptr;
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_builder_create_format(&options, &builder));
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_builder_add_source(builder, &begin, nullptr));
+    EXPECT_EQ(OPENTLV_ERR_LIMIT, opentlv_document_builder_add_source(builder, &end, nullptr));
+    EXPECT_EQ(OPENTLV_ERR_INVALID_ARG, opentlv_document_builder_finish(builder, &tree));
+    EXPECT_EQ(nullptr, tree);
+    opentlv_document_builder_destroy(builder);
+    EXPECT_TRUE(heap.live.empty());
+    options.max_size = sizeof empty;
+    ASSERT_EQ(OPENTLV_OK,
+              opentlv_document_parse_format(&options, empty, sizeof empty, frames, 2, &tree));
+    location(first(), 0, sizeof empty);
+}
+
+TEST_F(DocumentFormat, ADecodablePrimitiveCanBeUnrepresentableInItsHomeEncoding)
+{
+    struct restricted : profile {
+        result measure(tag_view tag, logical_size value, std::optional<kind> role,
+                       measurement &out) const noexcept
+        {
+            if (role == kind::primitive && value == 0)
+                return result::invalid_length;
+            return profile::measure(tag, value, role, out);
+        }
+    };
+    static const restricted codec;
+    format home_format;
+    ASSERT_EQ(result::ok, home_format.init<capabilities>(codec));
+    options.format = home_format.native();
+    const uint8_t empty[] = {2, 0, 0xee};
+    EXPECT_EQ(OPENTLV_ERR_INVALID_LENGTH,
+              opentlv_document_parse_format(&options, empty, sizeof empty, nullptr, 0, &tree));
+    EXPECT_TRUE(heap.live.empty());
+    opentlv_document_builder_t *builder = nullptr;
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_builder_create_format(&options, &builder));
+    opentlv_event_t event{OPENTLV_EVENT_KIND_ELEMENT, 0, 0, {{empty, 1}, {}}};
+    EXPECT_EQ(OPENTLV_ERR_INVALID_LENGTH,
+              opentlv_document_builder_add_source(builder, &event, nullptr));
+    event.element.value = {empty, 1};
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_builder_add_source(builder, &event, nullptr));
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_builder_finish(builder, &tree));
+    opentlv_document_builder_destroy(builder);
+    size_t size = 0;
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_measure_format(tree, nullptr, nullptr, nullptr, &size));
+    EXPECT_EQ(4u, size);
+}
+
+TEST_F(DocumentFormat, BuilderAndSemanticImportValidateTagsBeforePublishing)
+{
+    options.classifier = {[](void *, const opentlv_tag_t *, opentlv_kind_t *kind) {
+                              *kind = OPENTLV_KIND_CONSTRUCTED;
+                              return OPENTLV_OK;
+                          },
+                          nullptr};
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_create_format(&options, &tree));
+    opentlv_document_builder_t *builder = nullptr;
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_builder_create_format(&options, &builder));
+    const auto requests = heap.requests;
+    const uint8_t wide[] = {0x81, 1};
+    const opentlv_tag_t tags[] = {{nullptr, 1}, {nullptr, 0}, {wide, 1}, {wide, 2}};
+    const opentlv_result_t expected[] = {OPENTLV_ERR_NULL_ARG, OPENTLV_ERR_INVALID_TAG_SIZE,
+                                         OPENTLV_ERR_INVALID_TAG_SIZE, OPENTLV_ERR_INVALID_ARG};
+    for (size_t i = 0; i < std::size(tags); ++i) {
+        const opentlv_element_t element{tags[i], {}};
+        const opentlv_event_t begin{OPENTLV_EVENT_KIND_BEGIN, 0, 0, element};
+        EXPECT_EQ(expected[i], opentlv_document_builder_add_source(builder, &begin, nullptr));
+        EXPECT_EQ(expected[i], opentlv_document_insert_constructed_format(
+                                   tree, nullptr, nullptr, &element, nullptr, 0, nullptr));
+    }
+    EXPECT_EQ(requests, heap.requests);
+    const opentlv_element_t valid{{wire, 1}, {}};
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_insert_constructed_format(tree, nullptr, nullptr, &valid,
+                                                                     nullptr, 0, nullptr));
+    const opentlv_event_t begin{OPENTLV_EVENT_KIND_BEGIN, 0, 0, valid};
+    const opentlv_event_t end{OPENTLV_EVENT_KIND_END, 0, 0, {}};
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_builder_add(builder, &begin));
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_builder_add(builder, &end));
+    opentlv_document_t *built = nullptr;
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_builder_finish(builder, &built));
+    opentlv_document_builder_destroy(builder);
+    opentlv_document_destroy(built);
+}
+
+TEST_F(DocumentFormat, DiscardsAStagedLeafWhenItsParentOrDocumentCannotGrow)
+{
+    const uint8_t input[] = {0x20, 3, 1, 0, 0xee, 0xee};
+    const uint8_t small[] = {2, 0, 0xee};
+    std::array<uint8_t, 255> large{};
+    large[0] = 2;
+    large[1] = 252;
+    large.back() = 0xee;
+    // The staged large leaf occupies 256 bytes in its home encoding.
+    options.max_size = 256;
+    ASSERT_EQ(OPENTLV_OK,
+              opentlv_document_parse_format(&options, input, sizeof input, frames, 2, &tree));
+    const auto root = first(), old = first(root);
+    const auto live = heap.live;
+    const opentlv_document_node_t *out = old;
+    EXPECT_EQ(OPENTLV_ERR_INVALID_LENGTH,
+              opentlv_document_insert_subtree_format(tree, root, nullptr, large.data(),
+                                                     large.size(), nullptr, 0, &out));
+    // The same staged leaf is representable as a root, but the existing roots occupy six bytes.
+    EXPECT_EQ(OPENTLV_ERR_LIMIT,
+              opentlv_document_insert_subtree_format(tree, nullptr, nullptr, large.data(),
+                                                     large.size(), nullptr, 0, &out));
+    EXPECT_EQ(OPENTLV_ERR_INVALID_ARG,
+              opentlv_document_insert_subtree_format(tree, old, nullptr, small, sizeof small,
+                                                     nullptr, 0, &out));
+    EXPECT_EQ(OPENTLV_ERR_INVALID_ARG,
+              opentlv_document_insert_subtree_format(tree, nullptr, old, small, sizeof small,
+                                                     nullptr, 0, &out));
+    EXPECT_EQ(OPENTLV_ERR_NULL_ARG,
+              opentlv_document_insert_subtree_format(tree, root, nullptr, nullptr, sizeof small,
+                                                     nullptr, 0, &out));
+    EXPECT_EQ(old, out);
+    EXPECT_EQ(old, first(root));
+    EXPECT_EQ(live, heap.live);
+    uint64_t revision;
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_revision(tree, &revision));
+    EXPECT_EQ(0u, revision);
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_insert_subtree_format(tree, root, nullptr, small,
+                                                                 sizeof small, nullptr, 0, &out));
+    EXPECT_NE(old, out);
+}
+
+TEST_F(DocumentFormat, ReplacesANestedWireSubtreeBetweenSurvivingSiblings)
+{
+    const uint8_t input[] = {0x20, 10, 1, 0, 0xee, 0x81, 1, 0, 0xee, 3, 0, 0xee, 0xee};
+    options.max_size = 32;
+    options.max_nodes = 6;
+    ASSERT_EQ(OPENTLV_OK,
+              opentlv_document_parse_format(&options, input, sizeof input, frames, 2, &tree));
+    const auto root = first(), earlier = first(root);
+    const opentlv_tag_t tag{input + 5, 2};
+    const opentlv_document_node_t *middle = nullptr, *later = nullptr;
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_find_child(tree, root, nullptr, &tag, &middle));
+    ASSERT_NE(nullptr, middle);
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_next_sibling(tree, middle, &later));
+    ASSERT_NE(nullptr, later);
+    const opentlv_element_t container{{input, 1}, {input + 2, 7}};
+    const opentlv_document_node_t *replacement = middle;
+    EXPECT_EQ(OPENTLV_ERR_NULL_ARG, opentlv_document_replace_constructed_format(
+                                        tree, middle, &container, nullptr, 1, &replacement));
+    EXPECT_EQ(middle, replacement);
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_replace_constructed_format(tree, middle, &container,
+                                                                      nullptr, 0, &replacement));
+    EXPECT_EQ(earlier, first(root));
+    const opentlv_document_node_t *next = nullptr;
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_next_sibling(tree, earlier, &next));
+    EXPECT_EQ(replacement, next);
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_prev_sibling(tree, later, &next));
+    EXPECT_EQ(replacement, next);
+    location(later, 9, 3);
+    const opentlv_element_t empty{{input, 1}, {}};
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_replace_constructed_format(tree, replacement, &empty,
+                                                                      nullptr, 0, &replacement));
+    size_t size = 0;
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_measure_format(tree, root, nullptr, nullptr, &size));
+    EXPECT_EQ(13u, size);
+}
+
 TEST_F(DocumentFormat, ReadsConcurrentlyWithIndependentWorkspaces)
 {
     ASSERT_EQ(OPENTLV_OK,
@@ -509,6 +718,64 @@ TEST_F(DocumentFormat, ComparesFixedConfigurationsByValueForSelectedSubtrees)
     EXPECT_EQ(OPENTLV_ERR_INVALID_TAG_SIZE,
               opentlv_document_measure_format(tree, node, &dest.native(), nullptr, &size));
     EXPECT_EQ(2u, calls);
+}
+
+TEST_F(DocumentFormat, PlansForDifferentCapabilitiesOnTheSameCallbackTable)
+{
+    ASSERT_EQ(OPENTLV_OK,
+              opentlv_document_parse_format(&options, wire, sizeof wire, frames, 2, &tree));
+    opentlv_format_t destination{};
+    ASSERT_EQ(OPENTLV_OK, opentlv_format_init(
+                              &destination,
+                              options.format.capabilities &
+                                  ~static_cast<unsigned>(OPENTLV_FORMAT_CAPABILITY_STRUCTURAL_READ),
+                              options.format.ops, options.format.context));
+    opentlv_document_requirements_t need{};
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_requirements(tree, nullptr, &destination, &need));
+    EXPECT_EQ(2u, need.measure_frames);
+    EXPECT_EQ(2u, need.constructed_sizes);
+    EXPECT_EQ(2u, need.write_frames);
+    opentlv_document_measure_frame_t sums[2]{};
+    const opentlv_document_workspace_t work{sums, 2, nullptr, 0, nullptr, 0};
+    size_t size = 0;
+    ASSERT_EQ(OPENTLV_OK,
+              opentlv_document_measure_format(tree, nullptr, &destination, &work, &size));
+    EXPECT_EQ(13u, size);
+}
+
+TEST_F(DocumentFormat, RefusesAnOverflowingParentBeforePublishingAnInsertedChild)
+{
+    struct padded_profile : profile {
+        result measure(tag_view tag, logical_size value, std::optional<kind> role,
+                       measurement &out) const noexcept
+        {
+            out = {tag.size, value, role == kind::primitive ? SIZE_MAX / 2 : 0};
+            return result::ok;
+        }
+    } padding;
+    format descriptor;
+    constexpr auto readable = format_capability::decode | format_capability::classify |
+                              format_capability::measure | format_capability::structural_read;
+    ASSERT_EQ(result::ok, descriptor.init<readable>(padding));
+    options.format = descriptor.native();
+    options.max_size = SIZE_MAX;
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_create_format(&options, &tree));
+    const opentlv_element_t container{{wire, 1}, {}};
+    const uint8_t bytes[] = {2, 0, 0xee};
+    const opentlv_element_t leaf{{bytes, 1}, {}};
+    const opentlv_document_node_t *root = nullptr, *child = nullptr;
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_insert(tree, nullptr, nullptr, &container, &root));
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_insert(tree, root, nullptr, &leaf, &child));
+    const auto *out = root;
+    EXPECT_EQ(OPENTLV_ERR_OVERFLOW, opentlv_document_insert(tree, root, nullptr, &leaf, &out));
+    EXPECT_EQ(OPENTLV_ERR_OVERFLOW,
+              opentlv_document_insert_subtree_format(tree, root, nullptr, bytes, sizeof bytes,
+                                                     nullptr, 0, &out));
+    EXPECT_EQ(root, out);
+    EXPECT_EQ(child, first(root));
+    uint64_t revision;
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_revision(tree, &revision));
+    EXPECT_EQ(2u, revision);
 }
 
 TEST_F(DocumentFormat, RejectsAnOverflowingDestinationSequenceBeforePublishingSize)
@@ -647,6 +914,9 @@ TEST_F(DocumentFormat, RejectsInvalidImportsAndForeignHandlesWithoutChangingOutp
     EXPECT_EQ(OPENTLV_ERR_INVALID_ARG,
               opentlv_document_requirements(tree, foreign, nullptr, &need));
     EXPECT_EQ(OPENTLV_ERR_NULL_ARG, opentlv_document_requirements(tree, nullptr, nullptr, nullptr));
+    const opentlv_format_t uninitialized{};
+    EXPECT_EQ(OPENTLV_ERR_INVALID_ARG,
+              opentlv_document_measure_format(tree, nullptr, &uninitialized, nullptr, &size));
     EXPECT_EQ(OPENTLV_ERR_NULL_ARG,
               opentlv_document_measure_format(tree, nullptr, nullptr, nullptr, nullptr));
     EXPECT_EQ(OPENTLV_ERR_INVALID_ARG,
@@ -693,6 +963,8 @@ TEST_F(DocumentFormat, RejectsConflictingSemanticClassificationBeforeAllocation)
     uint64_t revision;
     ASSERT_EQ(OPENTLV_OK, opentlv_document_revision(tree, &revision));
     EXPECT_EQ(0u, revision);
+    const opentlv_element_t agreed{{wire + 12, 1}, {}};
+    ASSERT_EQ(OPENTLV_OK, opentlv_document_insert(tree, nullptr, nullptr, &agreed, nullptr));
 }
 
 TEST_F(DocumentFormat, ParseReleasesEveryPartialTreeAndPreservesAnExistingOutput)
@@ -743,6 +1015,12 @@ TEST_F(DocumentFormat, ChecksEveryWorkspaceArrayAndPreservesShortOutput)
     for (size_t *capacity : {&work.measure_capacity, &work.size_capacity, &work.write_capacity}) {
         *capacity = 1;
         EXPECT_EQ(OPENTLV_ERR_DEPTH,
+                  opentlv_document_encode_format(tree, nullptr, &dest.native(), &work,
+                                                 output.data(), output.size(), &size));
+        EXPECT_EQ(99u, size);
+        EXPECT_EQ(sentinel, output);
+        *capacity = SIZE_MAX;
+        EXPECT_EQ(OPENTLV_ERR_OVERFLOW,
                   opentlv_document_encode_format(tree, nullptr, &dest.native(), &work,
                                                  output.data(), output.size(), &size));
         EXPECT_EQ(99u, size);

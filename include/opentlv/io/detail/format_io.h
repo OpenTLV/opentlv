@@ -5,6 +5,7 @@
 #define OPENTLV_IO_DETAIL_FORMAT_IO_H
 
 #include "opentlv/io/format_io.h"
+#if !defined(OPENTLV_LINKED_FORMAT_IO) || defined(OPENTLV_DEFINE_FORMAT_IO)
 #include <string.h>
 
 #ifdef __cplusplus
@@ -73,7 +74,7 @@ opentlv_detail_decode_at(const opentlv_format_reader_t *input, size_t limit,
     return code;
 }
 
-OPENTLV_NODISCARD OPENTLV_DETAIL_IO_INLINE opentlv_result_t
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t
 opentlv_format_reader_init(opentlv_format_reader_t *reader, const uint8_t *data, size_t size,
                            const opentlv_format_t *format)
 {
@@ -89,7 +90,7 @@ opentlv_format_reader_init(opentlv_format_reader_t *reader, const uint8_t *data,
     return code;
 }
 
-OPENTLV_NODISCARD OPENTLV_DETAIL_IO_INLINE opentlv_result_t opentlv_format_reader_next(
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t opentlv_format_reader_next(
     opentlv_format_reader_t *reader, opentlv_decoded_t *item, opentlv_format_diagnostic_t *diag)
 {
     if (!reader) {
@@ -102,7 +103,7 @@ OPENTLV_NODISCARD OPENTLV_DETAIL_IO_INLINE opentlv_result_t opentlv_format_reade
     return code;
 }
 
-OPENTLV_NODISCARD OPENTLV_DETAIL_IO_INLINE opentlv_result_t opentlv_format_tree_reader_init(
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t opentlv_format_tree_reader_init(
     opentlv_format_tree_reader_t *reader, const uint8_t *data, size_t size,
     const opentlv_format_t *format, const opentlv_classifier_t *classifier,
     opentlv_read_frame_t *frames, size_t capacity)
@@ -121,7 +122,7 @@ OPENTLV_NODISCARD OPENTLV_DETAIL_IO_INLINE opentlv_result_t opentlv_format_tree_
     return code;
 }
 
-OPENTLV_NODISCARD OPENTLV_DETAIL_IO_INLINE opentlv_result_t opentlv_format_tree_reader_next(
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t opentlv_format_tree_reader_next(
     opentlv_format_tree_reader_t *reader, opentlv_event_t *event, opentlv_format_diagnostic_t *diag)
 {
     if (!reader || !event || (!reader->frames && reader->capacity)) {
@@ -188,7 +189,7 @@ OPENTLV_NODISCARD OPENTLV_DETAIL_IO_INLINE opentlv_result_t opentlv_format_tree_
     return OPENTLV_OK;
 }
 
-OPENTLV_NODISCARD OPENTLV_DETAIL_IO_INLINE opentlv_result_t
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t
 opentlv_format_tree_reader_skip(opentlv_format_tree_reader_t *reader)
 {
     if (!reader) {
@@ -201,7 +202,7 @@ opentlv_format_tree_reader_skip(opentlv_format_tree_reader_t *reader)
     return OPENTLV_OK;
 }
 
-OPENTLV_NODISCARD OPENTLV_DETAIL_IO_INLINE opentlv_result_t opentlv_format_writer_init(
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t opentlv_format_writer_init(
     opentlv_format_writer_t *writer, uint8_t *data, size_t capacity, const opentlv_format_t *format)
 {
     if (!writer || (!data && capacity)) {
@@ -216,7 +217,7 @@ OPENTLV_NODISCARD OPENTLV_DETAIL_IO_INLINE opentlv_result_t opentlv_format_write
     return code;
 }
 
-OPENTLV_NODISCARD OPENTLV_DETAIL_IO_INLINE opentlv_result_t
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t
 opentlv_format_writer_write(opentlv_format_writer_t *writer, const opentlv_element_t *element,
                             opentlv_format_diagnostic_t *diag)
 {
@@ -238,7 +239,7 @@ opentlv_format_writer_write(opentlv_format_writer_t *writer, const opentlv_eleme
     return code;
 }
 
-OPENTLV_NODISCARD OPENTLV_DETAIL_IO_INLINE opentlv_result_t opentlv_format_tree_writer_init(
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t opentlv_format_tree_writer_init(
     opentlv_format_tree_writer_t *writer, uint8_t *data, size_t capacity,
     const opentlv_format_t *format, const opentlv_classifier_t *classifier,
     opentlv_write_frame_t *frames, size_t frame_capacity)
@@ -298,7 +299,7 @@ opentlv_detail_close_frame(opentlv_format_tree_writer_t *writer)
     return OPENTLV_OK;
 }
 
-OPENTLV_NODISCARD OPENTLV_DETAIL_IO_INLINE opentlv_result_t opentlv_format_tree_writer_write(
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t opentlv_format_tree_writer_write(
     opentlv_format_tree_writer_t *writer, const opentlv_event_t *event,
     const opentlv_size_t *value_size, opentlv_format_diagnostic_t *diag)
 {
@@ -402,7 +403,7 @@ OPENTLV_NODISCARD OPENTLV_DETAIL_IO_INLINE opentlv_result_t opentlv_format_tree_
     return opentlv_detail_report(diag, OPENTLV_OK);
 }
 
-OPENTLV_NODISCARD OPENTLV_DETAIL_IO_INLINE opentlv_result_t
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t
 opentlv_format_tree_writer_finish(const opentlv_format_tree_writer_t *writer)
 {
     const opentlv_result_t code = opentlv_detail_writer_state(writer);
@@ -415,4 +416,5 @@ opentlv_format_tree_writer_finish(const opentlv_format_tree_writer_t *writer)
 #ifdef __cplusplus
 }
 #endif
+#endif /* cursor definitions */
 #endif /* OPENTLV_IO_DETAIL_FORMAT_IO_H */

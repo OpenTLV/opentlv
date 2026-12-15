@@ -60,14 +60,11 @@ opentlv_result_t opentlv_document_create_format(const opentlv_document_format_op
         !(options->format.capabilities & OPENTLV_FORMAT_CAPABILITY_CLASSIFY)) {
         return OPENTLV_ERR_NULL_ARG;
     }
-    size_t header_size = 0;
-    if (options->format.capabilities & OPENTLV_FORMAT_CAPABILITY_UNMEASURED_BEGIN) {
-        const opentlv_result_t result =
-            opentlv_fixed_format_header_size(&options->format.fixed, &header_size);
-        if (result != OPENTLV_OK) {
-            return result;
-        }
-    }
+    /* Fixed initialization already checked this sum before publishing the descriptor. */
+    const size_t header_size =
+        options->format.capabilities & OPENTLV_FORMAT_CAPABILITY_UNMEASURED_BEGIN
+            ? options->format.fixed.identifier.size + options->format.fixed.length.size
+            : 0;
     if ((options->flags & ~(uint32_t)OPENTLV_DOCUMENT_FLAG_SOURCE_LOCATIONS) != 0) {
         return OPENTLV_ERR_INVALID_ARG;
     }

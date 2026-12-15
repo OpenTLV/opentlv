@@ -6,7 +6,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from release_baseline import DOCUMENT_SIGNATURES, FORMAT_SIGNATURES, INVENTORY, abi_functions, check_additive, signature_names
+from release_baseline import DOCUMENT_SIGNATURES, FORMAT_SIGNATURES, IO_SIGNATURES, INVENTORY, abi_functions, check_additive, signature_names
 
 
 def tool_output(*command):
@@ -86,6 +86,18 @@ def msvc_symbols(library, linker, shared):
     if not shared:
         # MSVC places pooled string literals in the archive index as COMDATs.
         names = [name for name in names if not name.startswith("??_C@")]
+        if any(re.fullmatch(r"__xmm@[0-9a-fA-F]{32}", name) for name in names):
+            # MSVC can place a 16-byte vector literal in the public archive index.
+            # Confirm a read-only, pick-any data section before accepting the entry.
+            symbols = tool_output(linker, "/dump", "/nologo", "/symbols", library)
+            literals = set(re.findall(
+                r"(?m)^[^\n]* (SECT[0-9A-Fa-f]+) +notype +Static +\| \.rdata[ \t]*\n"
+                r"[ \t]+Section length +10, #relocs +0, #linenums +0, checksum [0-9A-Fa-f]+, "
+                r"selection +2 \(pick any\)[ \t]*\n"
+                r"[0-9A-Fa-f]+ +00000000 +\1 +notype +External +\| (__xmm@[0-9a-fA-F]{32})[ \t]*$",
+                symbols))
+            verified = {name for _, name in literals}
+            names = [name for name in names if name not in verified]
         if "14C machine (x86)" in output:
             names = [name[1:] if name.startswith("_") else name for name in names]
     return set(names)
@@ -125,8 +137,8 @@ def check_symbols(prefix, shared, build):
     msvc = windows and Path(tools.get("LINKER", "")).name.lower() == "link.exe"
 
     check_additive()
-    for module in ("core", "io", "document"):
-        expected = abi_functions(INVENTORY, module)
+    for module in ("core", "io", "format_io", "document"):
+        expected = signature_names(IO_SIGNATURES) if module == "format_io" else abi_functions(INVENTORY, module)
         if module == "document":
             expected |= signature_names(DOCUMENT_SIGNATURES)
         if module == "core":

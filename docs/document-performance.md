@@ -18,18 +18,37 @@ alternate-format encoding inside its GDB allocation window and checks every
 output byte. [Behavioral tests](../tests/document/format_test.cpp),
 [allocation probe](../benchmarks/allocation_probe.cpp).
 
-The following Fixed C99 workloads used the repository's
-`opentlv_document_callgrind` driver on Linux x86-64 with GCC 15.2.0,
-`-O2 -DNDEBUG -march=x86-64 -mtune=generic` and Valgrind 3.26.0.
-Each count repeated exactly in two runs with `--collect-atstart=no`.
-The static Document archive was 49,730 bytes in this build.
+### Fixed TLV comparison for PR #216
 
-| Workload under `document/c99/v1/` | Instructions | Published reference below |
-| --- | ---: | ---: |
-| `parse/flat64` | 40,224 | 37,008 |
-| `measure/chain4` | 156 | 153 |
-| `encode/chain4` | 3,087 | 3,087 |
-| `encode-selected/chain4` | 2,511 | 2,510 |
+The base (`c065e81`) and the candidate with compiled generic IO used the
+same Linux x86-64 host, GCC 15.2.0, Ninja, disabled IPO and
+`-O2 -DNDEBUG -march=x86-64 -mtune=generic`. Each revision's
+`opentlv_document_callgrind` driver validated the resulting document.
+Two Valgrind 3.26.0 runs with `--collect-atstart=no` produced identical
+instruction counts for each workload.
+
+| Workload under `document/c99/v1/` | Base Ir | Candidate Ir | Change |
+| --- | ---: | ---: | ---: |
+| `parse/flat64` | 37,008 | 40,187 | +3,179 (+8.6%) |
+| `measure/chain4` | 153 | 156 | +3 |
+| `encode/chain4` | 3,087 | 3,087 | 0 |
+| `encode-selected/chain4` | 2,510 | 2,511 | +1 |
+
+The Document allocator recorded 65 requests during `parse/flat64` on
+both revisions. Peak requested storage grew from 4,560 to 5,608 bytes.
+For `encode/chain4`, the prepared document held 477 and 581 bytes
+respectively. Encoding requested zero additional blocks on both revisions.
+
+| Library file sizes on Linux x86-64 (bytes) | Base static | Candidate static | Base shared | Candidate shared |
+| --- | ---: | ---: | ---: | ---: |
+| Core | 19,402 | 19,402 | 20,992 | 20,992 |
+| Fixed IO | 15,012 | 15,012 | 21,064 | 21,064 |
+| Compiled generic IO | ? | 8,276 | ? | 20,544 |
+| Document | 25,660 | 43,420 | 30,280 | 44,232 |
+| **All library files** | **60,074** | **86,110** | **72,336** | **106,832** |
+
+The table measures unstripped Release build artifacts before installation.
+The protected flat IO benchmarks have their own [performance baseline](performance-baseline.md).
 
 ## Fixed Document reference
 
@@ -134,5 +153,8 @@ deltas. Each revision directory retains the validated workload lists, raw
 Google Benchmark samples, repeated Callgrind dumps, per-section size reports
 and effective build settings. The driver requires matching build settings
 and metric sets, complete timing repetitions and repeatable instruction
-counts. Document and structural timing, instruction counts and footprint
+counts. The driver includes the compiled generic IO library in the Document
+footprint where present. It verifies the additional target's flags against
+the Fixed IO target and accounts for its Document link dependency when
+comparing build settings. Document and structural timing, instruction counts and footprint
 are observations with no new regression budget.

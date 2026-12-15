@@ -153,6 +153,11 @@ language enabled. A C++ project can use the same targets with module headers
 such as `<opentlv/io/writer/writer.hpp>` and `<opentlv/io/reader/tree_reader.hpp>`
 or the umbrella `<opentlv/tlv.hpp>`.
 
+Generic cursor users can link `OpenTLV::format_io` to share the compiled
+implementation used by Document. The target selects the linked declarations
+in both C99 and C++17. Linking only `OpenTLV::io` keeps the generic cursor
+definitions in the headers.
+
 ### Use Document from an installed package
 
 Place the [C++17 example](examples/document.cpp) beside this `CMakeLists.txt` and use

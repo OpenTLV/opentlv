@@ -257,7 +257,12 @@ old subtree had already been removed, so replacing a node in a full
 document succeeds when the new node is no larger. The element may borrow the
 old node's bytes. The document copies them before releasing anything.
 
-Erasing never allocates, calls the classifier or fails for a valid handle.
+Erasing uses no allocation and makes no classifier calls. In a Fixed TLV
+document it succeeds for any valid node handle. For a custom format, the
+document measures the surviving ancestors before releasing the subtree. If
+an ancestor cannot represent its new value or the result exceeds a document
+limit, erasure returns the error and preserves the tree, revision, handles and
+borrowed views.
 Insertion and replacement call the classifier once, before allocating.
 
 ### Atomic failure

@@ -39,7 +39,8 @@ in preorder, then passes that count to the structural writer at BEGIN.
 The destination may exceed the home byte limit. It must support measured
 BEGIN, and the complete selection must fit its wire and native ranges.
 
-Short workspace returns `OPENTLV_ERR_DEPTH`. After successful preflight,
+A supplied capacity whose array size exceeds `SIZE_MAX` returns
+`OPENTLV_ERR_OVERFLOW`. Short workspace returns `OPENTLV_ERR_DEPTH`. After successful preflight,
 short output returns `OPENTLV_ERR_BUFFER_TOO_SHORT` with the required count.
 Other failures preserve that count. These checks precede the first output
 write. Custom emitters must fulfill the post-measurement contract. Separate
@@ -56,6 +57,7 @@ The encoding header includes `opentlv/document/document.h` and Core headers
 only. Formats and frames are Core types, so a consumer compiles the header
 without IO. Encoding calls the Tree Writer, which the `OpenTLV::document`
 library links from `OpenTLV::io`, as it does the Tree Reader for import.
+Generic import and encoding use the cursors in `OpenTLV::format_io`.
 The C umbrella `<opentlv/tlv.h>` does not include the encoding header.
 
 ## Example

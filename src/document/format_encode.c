@@ -45,7 +45,7 @@ static void advance(traversal_t *walk)
 
 static int is_home(const opentlv_format_t *home, const opentlv_format_t *dest)
 {
-    if (!dest || dest == home) {
+    if (!dest) {
         return 1;
     }
     if (dest->ops != home->ops || dest->capabilities != home->capabilities) {
@@ -69,7 +69,44 @@ static opentlv_result_t selection(const opentlv_document_t *document,
     if (opentlv_document_node_foreign(document, node)) {
         return OPENTLV_ERR_INVALID_ARG;
     }
-    return opentlv_detail_require_capability(dest ? dest : &document->home, capability);
+    const opentlv_format_t *format = dest ? dest : &document->home;
+    if (!format->ops) {
+        return OPENTLV_ERR_INVALID_ARG;
+    }
+    return format->capabilities & capability ? OPENTLV_OK : OPENTLV_ERR_UNSUPPORTED;
+}
+
+static opentlv_result_t checked_counts(opentlv_document_requirements_t counts,
+                                       opentlv_document_requirements_t *out)
+{
+    if (counts.write_frames > SIZE_MAX / sizeof(opentlv_write_frame_t) ||
+        counts.measure_frames > SIZE_MAX / sizeof(opentlv_document_measure_frame_t) ||
+        counts.constructed_sizes > SIZE_MAX / sizeof(size_t)) {
+        return OPENTLV_ERR_OVERFLOW;
+    }
+    *out = counts;
+    return OPENTLV_OK;
+}
+
+static opentlv_document_requirements_t count_selection(const opentlv_document_t *document,
+                                                       const opentlv_document_node_t *node,
+                                                       const opentlv_format_t *format)
+{
+    opentlv_document_requirements_t counts = {0, 0, 0};
+    const int home = is_home(&document->home, format);
+    for (traversal_t walk = start(document, node); walk.node; advance(&walk)) {
+        if (walk.closing || walk.node->kind != OPENTLV_KIND_CONSTRUCTED) {
+            continue;
+        }
+        if (walk.depth >= counts.write_frames) {
+            counts.write_frames = walk.depth + 1;
+        }
+        if (!home) {
+            ++counts.constructed_sizes;
+        }
+    }
+    counts.measure_frames = home ? 0 : counts.write_frames;
+    return counts;
 }
 
 opentlv_result_t opentlv_document_requirements(const opentlv_document_t *document,
@@ -85,27 +122,7 @@ opentlv_result_t opentlv_document_requirements(const opentlv_document_t *documen
     if (result != OPENTLV_OK) {
         return result;
     }
-    opentlv_document_requirements_t counts = {0, 0, 0};
-    const int home = is_home(&document->home, format);
-    for (traversal_t walk = start(document, node); walk.node; advance(&walk)) {
-        if (walk.closing || walk.node->kind != OPENTLV_KIND_CONSTRUCTED) {
-            continue;
-        }
-        if (walk.depth >= counts.write_frames) {
-            counts.write_frames = walk.depth + 1;
-        }
-        if (!home) {
-            ++counts.constructed_sizes;
-        }
-    }
-    counts.measure_frames = home ? 0 : counts.write_frames;
-    if (counts.write_frames > SIZE_MAX / sizeof(opentlv_write_frame_t) ||
-        counts.measure_frames > SIZE_MAX / sizeof(opentlv_document_measure_frame_t) ||
-        counts.constructed_sizes > SIZE_MAX / sizeof(size_t)) {
-        return OPENTLV_ERR_OVERFLOW;
-    }
-    *requirements = counts;
-    return OPENTLV_OK;
+    return checked_counts(count_selection(document, node, format), requirements);
 }
 
 static const opentlv_document_workspace_t empty_workspace = {NULL, 0, NULL, 0, NULL, 0};
@@ -125,7 +142,7 @@ static opentlv_result_t plan(const opentlv_document_t *document,
         const opentlv_document_node_t *node = walk.node;
         size_t value = node->value_size;
         if (node->kind == OPENTLV_KIND_CONSTRUCTED) {
-            if (!work->measure_frames) {
+            if (walk.depth >= work->measure_capacity) {
                 return OPENTLV_ERR_DEPTH;
             }
             opentlv_document_measure_frame_t *frame = &work->measure_frames[walk.depth];
@@ -172,16 +189,18 @@ static opentlv_result_t prepare(const opentlv_document_t *document,
     if (result != OPENTLV_OK) {
         return result;
     }
-    if (encode || !is_home(&document->home, format)) {
-        opentlv_document_requirements_t counts;
-        const opentlv_result_t query =
-            opentlv_document_requirements(document, node, format, &counts);
-        if (query != OPENTLV_OK) {
-            return query;
-        }
-        if (work->measure_capacity < counts.measure_frames ||
-            (encode && (work->write_capacity < counts.write_frames ||
-                        work->size_capacity < counts.constructed_sizes))) {
+    const opentlv_document_requirements_t supplied = {work->measure_capacity,
+                                                      encode ? work->size_capacity : 0,
+                                                      encode ? work->write_capacity : 0};
+    opentlv_document_requirements_t available;
+    const opentlv_result_t limits = checked_counts(supplied, &available);
+    if (limits != OPENTLV_OK) {
+        return limits;
+    }
+    if (encode) {
+        const opentlv_document_requirements_t counts = count_selection(document, node, format);
+        if (available.write_frames < counts.write_frames ||
+            available.constructed_sizes < counts.constructed_sizes) {
             return OPENTLV_ERR_DEPTH;
         }
     }

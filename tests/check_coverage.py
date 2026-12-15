@@ -26,6 +26,7 @@ INLINE_HEADERS = {"include/opentlv/core/detail/framing.h", "include/opentlv/io/d
 
 def read_profiles(build, gcov, version):
     by_source = defaultdict(list)
+    compiled_cursors = False
     for notes in sorted(build.rglob("*.gcno")):
         if not notes.with_suffix(".gcda").is_file():
             raise SystemExit(f"Missing execution counts for {notes.name}")
@@ -39,12 +40,20 @@ def read_profiles(build, gcov, version):
             if ROOT / "src" not in path.parents and path not in {ROOT / header for header in INLINE_HEADERS}:
                 continue
             name = path.relative_to(ROOT).as_posix()
-            by_source[name].append((notes.relative_to(build).as_posix(), entry))
+            unit = notes.relative_to(build).as_posix()
+            by_source[name].append((unit, entry))
+            if name == "include/opentlv/io/detail/format_io.h" and unit.endswith("/src/io/format_io.c.gcno"):
+                compiled_cursors = bool(entry["functions"])
     expected = {path.relative_to(ROOT).as_posix() for path in (ROOT / "src").rglob("*.c")}
+    # The C instantiation unit emits its executable lines in the installed implementation header.
+    if not compiled_cursors:
+        raise SystemExit("Missing compiled Format IO cursor implementation")
+    if "src/io/format_io.c" not in by_source:
+        expected.remove("src/io/format_io.c")
     expected.update(INLINE_HEADERS)
     expected.update({"src/core/internal/fixed.h", "src/core/internal/fixed_reader.h", "src/core/internal/fixed_writer.h",
                      "src/core/internal/diagnostic.h", "src/core/internal/validation.h",
-                     "src/document/internal/storage.h", "src/document/internal/import.h"})
+                     "src/document/internal/storage.h"})
     missing = sorted(expected - by_source.keys())
     unexpected = sorted(by_source.keys() - expected)
     if missing or unexpected:

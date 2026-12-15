@@ -119,7 +119,11 @@ public:
     {
         if (item.kind != event_kind::begin && item.kind != event_kind::element &&
             item.kind != event_kind::end) {
-            return from_c(opentlv_detail_report(diagnostic, OPENTLV_ERR_INVALID_ARG));
+            if (diagnostic) {
+                *diagnostic = {};
+                diagnostic->result = OPENTLV_ERR_INVALID_ARG;
+            }
+            return result::invalid_arg;
         }
         const auto native = to_c(item);
         return from_c(opentlv_format_tree_writer_write(

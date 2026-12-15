@@ -145,6 +145,8 @@ released v0.1.0 header, and every released function under its name in the
 [rename map](../tests/baselines/v0.2.0/renames.h). For static archives, GNU `nm` reports
 externally defined symbols. The MSVC check reads the archive's public symbol index and skips
 compiler-generated entries for pooled string literals (`??_C@` COMDATs). For
+`__xmm@` vector literals it also verifies the 16-byte read-only COMDAT in
+the COFF symbol table. For
 shared ELF libraries, the check uses `objdump -p` to identify loader entries
 by address and reports them separately. An extra symbol, a missing name, or
 a function in the wrong library fails the comparison. Fixture tests exercise
