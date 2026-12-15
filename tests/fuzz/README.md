@@ -1,8 +1,8 @@
-# Fixed TLV fuzz tests
+# Wire-format fuzz tests
 
 From the repository root, build the standalone test project with Clang 18,
 Clang++, compiler-rt (libFuzzer, ASan and UBSan), CMake, Ninja and Python 3.
-The production C sources and all five harnesses receive sanitizer and coverage
+The production C sources and all six harnesses receive sanitizer and coverage
 instrumentation. Only the fuzz executables link the libFuzzer driver. The
 flat reader and writer harnesses are C99. The Tree Reader and Tree Writer
 harnesses are C++17, so that they can use the integration tests'
@@ -18,13 +18,18 @@ The runner first replays each checked-in seed. It then gives each target a
 fresh writable corpus, a fixed random seed of 31 and a 30-second mutation
 budget. Inputs are limited to 1,024 bytes, each invocation has a five-second
 timeout, and the process RSS limit is 512 MiB. The harnesses also enforce
-the input bound when a file is supplied directly. The five mutation budgets
-add up to two minutes and thirty seconds.
+the input bound when a file is supplied directly. The six mutation budgets
+add up to three minutes.
 
 ## Seed corpus
 
 Files in each `corpus/` subdirectory are raw bytes. The examples are literal
 test vectors independent of the production encoder.
+
+`fuzz_ber` takes the wire bytes directly. Seeds cover the Unbind envelope,
+private tag 128, a long-form length and a child crossing the parent boundary.
+It checks exact flat re-encoding of each complete root, then relays accepted
+structural events with measured BEGIN and an eight-frame depth bound.
 
 | Target | Input layout | Checked-in examples |
 | --- | --- | --- |

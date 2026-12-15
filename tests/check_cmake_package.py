@@ -109,7 +109,7 @@ def check_consumers(work, location, include_root, shared, mode="find_package", d
                       f"-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE={consumer / 'bin'}",
                       *options, c_only=(language == "C"))
         expected = {"core-consumer", "io-consumer", "tree-consumer", "document-consumer",
-                    "linked-format-io-consumer"}
+                    "linked-format-io-consumer", "ber-consumer"}
         if language == "C":
             expected.add("format-io-consumer")
         if language == "CXX":

@@ -102,28 +102,39 @@ bool check_controls()
     return true;
 }
 
-bool check_generic_format()
+template<std::size_t N, typename Init>
+bool check_format_round_trip(const std::uint8_t (&input)[N], std::size_t prefix, Init initialize)
 {
-    const std::uint8_t input[] = {0, 0x85, 1, 0xaa};
-    std::uint8_t output[sizeof input]{};
+    std::uint8_t output[N]{};
     opentlv::format format;
     opentlv::decoded decoded;
     opentlv::measurement sizes{};
     std::size_t written = 0;
     bool valid = false;
     const bool heap = allocated([&] {
-        valid =
-            format.init({{2}, {1, opentlv::byte_order::big_endian}}) == opentlv::result::ok &&
-            format.decode({input, sizeof input}, decoded) == opentlv::result::ok &&
-            format.measure(decoded.element.tag, decoded.element.value.size, sizes) ==
-                opentlv::result::ok &&
-            format.encode(decoded.element, {output, sizeof output}, written) == opentlv::result::ok;
+        valid = initialize(format) == opentlv::result::ok &&
+                format.decode({input, N}, decoded) == opentlv::result::ok &&
+                format.measure(decoded.element.tag, decoded.element.value.size, sizes) ==
+                    opentlv::result::ok &&
+                format.encode(decoded.element, {output, N}, written) == opentlv::result::ok;
     });
-    if (heap || !valid || sizes.prefix != 3 || written != sizeof input || output[3] != input[3]) {
-        std::cerr << "Generic Fixed format failed its allocation or round-trip check\n";
+    if (heap || !valid || sizes.prefix != prefix || written != N ||
+        !std::equal(std::begin(input), std::end(input), output)) {
+        std::cerr << "Generic format failed its allocation or round-trip check\n";
         return false;
     }
     return true;
+}
+
+bool check_generic_format()
+{
+    const std::uint8_t fixed[] = {0, 0x85, 1, 0xaa};
+    const std::uint8_t ber[5 + 128] = {0xdf, 0x81, 0, 0x81, 0x80};
+    return check_format_round_trip(fixed, 3,
+                                   [](opentlv::format &f) {
+                                       return f.init({{2}, {1, opentlv::byte_order::big_endian}});
+                                   }) &&
+           check_format_round_trip(ber, 5, [](opentlv::format &f) { return f.init_ber(); });
 }
 
 bool check_generic_document()

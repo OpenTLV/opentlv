@@ -29,10 +29,10 @@ lifetimes, reading and writing streams, nested elements, and using
 diagnostics to locate a partial field or size a write. The
 [naming conventions](NAMING.md) explain how C and C++ names are formed.
 
-OpenTLV supports fixed-width tag and length fields with opaque payloads.
-Variable-width field encodings, automatic nested decoding, schemas, queries,
-EMV processing, bindings for other languages, and single-file amalgamation
-are outside the Fixed TLV Foundation.
+OpenTLV supports Fixed TLV and a [bounded definite-length BER profile](docs/ber.md).
+The BER profile preserves identifier octets, classifies containers from the
+constructed bit and supports values up to 65,535 octets. Link `OpenTLV::ber`
+to select it for flat IO, structural IO or Document.
 
 The [generic format contract](docs/generic-format-contract.md) defines the
 format operations used by Core, IO and Document. A custom format can supply

@@ -59,7 +59,7 @@ set_target_properties(opentlv_document_fixture PROPERTIES
 option(OPENTLV_TEST_COVERAGE "Measure Core, IO and Document across all contract tests with GCC" OFF)
 if(OPENTLV_TEST_COVERAGE)
     # The fixture's copy of the storage helpers is measured like the library's.
-    foreach(target IN ITEMS opentlv_core opentlv_io opentlv_format_io opentlv_document opentlv_document_fixture)
+    foreach(target IN ITEMS opentlv_core opentlv_ber opentlv_io opentlv_format_io opentlv_document opentlv_document_fixture)
         # The concurrent Document readers execute instrumented library code.
         target_compile_options(${target} PRIVATE -O0 --coverage -fprofile-update=atomic)
         target_link_options(${target} PRIVATE --coverage)
@@ -129,6 +129,7 @@ add_executable(opentlv_document_tests
 target_link_libraries(opentlv_document_tests PRIVATE opentlv_document_fixture)
 
 add_executable(opentlv_integration_tests
+    integration/ber_test.cpp
     integration/document_model_test.cpp
     integration/document_wire_test.cpp
     integration/encode_test.cpp
@@ -143,10 +144,10 @@ add_executable(opentlv_integration_tests
 # The Document tests run beside the wire round trips. They compare Document
 # editing and wire import with their models, encoding with the reference
 # writer, and the wire functions together with literal vectors and a tree model.
-target_link_libraries(opentlv_integration_tests PRIVATE OpenTLV::document)
+target_link_libraries(opentlv_integration_tests PRIVATE OpenTLV::document OpenTLV::ber)
 add_subdirectory(abi)
 
-foreach(target IN ITEMS opentlv_core opentlv_io opentlv_format_io opentlv_document opentlv_document_fixture)
+foreach(target IN ITEMS opentlv_core opentlv_ber opentlv_io opentlv_format_io opentlv_document opentlv_document_fixture)
     opentlv_strict_compile_options(${target} C)
 endforeach()
 

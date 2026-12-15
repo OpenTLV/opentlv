@@ -18,6 +18,7 @@ def abi_functions(directory, module):
 
 
 FORMAT_SIGNATURES = BASELINES.parent / "abi" / "format-functions.inc"
+BER_SIGNATURES = BASELINES.parent / "abi" / "ber-functions.inc"
 DOCUMENT_SIGNATURES = BASELINES.parent / "abi" / "document-format-functions.inc"
 IO_SIGNATURES = BASELINES.parent / "abi" / "format-io-functions.inc"
 
@@ -58,7 +59,7 @@ def package_headers(include):
     headers = {path.relative_to(include).as_posix() for path in include.rglob("*")
                if path.is_file() and path.suffix in (".h", ".hpp")}
     expected = header_inventory(INVENTORY) | DETAIL_HEADERS | {
-        "opentlv/core/format.h", "opentlv/core/format.hpp",
+        "opentlv/core/format.h", "opentlv/core/format.hpp", "opentlv/core/formats/ber.h",
         "opentlv/io/format_io.h", "opentlv/io/format_io.hpp",
     }
     if headers != expected:

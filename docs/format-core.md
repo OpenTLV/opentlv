@@ -8,6 +8,9 @@ The [generic IO cursors](structural-io.md#generic-format-cursors) use the descri
 for flat and structural operations. The released Fixed entry points use the
 specialized Fixed operations. The [prototype measurements](format-performance.md) cover both paths.
 
+The [bounded definite-length BER profile](ber.md) supplies a descriptor with
+intrinsic classification and variable-width framing through `OpenTLV::ber`.
+
 ## Decode a Fixed element in C99
 
 ```c
