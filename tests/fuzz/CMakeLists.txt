@@ -15,7 +15,7 @@ add_compile_options(-fsanitize=fuzzer-no-link,address,undefined
                     -fno-sanitize-recover=all -fno-omit-frame-pointer)
 add_subdirectory(../.. opentlv EXCLUDE_FROM_ALL)
 
-foreach(suite IN ITEMS reader writer tree_reader tree_writer document)
+foreach(suite IN ITEMS reader writer tree_reader tree_writer document ber)
     set(target fuzz_${suite})
     if(suite MATCHES "^tree_" OR suite STREQUAL "document")
         # These harnesses reuse the C++17 integration test models.
@@ -29,6 +29,8 @@ foreach(suite IN ITEMS reader writer tree_reader tree_writer document)
     endif()
     if(suite STREQUAL "document")
         target_link_libraries(${target} PRIVATE OpenTLV::document)
+    elseif(suite STREQUAL "ber")
+        target_link_libraries(${target} PRIVATE OpenTLV::ber OpenTLV::format_io)
     else()
         target_link_libraries(${target} PRIVATE OpenTLV::io)
     endif()

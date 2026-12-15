@@ -71,6 +71,7 @@ asserts its expected behavior.
 | `opentlv_fixed_length_write` | `WireLayouts/FixedLength.MeasuresAndWritesExactlyOneField/LittleEndian3` |
 | `opentlv_format_init` | `GenericFormat.ValidatesCapabilitiesAndPreservesPreviousDescriptor` |
 | `opentlv_format_init_fixed` | `GenericFormat.FixedDescriptorOwnsWidthsAndMatchesEveryLengthEncoding` |
+| `opentlv_format_init_ber` | `Ber.IdentifierAndLengthBoundaries` |
 | `opentlv_format_decode` | `GenericFormat.BoundsTagLengthValueAndTrailerBeforePublication` |
 | `opentlv_format_classify` | `GenericFormat.BoundsTagLengthValueAndTrailerBeforePublication` |
 | `opentlv_format_measure` | `GenericFormat.FixedLogicalAndNativeLimitsPreserveOutputs` |

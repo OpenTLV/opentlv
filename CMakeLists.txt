@@ -26,6 +26,8 @@ add_library(opentlv_core
 )
 # CMake 3.15 rejects C++ compile features when the consumer enables only C.
 target_compile_features(opentlv_core INTERFACE "$<$<BOOL:$<CXX_COMPILER_ID>>:cxx_std_17>")
+add_library(opentlv_ber src/core/ber.c)
+target_link_libraries(opentlv_ber PUBLIC opentlv_core)
 add_library(opentlv_io
     src/io/reader/reader.c
     src/io/reader/tree_reader.c
@@ -48,7 +50,7 @@ add_library(opentlv_document
 )
 target_link_libraries(opentlv_document PUBLIC opentlv_core PRIVATE opentlv_io opentlv_format_io)
 
-foreach(module IN ITEMS core io format_io document)
+foreach(module IN ITEMS core ber io format_io document)
     set(target opentlv_${module})
     add_library(OpenTLV::${module} ALIAS ${target})
     set_target_properties(${target} PROPERTIES
@@ -81,10 +83,10 @@ endforeach()
 
 # Resolve shared module dependencies beside the installed libraries.
 if(BUILD_SHARED_LIBS AND UNIX AND NOT APPLE)
-    set_target_properties(opentlv_io opentlv_format_io opentlv_document PROPERTIES INSTALL_RPATH "$ORIGIN")
+    set_target_properties(opentlv_ber opentlv_io opentlv_format_io opentlv_document PROPERTIES INSTALL_RPATH "$ORIGIN")
 endif()
 
-install(TARGETS opentlv_core opentlv_io opentlv_format_io opentlv_document EXPORT OpenTLVTargets
+install(TARGETS opentlv_core opentlv_ber opentlv_io opentlv_format_io opentlv_document EXPORT OpenTLVTargets
     ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
     LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"

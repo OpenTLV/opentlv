@@ -6,6 +6,7 @@
 
 #include "opentlv/core/bytes.hpp"
 #include "opentlv/core/format.h"
+#include "opentlv/core/formats/ber.h"
 #include "opentlv/core/formats/fixed.hpp"
 #include "opentlv/core/length.hpp"
 #include "opentlv/core/structure.hpp"
@@ -122,6 +123,12 @@ template<format_capability Capabilities, typename Policy> struct format_policy {
  */
 class format {
 public:
+    /** Select the bounded definite-length BER profile. Link OpenTLV::ber. */
+    OPENTLV_NODISCARD result init_ber() noexcept
+    {
+        return from_c(opentlv_format_init_ber(&native_));
+    }
+
     OPENTLV_NODISCARD result init(const fixed_format &settings) noexcept
     {
         const auto fixed = to_c(settings);

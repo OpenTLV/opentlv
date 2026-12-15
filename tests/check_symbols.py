@@ -6,7 +6,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from release_baseline import DOCUMENT_SIGNATURES, FORMAT_SIGNATURES, IO_SIGNATURES, INVENTORY, abi_functions, check_additive, signature_names
+from release_baseline import BER_SIGNATURES, DOCUMENT_SIGNATURES, FORMAT_SIGNATURES, IO_SIGNATURES, INVENTORY, abi_functions, check_additive, signature_names
 
 
 def tool_output(*command):
@@ -137,8 +137,10 @@ def check_symbols(prefix, shared, build):
     msvc = windows and Path(tools.get("LINKER", "")).name.lower() == "link.exe"
 
     check_additive()
-    for module in ("core", "io", "format_io", "document"):
-        if module == "format_io":
+    for module in ("core", "ber", "io", "format_io", "document"):
+        if module == "ber":
+            expected = signature_names(BER_SIGNATURES)
+        elif module == "format_io":
             expected = {name.replace("opentlv_format_", "opentlv_linked_format_", 1)
                         for name in signature_names(IO_SIGNATURES)}
         else:
