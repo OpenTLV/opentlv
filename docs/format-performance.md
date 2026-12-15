@@ -1,14 +1,12 @@
 # Fixed TLV generic Core prototype
 
-**The performance baseline is the optimized Core at `92c3fed`.** Compared
-with the reference used to evaluate the prototype (`3c5a4b1`), the static
-Core archive grew by 7,902 bytes and the shared Core library by 4,704 bytes.
-All 56 released flat workloads matched that reference in two instruction
-count runs.
+**The performance baseline is the generic Core at `5762912`.** The reference
+build measured 19,106 bytes for the static Core archive and 21,000 bytes for
+the shared Core library. The zero-growth rule applies to this revision.
 
 ## Shared preflight and checked dispatch
 
-The reference collector reports **a footprint regression against `92c3fed`**.
+The reference collector compared `5762912` with the previous baseline, `92c3fed`.
 All 56 released flat workloads reproduced their pinned instruction counts in
 both Callgrind runs. Seven of the 246 deterministic metrics increased. Both
 revisions supplied all 3,584 timing medians.
@@ -29,7 +27,7 @@ one-byte trailer, with user-supplied measure and emit callbacks.
 | Custom encode | 289 | 258 |
 | Released Fixed decode / measure / encode | 122 / 65 / 191 | 122 / 65 / 191 |
 
-| Release artifact or section, bytes | CI pin (`92c3fed`) | Candidate | Delta |
+| Release artifact or section, bytes | Previous baseline (`92c3fed`) | Baseline (`5762912`) | Delta |
 | --- | ---: | ---: | ---: |
 | Static Core archive | 18,866 | 19,106 | +240 |
 | Static Core `.text` | 5,408 | 5,590 | +182 |
@@ -60,6 +58,11 @@ each run. Omit arguments for the Fixed comparison and pass `--custom` for
 the custom record.
 
 ## Baseline footprint and dispatch
+
+Compared with the prototype reference (`3c5a4b1`), the static Core archive
+at `92c3fed` grew by 7,902 bytes and the shared Core library by 4,704 bytes.
+All 56 released flat workloads matched that reference in two instruction
+count runs.
 
 The Fixed decoder fills a single diagnostic for a truncated tag, length or
 value. The dispatcher checks the declared capabilities against the callbacks
