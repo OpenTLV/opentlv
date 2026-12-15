@@ -5,7 +5,7 @@
 #define OPENTLV_DOCUMENT_DOCUMENT_HPP
 
 #include "opentlv/core/bytes.hpp"
-#include "opentlv/core/formats/fixed.hpp"
+#include "opentlv/core/format.hpp"
 #include "opentlv/core/structure.hpp"
 #include "opentlv/document/encode.h"
 #include "opentlv/document/import.h"
@@ -86,6 +86,30 @@ public:
         opentlv_document_t *tree = nullptr;
         const auto status = opentlv_document_parse(&options, input.data, input.size, frames.data,
                                                    frames.size, &tree);
+        if (status == OPENTLV_OK) {
+            out.tree_.reset(tree);
+        }
+        return from_c(status);
+    }
+
+    OPENTLV_NODISCARD static result create_format(const opentlv_document_format_options_t &options,
+                                                  document &out) noexcept
+    {
+        opentlv_document_t *tree = nullptr;
+        const auto status = opentlv_document_create_format(&options, &tree);
+        if (status == OPENTLV_OK) {
+            out.tree_.reset(tree);
+        }
+        return from_c(status);
+    }
+
+    OPENTLV_NODISCARD static result parse(const opentlv_document_format_options_t &options,
+                                          byte_view input, opentlv_read_frame_t *frames,
+                                          std::size_t capacity, document &out) noexcept
+    {
+        opentlv_document_t *tree = nullptr;
+        const auto status = opentlv_document_parse_format(&options, input.data, input.size, frames,
+                                                          capacity, &tree);
         if (status == OPENTLV_OK) {
             out.tree_.reset(tree);
         }
@@ -199,6 +223,12 @@ public:
         return call(opentlv_document_source_location, node.node_, &out);
     }
 
+    OPENTLV_NODISCARD result source_span(const_document_node node,
+                                         opentlv_document_source_span_t &out) const noexcept
+    {
+        return call(opentlv_document_source_span, node.node_, &out);
+    }
+
     /** Insert before a sibling, or append when before is null. A null parent selects roots. */
     OPENTLV_NODISCARD result insert(document_node parent, document_node before,
                                     const element_view &element,
@@ -265,6 +295,58 @@ public:
         const auto native = to_c(format);
         return call(opentlv_document_encode, node.node_, &native, output.data, output.size,
                     frames.data, frames.size, &written);
+    }
+
+    OPENTLV_NODISCARD result insert_constructed(document_node parent, document_node before,
+                                                const element_view &element,
+                                                opentlv_read_frame_t *frames, std::size_t capacity,
+                                                document_node *out = nullptr) noexcept
+    {
+        const auto native = to_c(element);
+        return call(opentlv_document_insert_constructed_format, parent.node_, before.node_, &native,
+                    frames, capacity, output_node(out));
+    }
+
+    OPENTLV_NODISCARD result replace_constructed(document_node node, const element_view &element,
+                                                 opentlv_read_frame_t *frames, std::size_t capacity,
+                                                 document_node *out = nullptr) noexcept
+    {
+        const auto native = to_c(element);
+        return call(opentlv_document_replace_constructed_format, node.node_, &native, frames,
+                    capacity, output_node(out));
+    }
+
+    OPENTLV_NODISCARD result insert_subtree(document_node parent, document_node before,
+                                            byte_view input, opentlv_read_frame_t *frames,
+                                            std::size_t capacity,
+                                            document_node *out = nullptr) noexcept
+    {
+        return call(opentlv_document_insert_subtree_format, parent.node_, before.node_, input.data,
+                    input.size, frames, capacity, output_node(out));
+    }
+
+    OPENTLV_NODISCARD result requirements(const_document_node node, const format *dest,
+                                          opentlv_document_requirements_t &out) const noexcept
+    {
+        return call(opentlv_document_requirements, node.node_, dest ? &dest->native() : nullptr,
+                    &out);
+    }
+
+    OPENTLV_NODISCARD result measure(const_document_node node, const format *dest,
+                                     const opentlv_document_workspace_t *workspace,
+                                     std::size_t &size) const noexcept
+    {
+        return call(opentlv_document_measure_format, node.node_, dest ? &dest->native() : nullptr,
+                    workspace, &size);
+    }
+
+    OPENTLV_NODISCARD result encode(const_document_node node, const format *dest,
+                                    mutable_byte_view output,
+                                    const opentlv_document_workspace_t *workspace,
+                                    std::size_t &written) const noexcept
+    {
+        return call(opentlv_document_encode_format, node.node_, dest ? &dest->native() : nullptr,
+                    workspace, output.data, output.size, &written);
     }
 
 private:

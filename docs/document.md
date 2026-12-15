@@ -1,6 +1,6 @@
 # Document contracts
 
-A Document is an owned, mutable tree of Fixed TLV nodes. It holds copies of
+A Document is an owned, mutable tree of TLV nodes. It holds copies of
 every tag and primitive payload, so nothing it returns borrows the caller's
 input. Nodes keep the order in which they were inserted, and duplicate tags
 are allowed. The caller chooses the wire format, the tag classification
@@ -17,13 +17,28 @@ Use it from an embedded build or with the [installed Document target](../README.
 The [runnable C99 example](../examples/document.c) parses a buffer, erases
 the second root and encodes the surviving roots in order.
 
-Wire import, encoding, queries, schemas and other wire formats are outside
-this contract. [Document Parsing, Builder and Serialization](https://github.com/OpenTLV/opentlv/issues/124)
-connects the tree to the [Tree Reader and Tree Writer](structural-io.md).
-The [Document import contracts](document-import.md) define how a document is
-parsed from Fixed TLV input or built from structural events, and the
-[Document encoding contracts](document-encode.md) how it is measured and
-encoded.
+## Home format and editing
+
+`opentlv_document_create_format` takes `opentlv_document_format_options_t`.
+Supply an initialized descriptor with logical measurement. A format with
+intrinsic classification can use a zero-initialized classifier. If both
+classifiers accept a tag, their kinds must agree. Keep the custom operation
+table and context alive and immutable throughout the document's lifetime.
+
+Each node owns its exact identifier length and octets. Lookup compares both
+and visits duplicates in sibling order. A constructed node caches the sum of
+its children's complete home encodings. An edit replaces the old contribution
+at each ancestor and measures its new prefix, value and trailer. A one-byte
+payload change can therefore change the document size by several bytes.
+The final root sequence must fit `max_size`. An unrepresentable ancestor
+can reject an erase as well as an insert or replacement. Failure preserves
+the revision, every surviving view and all links.
+
+The same navigation and semantic editing calls serve both options records.
+The Fixed options and format-specific sizing rules below apply to
+`opentlv_document_create`. Generic wire operations and caller-owned scratch
+are described in [Document import](document-import.md#generic-import) and
+[Document encoding](document-encode.md#generic-destinations).
 
 ## Module and headers
 
@@ -242,7 +257,12 @@ old subtree had already been removed, so replacing a node in a full
 document succeeds when the new node is no larger. The element may borrow the
 old node's bytes. The document copies them before releasing anything.
 
-Erasing never allocates, calls the classifier or fails for a valid handle.
+Erasing uses no allocation and makes no classifier calls. In a Fixed TLV
+document it succeeds for any valid node handle. For a custom format, the
+document measures the surviving ancestors before releasing the subtree. If
+an ancestor cannot represent its new value or the result exceeds a document
+limit, erasure returns the error and preserves the tree, revision, handles and
+borrowed views.
 Insertion and replacement call the classifier once, before allocating.
 
 ### Atomic failure
@@ -273,8 +293,7 @@ Insertion and replacement check, in this order:
 5. `OPENTLV_ERR_DEPTH` for a constructed node at a depth of `max_depth` or more.
 6. `OPENTLV_ERR_INVALID_LENGTH` when the outermost ancestor's value would no
    longer fit the length field, or `OPENTLV_ERR_OVERFLOW` when an ancestor's
-   encoded size would exceed `SIZE_MAX`. The outermost ancestor has the
-   longest value, so one check covers every ancestor, as in the Tree Writer.
+   encoded size would exceed `SIZE_MAX`. Each ancestor must fit the configured field.
 7. `OPENTLV_ERR_LIMIT` when the live nodes would exceed `max_nodes`, then when
    the document's encoding would exceed `max_size`. An encoding longer than
    `SIZE_MAX` exceeds every `max_size`.
@@ -327,16 +346,15 @@ The document enforces these limits on every mutation:
   A primitive node can be a child of any constructed node. A Tree Reader
   or Tree Writer with `max_depth` frames can therefore traverse the whole
   document.
-- **Wire lengths.** Every tag has the format's width. Every primitive
-  payload, and every constructed node's encoded children, fits the length
-  field. The document can always be encoded in its own format.
+- **Wire lengths.** Every tag, kind and home value length must be representable.
+  For Fixed TLV this includes the configured tag width and length-field range.
 - **Nodes and size.** The live nodes and the document's encoding stay within
   `max_nodes` and `max_size`.
 
 The document adds sizes with checked arithmetic. A payload count must fit
 `size_t`, and every encoded size must fit `size_t`, before anything is
-allocated. Each header occupies at least two bytes, so `max_size` also
-bounds the number of nodes.
+committed. Each prefix contains at least one identifier byte, so `max_size`
+also bounds the number of nodes.
 
 Insertion and replacement take time proportional to the new node's depth
 plus the bytes copied. Erasing takes time proportional to the node's depth
@@ -383,8 +401,8 @@ checks every declared function signature against the
 checks the same signatures, the callback types, the new result values and
 the record layouts on x86 and x64. `CoreResult` checks the categories and
 messages of `OPENTLV_ERR_ALLOCATION` and `OPENTLV_ERR_LIMIT` in C and C++17. In C99
-the check also compiles the Document sources with only the Core and Document
-headers and the Core sources, so Document cannot include IO.
+the check also compiles the Document sources with public headers and without
+private IO sources.
 
 The `document` CTest suite checks creation, destruction and the revision
 through the public functions, with the default allocator and a counting

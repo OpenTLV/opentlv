@@ -13,7 +13,7 @@
 #include <stdint.h>
 
 /** @file
- * @brief Build or edit an owned document from complete Fixed TLV input or
+ * @brief Build or edit an owned document from complete framed input or
  * build one from structural events.
  * @ingroup document
  */
@@ -29,8 +29,8 @@ typedef struct opentlv_document_builder opentlv_document_builder_t;
  * call that imported it. A zero size means that the node has no location.
  */
 typedef struct {
-    size_t offset; /**< First tag byte, relative to the start of that input. */
-    size_t size;   /**< Header and declared value bytes. */
+    size_t offset; /**< First framing byte, relative to the start of that input. */
+    size_t size;   /**< Complete original extent including trailing framing. */
 } opentlv_document_source_location_t;
 
 #ifdef __cplusplus
@@ -196,6 +196,56 @@ opentlv_document_builder_finish(opentlv_document_builder_t *builder, opentlv_doc
 OPENTLV_NODISCARD OPENTLV_DOCUMENT_API opentlv_result_t opentlv_document_source_location(
     const opentlv_document_t *document, const opentlv_document_node_t *node,
     opentlv_document_source_location_t *location);
+
+/** Historical start and complete encoded extent. An absent observation has
+ * present equal to zero and a zeroed location.
+ */
+typedef struct opentlv_document_source_span {
+    int present;
+    opentlv_document_source_location_t location;
+} opentlv_document_source_span_t;
+
+OPENTLV_NODISCARD OPENTLV_DOCUMENT_API opentlv_result_t opentlv_document_source_span(
+    const opentlv_document_t *document, const opentlv_document_node_t *node,
+    opentlv_document_source_span_t *source);
+
+/** Parse complete roots with a generic structural reader. Frames are exclusive
+ * scratch for the call, one per open constructed node. The tree owns its bytes.
+ */
+OPENTLV_NODISCARD OPENTLV_DOCUMENT_API opentlv_result_t opentlv_document_parse_format(
+    const opentlv_document_format_options_t *options, const uint8_t *data, size_t size,
+    opentlv_read_frame_t *frames, size_t capacity, opentlv_document_t **document);
+
+/** Import exactly one complete home-format element. Source offsets start at data. */
+OPENTLV_NODISCARD OPENTLV_DOCUMENT_API opentlv_result_t opentlv_document_insert_subtree_format(
+    opentlv_document_t *document, const opentlv_document_node_t *parent,
+    const opentlv_document_node_t *before, const uint8_t *data, size_t size,
+    opentlv_read_frame_t *frames, size_t capacity, const opentlv_document_node_t **node);
+
+/** Import an owned constructed tag and the children encoded in its value.
+ * The semantic root has no source span. Child offsets start at value.data.
+ * The supplied workspace covers constructed descendants only.
+ */
+OPENTLV_NODISCARD OPENTLV_DOCUMENT_API opentlv_result_t opentlv_document_insert_constructed_format(
+    opentlv_document_t *document, const opentlv_document_node_t *parent,
+    const opentlv_document_node_t *before, const opentlv_element_t *element,
+    opentlv_read_frame_t *frames, size_t capacity, const opentlv_document_node_t **node);
+
+OPENTLV_NODISCARD OPENTLV_DOCUMENT_API opentlv_result_t opentlv_document_replace_constructed_format(
+    opentlv_document_t *document, const opentlv_document_node_t *node,
+    const opentlv_element_t *element, opentlv_read_frame_t *frames, size_t capacity,
+    const opentlv_document_node_t **replacement);
+
+OPENTLV_NODISCARD OPENTLV_DOCUMENT_API opentlv_result_t opentlv_document_builder_create_format(
+    const opentlv_document_format_options_t *options, opentlv_document_builder_t **builder);
+
+/** Submit an event with its original complete wire span, or null for a semantic
+ * event. A supplied span must be nonempty and its exclusive end must fit size_t.
+ * END only closes the open node. Failure preserves the builder for retry.
+ */
+OPENTLV_NODISCARD OPENTLV_DOCUMENT_API opentlv_result_t opentlv_document_builder_add_source(
+    opentlv_document_builder_t *builder, const opentlv_event_t *event,
+    const opentlv_document_source_location_t *source);
 
 #ifdef __cplusplus
 }

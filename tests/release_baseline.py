@@ -18,6 +18,7 @@ def abi_functions(directory, module):
 
 
 FORMAT_SIGNATURES = BASELINES.parent / "abi" / "format-functions.inc"
+DOCUMENT_SIGNATURES = BASELINES.parent / "abi" / "document-format-functions.inc"
 IO_SIGNATURES = BASELINES.parent / "abi" / "format-io-functions.inc"
 
 

@@ -26,16 +26,45 @@ opentlv_result_t opentlv_document_create(const opentlv_document_options_t *optio
     if (!options || !document || !options->classifier.classify) {
         return OPENTLV_ERR_NULL_ARG;
     }
+    opentlv_document_format_options_t generic = {{0},
+                                                 options->classifier,
+                                                 options->allocator,
+                                                 options->max_depth,
+                                                 options->max_nodes,
+                                                 options->max_size,
+                                                 options->flags};
+    if (options->allocator && (!options->allocator->allocate || !options->allocator->release)) {
+        return OPENTLV_ERR_NULL_ARG;
+    }
+    const opentlv_result_t result = opentlv_format_init_fixed(&generic.format, &options->format);
+    return result == OPENTLV_OK ? opentlv_document_create_format(&generic, document) : result;
+}
+
+opentlv_result_t opentlv_document_create_format(const opentlv_document_format_options_t *options,
+                                                opentlv_document_t **document)
+{
+    if (!options || !document) {
+        return OPENTLV_ERR_NULL_ARG;
+    }
     const opentlv_allocator_t *allocator = options->allocator;
     if (allocator && (!allocator->allocate || !allocator->release)) {
         return OPENTLV_ERR_NULL_ARG;
     }
-    size_t header_size;
-    const opentlv_result_t result =
-        opentlv_fixed_format_header_size(&options->format, &header_size);
-    if (result != OPENTLV_OK) {
-        return result;
+    if (!options->format.ops) {
+        return OPENTLV_ERR_INVALID_ARG;
     }
+    if (!(options->format.capabilities & OPENTLV_FORMAT_CAPABILITY_MEASURE)) {
+        return OPENTLV_ERR_UNSUPPORTED;
+    }
+    if (!options->classifier.classify &&
+        !(options->format.capabilities & OPENTLV_FORMAT_CAPABILITY_CLASSIFY)) {
+        return OPENTLV_ERR_NULL_ARG;
+    }
+    /* Fixed initialization already checked this sum before publishing the descriptor. */
+    const size_t header_size =
+        options->format.capabilities & OPENTLV_FORMAT_CAPABILITY_UNMEASURED_BEGIN
+            ? options->format.fixed.identifier.size + options->format.fixed.length.size
+            : 0;
     if ((options->flags & ~(uint32_t)OPENTLV_DOCUMENT_FLAG_SOURCE_LOCATIONS) != 0) {
         return OPENTLV_ERR_INVALID_ARG;
     }

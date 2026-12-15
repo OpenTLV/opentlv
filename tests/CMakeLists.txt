@@ -59,12 +59,12 @@ set_target_properties(opentlv_document_fixture PROPERTIES
 option(OPENTLV_TEST_COVERAGE "Measure Core, IO and Document across all contract tests with GCC" OFF)
 if(OPENTLV_TEST_COVERAGE)
     # The fixture's copy of the storage helpers is measured like the library's.
-    foreach(target IN ITEMS opentlv_core opentlv_io opentlv_document opentlv_document_fixture)
-        target_compile_options(${target} PRIVATE -O0 --coverage)
+    foreach(target IN ITEMS opentlv_core opentlv_io opentlv_format_io opentlv_document opentlv_document_fixture)
+        # The concurrent Document readers execute instrumented library code.
+        target_compile_options(${target} PRIVATE -O0 --coverage -fprofile-update=atomic)
         target_link_options(${target} PRIVATE --coverage)
     endforeach()
     # Measure the header-defined C API with the exception-free control flow of its C99 callers.
-    set_source_files_properties(io/format_io_test.cpp PROPERTIES COMPILE_OPTIONS "-O0;--coverage;-fno-exceptions")
     add_link_options(--coverage)
 endif()
 
@@ -103,10 +103,24 @@ add_executable(opentlv_io_tests
     io/writer_test.cpp
 )
 
+target_link_libraries(opentlv_io_tests PRIVATE OpenTLV::format_io)
+
+add_executable(opentlv_header_cursor_tests io/format_io_test.cpp)
+target_link_libraries(opentlv_header_cursor_tests PRIVATE OpenTLV::io GTest::gtest_main)
+set_target_properties(opentlv_header_cursor_tests PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO
+    RUNTIME_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:opentlv_io>")
+if(OPENTLV_TEST_COVERAGE)
+    target_compile_options(opentlv_header_cursor_tests PRIVATE -O0 --coverage -fno-exceptions)
+endif()
+opentlv_strict_compile_options(opentlv_header_cursor_tests CXX)
+add_test(NAME FormatIO.HeaderDefinedCursors COMMAND opentlv_header_cursor_tests)
+set_tests_properties(FormatIO.HeaderDefinedCursors PROPERTIES LABELS io)
+
 add_executable(opentlv_document_tests
     document/cpp_document_test.cpp
     document/editing_test.cpp
     document/encode_test.cpp
+    document/format_test.cpp
     document/import_test.cpp
     document/lifecycle_test.cpp
     document/navigation_test.cpp
@@ -132,7 +146,7 @@ add_executable(opentlv_integration_tests
 target_link_libraries(opentlv_integration_tests PRIVATE OpenTLV::document)
 add_subdirectory(abi)
 
-foreach(target IN ITEMS opentlv_core opentlv_io opentlv_document opentlv_document_fixture)
+foreach(target IN ITEMS opentlv_core opentlv_io opentlv_format_io opentlv_document opentlv_document_fixture)
     opentlv_strict_compile_options(${target} C)
 endforeach()
 

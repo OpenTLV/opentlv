@@ -15,7 +15,7 @@
 
 /** @file
  * @brief Measure and encode a document, or one node and its descendants,
- * as Fixed TLV.
+ * in its home format or a representable destination format.
  * @ingroup document
  */
 
@@ -65,6 +65,49 @@ OPENTLV_NODISCARD OPENTLV_DOCUMENT_API opentlv_result_t
 opentlv_document_encode(const opentlv_document_t *document, const opentlv_document_node_t *node,
                         const opentlv_fixed_format_t *format, uint8_t *data, size_t capacity,
                         opentlv_frame_t *frames, size_t frame_capacity, size_t *written);
+
+/** Scratch counts in typed entries for the selected roots or subtree. */
+typedef struct opentlv_document_requirements {
+    size_t measure_frames;
+    size_t constructed_sizes;
+    size_t write_frames;
+} opentlv_document_requirements_t;
+
+typedef struct opentlv_document_measure_frame {
+    size_t value;
+    size_t plan_index;
+} opentlv_document_measure_frame_t;
+
+/** Exclusive aligned buffers. All may be null when their capacity is zero.
+ * Scratch, document storage and output must be disjoint.
+ */
+typedef struct opentlv_document_workspace {
+    opentlv_document_measure_frame_t *measure_frames;
+    size_t measure_capacity;
+    size_t *constructed_sizes;
+    size_t size_capacity;
+    opentlv_write_frame_t *write_frames;
+    size_t write_capacity;
+} opentlv_document_workspace_t;
+
+/** Null node selects all roots. Null format selects the home encoding. */
+OPENTLV_NODISCARD OPENTLV_DOCUMENT_API opentlv_result_t opentlv_document_requirements(
+    const opentlv_document_t *document, const opentlv_document_node_t *node,
+    const opentlv_format_t *format, opentlv_document_requirements_t *requirements);
+
+/** Measurement uses only measure_frames. A null workspace supplies zero entries. */
+OPENTLV_NODISCARD OPENTLV_DOCUMENT_API opentlv_result_t opentlv_document_measure_format(
+    const opentlv_document_t *document, const opentlv_document_node_t *node,
+    const opentlv_format_t *format, const opentlv_document_workspace_t *workspace, size_t *size);
+
+/** Preflight the complete selection before writing. Short output reports the
+ * required byte count. Short workspace returns OPENTLV_ERR_DEPTH. Other failures
+ * preserve written. Output atomicity requires a conforming format emitter.
+ */
+OPENTLV_NODISCARD OPENTLV_DOCUMENT_API opentlv_result_t opentlv_document_encode_format(
+    const opentlv_document_t *document, const opentlv_document_node_t *node,
+    const opentlv_format_t *format, const opentlv_document_workspace_t *workspace, uint8_t *data,
+    size_t capacity, size_t *written);
 
 #ifdef __cplusplus
 }

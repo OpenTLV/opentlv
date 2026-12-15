@@ -1,5 +1,57 @@
 # Document and structural IO performance
 
+## Generic Document measurements
+
+The x86-64 build with GCC 15.2.0 uses a 168-byte document record and an
+80-byte node record. Each node allocation adds its actual identifier and
+primitive payload, plus 16 bytes when source recording is enabled. In the
+four-node variable-format test, parse makes five allocator requests. Home
+measurement reads a cached size. For an alternate destination the measurement
+callback runs four times, once for each selected node. The same test parses
+15 source bytes under a 13-byte home limit and emits 15 destination bytes.
+
+For that tree, two constructed nodes are open at the deepest point. Home
+encoding uses two 40-byte writer frames. Alternate-format encoding adds two
+16-byte accumulator frames and two 8-byte saved sizes. Each thread supplies
+its own arrays. The allocation probe exercises requirements, measurement and
+alternate-format encoding inside its GDB allocation window and checks every
+output byte. [Behavioral tests](../tests/document/format_test.cpp),
+[allocation probe](../benchmarks/allocation_probe.cpp).
+
+### Fixed TLV comparison for PR #216
+
+The base (`c065e81`) and the candidate with compiled generic IO used the
+same Linux x86-64 host, GCC 15.2.0, Ninja, disabled IPO and
+`-O2 -DNDEBUG -march=x86-64 -mtune=generic`. Each revision's
+`opentlv_document_callgrind` driver validated the resulting document.
+Two Valgrind 3.26.0 runs with `--collect-atstart=no` produced identical
+instruction counts for each workload.
+
+| Workload under `document/c99/v1/` | Base Ir | Candidate Ir | Change |
+| --- | ---: | ---: | ---: |
+| `parse/flat64` | 37,008 | 40,187 | +3,179 (+8.6%) |
+| `measure/chain4` | 153 | 156 | +3 |
+| `encode/chain4` | 3,087 | 3,087 | 0 |
+| `encode-selected/chain4` | 2,510 | 2,511 | +1 |
+
+The Document allocator recorded 65 requests during `parse/flat64` on
+both revisions. Peak requested storage grew from 4,560 to 5,608 bytes.
+For `encode/chain4`, the prepared document held 477 and 581 bytes
+respectively. Encoding requested zero additional blocks on both revisions.
+
+| Library file sizes on Linux x86-64 (bytes) | Base static | Candidate static | Base shared | Candidate shared |
+| --- | ---: | ---: | ---: | ---: |
+| Core | 19,402 | 19,402 | 20,992 | 20,992 |
+| Fixed IO | 15,012 | 15,012 | 21,064 | 21,064 |
+| Compiled generic IO | n/a | 8,418 | n/a | 20,616 |
+| Document | 25,660 | 43,620 | 30,280 | 44,264 |
+| **All library files** | **60,074** | **86,452** | **72,336** | **106,936** |
+
+The table measures unstripped Release build artifacts before installation.
+The protected flat IO benchmarks have their own [performance baseline](performance-baseline.md).
+
+## Fixed Document reference
+
 The comparison covers 72 C99 Document workloads and 30 C99/C++17 structural
 IO workloads. The baseline is the commit that exports the Document CMake
 target, `f6f761bb992ea5e3b307be778de66b046fd50278`. The candidate is
@@ -101,5 +153,8 @@ deltas. Each revision directory retains the validated workload lists, raw
 Google Benchmark samples, repeated Callgrind dumps, per-section size reports
 and effective build settings. The driver requires matching build settings
 and metric sets, complete timing repetitions and repeatable instruction
-counts. Document and structural timing, instruction counts and footprint
+counts. The driver includes the compiled generic IO library in the Document
+footprint where present. It verifies the additional target's flags against
+the Fixed IO target and accounts for its Document link dependency when
+comparing build settings. Document and structural timing, instruction counts and footprint
 are observations with no new regression budget.

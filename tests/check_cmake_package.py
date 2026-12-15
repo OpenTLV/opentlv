@@ -17,7 +17,7 @@ from release_baseline import package_headers
 ROOT = Path(__file__).resolve().parents[1]
 TEST_COMPONENT = re.compile(
     r"(?<![a-z0-9])(?:lib|-l)?(?:googletest|googlemock|gtest|gmock)"
-    r"|\b(?:lib)?opentlv(?:_|::)(?:(?:core|io|document|integration)_tests|document_fixture|tree_single_tu)\b",
+    r"|\b(?:lib)?opentlv(?:_|::)(?:(?:core|io|document|integration)_tests|document_fixture|tree_single_tu|header_cursor_tests)\b",
     re.IGNORECASE,
 )
 
@@ -108,11 +108,12 @@ def check_consumers(work, location, include_root, shared, mode="find_package", d
         build_project(ROOT / "tests" / "package", consumer, f"-DCONSUMER_LANGUAGE={language}",
                       f"-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE={consumer / 'bin'}",
                       *options, c_only=(language == "C"))
-        expected = {"core-consumer", "io-consumer", "tree-consumer", "document-consumer"}
+        expected = {"core-consumer", "io-consumer", "tree-consumer", "document-consumer",
+                    "linked-format-io-consumer"}
         if language == "C":
             expected.add("format-io-consumer")
         if language == "CXX":
-            expected.add("abi-layout")
+            expected.update(("abi-layout", "mixed-format-io-consumer"))
             if doc_examples:
                 expected.update(("doc-core", "doc-io"))
         check_registered_tests(consumer, expected)

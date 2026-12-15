@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 
 from check_doc_examples import code_block
-from release_baseline import BASELINE, FORMAT_SIGNATURES, IO_SIGNATURES, INVENTORY, RENAMES, package_headers
+from release_baseline import BASELINE, DOCUMENT_SIGNATURES, FORMAT_SIGNATURES, IO_SIGNATURES, INVENTORY, RENAMES, package_headers
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -192,6 +192,7 @@ void probe(int value) {
                     signatures += inventory.read_text(encoding="utf-8")
             if baseline == INVENTORY:
                 signatures += FORMAT_SIGNATURES.read_text(encoding="utf-8")
+                signatures += DOCUMENT_SIGNATURES.read_text(encoding="utf-8")
                 signatures += IO_SIGNATURES.read_text(encoding="utf-8")
             expect(f"{baseline.name} C function pointer types", signatures)
         # Copy only the modules available at each dependency boundary.

@@ -3,6 +3,7 @@
 """Measure two clean library checkouts with one Document and structural IO harness on Linux."""
 
 import argparse
+import copy
 import hashlib
 import json
 import math
@@ -10,7 +11,7 @@ import os
 import shutil
 import statistics
 import subprocess
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from collect_performance import RELEASE_FLAGS, record_catalog
@@ -50,6 +51,9 @@ def configure(source, build, shared):
     subprocess.run(args, check=True)
     subprocess.run(["cmake", "--build", build, "--target", *targets], check=True)
     measured = ["opentlv_core", "opentlv_io", "opentlv_document"]
+    binaries = build if shared else build / "library"
+    if (binaries / ("libopentlv_format_io.so" if shared else "libopentlv_format_io.a")).is_file():
+        measured.append("opentlv_format_io")
     if not shared:
         measured += targets + ["opentlv_structure_workloads", "opentlv_document_workloads", "benchmark"]
     return build_signature(build, source, measured)
@@ -129,15 +133,47 @@ def collect(source, directory, cpu):
                                                           directory / family, name)
         artifact = binaries / ("libopentlv_document.so" if shared else "libopentlv_document.a")
         output = directory / f"{linkage}-footprint.json"
+        artifacts = ["--artifact", "document", artifact]
+        if "opentlv_format_io" in settings[linkage]:
+            artifacts += ["--artifact", "format_io", artifact.with_name(
+                artifact.name.replace("_document", "_format_io"))]
         subprocess.run(["python3", "-B", HERE / "footprint/report.py", "--metadata", metadata,
-                        "--size-tool", shutil.which("size"), "--artifact", "document", artifact,
-                        "--output", output], check=True)
-        footprint = json.loads(output.read_text())["artifacts"]["document"]
-        results[f"bytes/{linkage}/file"] = footprint["file_bytes"]
-        for section, size in footprint["section_bytes"].items():
+                        "--size-tool", shutil.which("size"), *artifacts, "--output", output], check=True)
+        sections = Counter()
+        files = 0
+        for library in json.loads(output.read_text())["artifacts"].values():
+            files += library["file_bytes"]
+            sections.update(library["section_bytes"])
+        results[f"bytes/{linkage}/file"] = files
+        for section, size in sections.items():
             results[f"bytes/{linkage}/{section}"] = size
     save(directory / "settings.json", settings)
     return revision, settings, results
+
+
+def settings_with_format_io(settings):
+    """Project the documented extra dependency onto an older build for an exact comparison."""
+    if "opentlv_format_io" in settings["static"]:
+        return settings
+    expected = copy.deepcopy(settings)
+    for linkage, targets in expected.items():
+        fmt = targets["opentlv_format_io"] = copy.deepcopy(targets["opentlv_io"])
+        for group in fmt["compile"]:
+            group["defines"] = sorted([
+                define.replace("OPENTLV_IO_API=", "OPENTLV_FORMAT_IO_API=")
+                .replace("opentlv_io_EXPORTS", "opentlv_format_io_EXPORTS")
+                for define in group["defines"]] + ["OPENTLV_LINKED_FORMAT_IO"])
+        for group in targets["opentlv_document"]["compile"]:
+            imported = [define.replace("OPENTLV_IO_API=", "OPENTLV_FORMAT_IO_API=")
+                        for define in group["defines"] if define.startswith("OPENTLV_IO_API=")]
+            group["defines"] = sorted(group["defines"] + imported + ["OPENTLV_LINKED_FORMAT_IO"])
+        consumers = (["opentlv_document"] if linkage == "shared"
+                     else ["opentlv_document_benchmark", "opentlv_document_callgrind"])
+        library = "libopentlv_io.so" if linkage == "shared" else "library/libopentlv_io.a"
+        for name in consumers:
+            links = targets[name]["link"]
+            links.insert(links.index(library) + 1, library.replace("_io.", "_format_io."))
+    return expected
 
 
 def compare(baseline, candidate, output):
@@ -146,7 +182,16 @@ def compare(baseline, candidate, output):
     cpu = min(os.sched_getaffinity(0))
     reference, reference_settings, before = collect(baseline, output / "baseline", cpu)
     revision, settings, after = collect(candidate, output / "candidate", cpu)
-    if settings != reference_settings or before.keys() != after.keys():
+    if ("opentlv_format_io" in settings["static"]) != ("opentlv_format_io" in reference_settings["static"]):
+        comparable = settings_with_format_io(settings) == settings_with_format_io(reference_settings)
+    else:
+        comparable = settings == reference_settings
+    # Linkers can introduce or eliminate an individual ELF section.
+    for key in before.keys() ^ after.keys():
+        if key.startswith("bytes/") and not key.endswith("/file"):
+            before.setdefault(key, 0)
+            after.setdefault(key, 0)
+    if not comparable or before.keys() != after.keys():
         raise ValueError("Build settings or measured metric sets differ")
     protocol = [*HERE.glob("document*.cpp"), HERE / "document.hpp", HERE / "structure.cpp",
                 HERE / "structure.hpp", HERE / "structure_benchmark.cpp", PROJECT / "CMakeLists.txt",

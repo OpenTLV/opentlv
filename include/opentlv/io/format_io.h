@@ -7,6 +7,27 @@
 #include "opentlv/core/format.h"
 #include "opentlv/core/detail/framing.h"
 
+#if defined(OPENTLV_LINKED_FORMAT_IO) || defined(OPENTLV_DEFINE_FORMAT_IO)
+#ifndef OPENTLV_FORMAT_IO_API
+#define OPENTLV_FORMAT_IO_API
+#endif
+/* The compiled entry points have distinct C symbols so header-defined C++
+ * functions in another translation unit cannot interpose on these calls. */
+#define opentlv_format_reader_init opentlv_linked_format_reader_init
+#define opentlv_format_reader_next opentlv_linked_format_reader_next
+#define opentlv_format_writer_init opentlv_linked_format_writer_init
+#define opentlv_format_writer_write opentlv_linked_format_writer_write
+#define opentlv_format_tree_reader_init opentlv_linked_format_tree_reader_init
+#define opentlv_format_tree_reader_next opentlv_linked_format_tree_reader_next
+#define opentlv_format_tree_reader_skip opentlv_linked_format_tree_reader_skip
+#define opentlv_format_tree_writer_init opentlv_linked_format_tree_writer_init
+#define opentlv_format_tree_writer_write opentlv_linked_format_tree_writer_write
+#define opentlv_format_tree_writer_finish opentlv_linked_format_tree_writer_finish
+#define OPENTLV_DETAIL_CURSOR_API OPENTLV_FORMAT_IO_API
+#else
+#define OPENTLV_DETAIL_CURSOR_API OPENTLV_DETAIL_IO_INLINE
+#endif
+
 /** @file
  * @brief Allocation-free flat and structural cursors over a generic format.
  * @ingroup io
@@ -34,23 +55,6 @@ typedef struct opentlv_format_writer {
     opentlv_format_t format;
 } opentlv_format_writer_t;
 
-/** One saved BEGIN and its absolute child limit and resume position. */
-typedef struct opentlv_read_frame {
-    opentlv_element_t element;
-    size_t start;
-    size_t value_end;
-    size_t end;
-} opentlv_read_frame_t;
-
-/** An open output reservation. limit includes the enclosing value budget. */
-typedef struct opentlv_write_frame {
-    size_t start;
-    size_t value_begin;
-    size_t limit;
-    size_t end;
-    int measured;
-} opentlv_write_frame_t;
-
 typedef struct opentlv_format_tree_reader {
     opentlv_format_reader_t input;
     opentlv_classifier_t classifier;
@@ -67,31 +71,31 @@ typedef struct opentlv_format_tree_writer {
     size_t depth;
 } opentlv_format_tree_writer_t;
 
-OPENTLV_NODISCARD OPENTLV_DETAIL_IO_INLINE opentlv_result_t
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t
 opentlv_format_reader_init(opentlv_format_reader_t *reader, const uint8_t *data, size_t size,
                            const opentlv_format_t *format);
-OPENTLV_NODISCARD OPENTLV_DETAIL_IO_INLINE opentlv_result_t
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t
 opentlv_format_reader_next(opentlv_format_reader_t *reader, opentlv_decoded_t *item,
                            opentlv_format_diagnostic_t *diagnostic);
-OPENTLV_NODISCARD OPENTLV_DETAIL_IO_INLINE opentlv_result_t
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t
 opentlv_format_writer_init(opentlv_format_writer_t *writer, uint8_t *data, size_t capacity,
                            const opentlv_format_t *format);
-OPENTLV_NODISCARD OPENTLV_DETAIL_IO_INLINE opentlv_result_t
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t
 opentlv_format_writer_write(opentlv_format_writer_t *writer, const opentlv_element_t *element,
                             opentlv_format_diagnostic_t *diagnostic);
 
 /** The classifier may be null for a format with intrinsic classification. */
-OPENTLV_NODISCARD OPENTLV_DETAIL_IO_INLINE opentlv_result_t opentlv_format_tree_reader_init(
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t opentlv_format_tree_reader_init(
     opentlv_format_tree_reader_t *reader, const uint8_t *data, size_t size,
     const opentlv_format_t *format, const opentlv_classifier_t *classifier,
     opentlv_read_frame_t *frames, size_t capacity);
-OPENTLV_NODISCARD OPENTLV_DETAIL_IO_INLINE opentlv_result_t
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t
 opentlv_format_tree_reader_next(opentlv_format_tree_reader_t *reader, opentlv_event_t *event,
                                 opentlv_format_diagnostic_t *diagnostic);
-OPENTLV_NODISCARD OPENTLV_DETAIL_IO_INLINE opentlv_result_t
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t
 opentlv_format_tree_reader_skip(opentlv_format_tree_reader_t *reader);
 
-OPENTLV_NODISCARD OPENTLV_DETAIL_IO_INLINE opentlv_result_t opentlv_format_tree_writer_init(
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t opentlv_format_tree_writer_init(
     opentlv_format_tree_writer_t *writer, uint8_t *data, size_t capacity,
     const opentlv_format_t *format, const opentlv_classifier_t *classifier,
     opentlv_write_frame_t *frames, size_t frame_capacity);
@@ -101,16 +105,18 @@ OPENTLV_NODISCARD OPENTLV_DETAIL_IO_INLINE opentlv_result_t opentlv_format_tree_
  * A failed operation preserves position and frames. Output atomicity requires
  * the format emitter to satisfy its post-measurement contract.
  */
-OPENTLV_NODISCARD OPENTLV_DETAIL_IO_INLINE opentlv_result_t opentlv_format_tree_writer_write(
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t opentlv_format_tree_writer_write(
     opentlv_format_tree_writer_t *writer, const opentlv_event_t *event,
     const opentlv_size_t *value_size, opentlv_format_diagnostic_t *diagnostic);
-OPENTLV_NODISCARD OPENTLV_DETAIL_IO_INLINE opentlv_result_t
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t
 opentlv_format_tree_writer_finish(const opentlv_format_tree_writer_t *writer);
 
 #ifdef __cplusplus
 }
 #endif
 
+#if !defined(OPENTLV_LINKED_FORMAT_IO) || defined(OPENTLV_DEFINE_FORMAT_IO)
 #include "opentlv/io/detail/format_io.h"
+#endif
 
 #endif /* OPENTLV_IO_FORMAT_IO_H */

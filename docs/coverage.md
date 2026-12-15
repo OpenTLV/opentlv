@@ -1,16 +1,17 @@
 # Production coverage gates
 
 CI measures Core, IO and Document on Ubuntu 24.04 x86-64 with GCC, G++,
-and gcov 13.3.0. It builds the production libraries at `-O0` with coverage
-counters. The Core, IO, Document and integration GoogleTest suites link those
-libraries. CTest runs the cases sequentially against one set of counters. The
+and gcov 13.3.0. It builds the production libraries at `-O0` with atomic
+coverage counters because the Document tests exercise concurrent readers.
+The Core, IO, Document and integration GoogleTest suites link those libraries. CTest runs the cases sequentially against one set of counters. The
 gate requires every production `.c` file under
 `src/`, including newly added files, plus `src/core/internal/fixed.h`,
 `src/core/internal/fixed_reader.h`, `src/core/internal/fixed_writer.h`, `src/core/internal/validation.h`,
 `src/core/internal/diagnostic.h`, the installed Core and IO detail framing headers and
 `src/document/internal/storage.h`.
 A missing source or an additional instrumented header under `src/` fails the
-scope check. The generic IO tests instrument the header-defined C operations
+scope check. The generic IO contract suite exercises both the compiled cursor
+implementation used by Document and the header-defined C operations. The latter run
 with C++ exception handling disabled to match C99 control flow. Test code and
 GoogleTest are outside the measured sources.
 
@@ -130,6 +131,17 @@ asserts its expected behavior.
 | `opentlv_document_source_location` | `DocumentSourceLocation.EditsKeepRecordedLocationsAndImportEachSubtreeFromItsOwnInput` |
 | `opentlv_document_measure` | `DocumentEncode.WritesEachLengthInTheDestinationWidthAndByteOrder` |
 | `opentlv_document_encode` | `DocumentEncode.EncodesTheDocumentedExampleAndEachSubtree` |
+| `opentlv_document_create_format` | `DocumentFormat.ParseReleasesEveryPartialTreeAndPreservesAnExistingOutput` |
+| `opentlv_document_parse_format` | `DocumentFormat.NormalizesImportedSizesAndPropagatesHeaderTransitions` |
+| `opentlv_document_insert_subtree_format` | `DocumentFormat.StagesSubtreeImportsAcrossEveryAllocationFailure` |
+| `opentlv_document_insert_constructed_format` | `DocumentFormat.StagesSubtreeImportsAcrossEveryAllocationFailure` |
+| `opentlv_document_replace_constructed_format` | `DocumentFormat.StagesSubtreeImportsAcrossEveryAllocationFailure` |
+| `opentlv_document_builder_create_format` | `DocumentFormat.BuilderChecksSourceAndKindBeforePublishingAnEvent` |
+| `opentlv_document_builder_add_source` | `DocumentFormat.RetriesClosingAnIncompleteContainerAndRejectsAnUnrepresentableErase` |
+| `opentlv_document_source_span` | `DocumentFormat.NormalizesImportedSizesAndPropagatesHeaderTransitions` |
+| `opentlv_document_requirements` | `DocumentFormat.PlansEachDestinationNodeOnceAndPreflightsTheEntireSelection` |
+| `opentlv_document_measure_format` | `DocumentFormat.PlansEachDestinationNodeOnceAndPreflightsTheEntireSelection` |
+| `opentlv_document_encode_format` | `DocumentFormat.PlansEachDestinationNodeOnceAndPreflightsTheEntireSelection` |
 
 The coverage build runs the inline C++17 interfaces against the same inputs
 as their C counterparts. The CTest runner requires the equivalence cases to

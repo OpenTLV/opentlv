@@ -26,7 +26,8 @@ headers live under `opentlv/document/` and its functions use
 `OPENTLV_DOCUMENT_API`. Document depends on Core. Its
 [wire import](document-import.md) reads with the IO Tree Reader, and its
 [encoding](document-encode.md) writes with the IO Tree Writer, so the
-Document library also links IO. Core and IO never depend on Document, and
+Document library also links IO. Generic import and encoding use the compiled
+cursors in `OpenTLV::format_io`, which depends on Core. Core and IO never depend on Document, and
 the C umbrella header does not include it.
 See the [Document contracts](document.md).
 
@@ -240,9 +241,9 @@ request for `0.1.0` at three locations.
 They first build and run against the build tree. After installation the check
 removes the temporary library source and build trees, then builds and runs
 fresh consumers at the original prefix. It moves the installation and repeats
-the same checks at the new prefix. The checks verify that all three module
+the same checks at the new prefix. The checks verify that the module
 target types match the selected static or shared build. Each project links
-separate executables to `OpenTLV::core`, `OpenTLV::io` and `OpenTLV::document`
+separate executables to `OpenTLV::core`, `OpenTLV::io`, `OpenTLV::format_io` and `OpenTLV::document`
 and runs them through CTest. The C Document consumer inserts and finds a root.
 The C++ consumer parses and encodes a Fixed TLV element. A second IO executable is the C99 or C++17
 [tree example](../examples/tree.c), built with strict warnings.
