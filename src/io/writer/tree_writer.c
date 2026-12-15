@@ -3,7 +3,8 @@
 
 #include "opentlv/io/writer/tree_writer.h"
 #include "opentlv/io/writer/writer.h"
-#include "../internal/diagnostic.h"
+#include "../../core/internal/diagnostic.h"
+#include "opentlv/core/detail/framing.h"
 
 OPENTLV_NODISCARD static opentlv_result_t check_cursor(const opentlv_tree_writer_t *writer)
 {
@@ -45,10 +46,7 @@ OPENTLV_NODISCARD static opentlv_result_t tree_writer_close_element(opentlv_tree
     if (result != OPENTLV_OK) {
         return result;
     }
-    size_t written;
-    result = opentlv_fixed_length_write(&writer->format.length, length,
-                                        writer->data + start + writer->format.identifier.size,
-                                        writer->format.length.size, &written);
+    result = opentlv_detail_fixed_finish_reservation(&writer->format, writer->data + start, length);
     if (result == OPENTLV_OK) {
         --writer->depth;
     }
@@ -67,7 +65,7 @@ OPENTLV_NODISCARD static opentlv_result_t check_growth(const opentlv_tree_writer
     if (result != OPENTLV_OK) {
         return result;
     }
-    const opentlv_size_t limit = OPENTLV_SIZE_MAX >> (8 * (8 - writer->format.length.size));
+    const opentlv_size_t limit = opentlv_detail_fixed_reservation_limit(&writer->format);
     if (required > limit || length > limit - required) {
         return OPENTLV_ERR_INVALID_LENGTH;
     }

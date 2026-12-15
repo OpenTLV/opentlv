@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Marek Cingel
 
-#ifndef OPENTLV_IO_INTERNAL_DIAGNOSTIC_H
-#define OPENTLV_IO_INTERNAL_DIAGNOSTIC_H
+#ifndef OPENTLV_CORE_INTERNAL_DIAGNOSTIC_H
+#define OPENTLV_CORE_INTERNAL_DIAGNOSTIC_H
 
 #include "opentlv/core/diagnostic.h"
 
@@ -23,4 +23,4 @@ static inline opentlv_result_t opentlv_diagnostic_report(opentlv_diagnostic_t *d
     return result;
 }
 
-#endif /* OPENTLV_IO_INTERNAL_DIAGNOSTIC_H */
+#endif /* OPENTLV_CORE_INTERNAL_DIAGNOSTIC_H */

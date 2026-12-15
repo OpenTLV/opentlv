@@ -17,7 +17,11 @@ READER = "src/io/reader/reader.c"
 WRITER = "src/io/writer/writer.c"
 # Reviewed in docs/coverage.md. Branch indices are zero-based within a line.
 EXCLUDED_LINES = set()
-EXCLUDED_BRANCHES = {(READER, 97, 6), (WRITER, 89, 4)}
+EXCLUDED_BRANCHES = {(READER, 50, 6), (WRITER, 79, 4)}
+
+
+# Header-defined cursor operations are instrumented in their API test translation unit.
+INLINE_HEADERS = {"include/opentlv/core/detail/framing.h", "include/opentlv/io/detail/format_io.h"}
 
 
 def read_profiles(build, gcov, version):
@@ -32,13 +36,15 @@ def read_profiles(build, gcov, version):
             raise SystemExit(f"{notes.name} was compiled with GCC {profile['gcc_version']}, expected {version}")
         for entry in profile["files"]:
             path = (Path(profile["current_working_directory"]) / entry["file"]).resolve()
-            if ROOT / "src" not in path.parents:
+            if ROOT / "src" not in path.parents and path not in {ROOT / header for header in INLINE_HEADERS}:
                 continue
             name = path.relative_to(ROOT).as_posix()
             by_source[name].append((notes.relative_to(build).as_posix(), entry))
     expected = {path.relative_to(ROOT).as_posix() for path in (ROOT / "src").rglob("*.c")}
-    expected.update({"src/core/internal/fixed.h", "src/core/internal/validation.h",
-                     "src/io/internal/diagnostic.h", "src/document/internal/storage.h"})
+    expected.update(INLINE_HEADERS)
+    expected.update({"src/core/internal/fixed.h", "src/core/internal/fixed_reader.h", "src/core/internal/fixed_writer.h",
+                     "src/core/internal/diagnostic.h", "src/core/internal/validation.h",
+                     "src/document/internal/storage.h"})
     missing = sorted(expected - by_source.keys())
     unexpected = sorted(by_source.keys() - expected)
     if missing or unexpected:
@@ -77,6 +83,8 @@ def public_api():
     headers = [header for module in ("core", "io", "document")
                for header in (ROOT / "include" / "opentlv" / module).rglob("*.h")]
     for header in headers:
+        if "detail" in header.relative_to(ROOT / "include").parts:
+            continue
         declared.update(declared_functions(header.read_text(encoding="utf-8")))
     mapping = dict(re.findall(r"^\| `(opentlv_\w+)` \| `([^`]+)` \|$",
                               (ROOT / "docs/coverage.md").read_text(encoding="utf-8"), re.M))

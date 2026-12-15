@@ -4,6 +4,51 @@
 build measured 19,106 bytes for the static Core archive and 21,000 bytes for
 the shared Core library. The zero-growth rule applies to this revision.
 
+## Generic IO review
+
+The ten generic cursor operations are defined in the installed C99 headers and
+used by the C++17 wrappers. The [IO contract](structural-io.md#generic-format-cursors)
+covers caller-owned frames, measured BEGIN, in-place Fixed finalization and
+publication guarantees.
+
+The [pinned comparison](performance-baseline.md) passed against `5762912`
+on Ubuntu 24.04 x86-64 with GCC 13.3.0 and Valgrind 3.22.0. All **246
+deterministic metrics matched**. These include the 56 flat instruction
+counts, reproduced twice per revision, and 190 footprint measurements.
+Both revisions produced 3,584 wall-time medians.
+
+| Release artifact | Static bytes | Shared bytes |
+| --- | ---: | ---: |
+| Core library | 19,106 | 21,000 |
+| IO library | 15,084 | 21,072 |
+
+The [C99 package consumer](../tests/package/format_io.c) reads and writes a
+nested Fixed element through both flat and structural generic cursors and
+checks the encoded bytes. The table measures the **whole executable** with
+the candidate libraries from the footprint build. It includes the cursor
+operations instantiated by this consumer. Both executables passed.
+
+| C99 consumer linkage | File bytes | `.text` bytes |
+| --- | ---: | ---: |
+| Static OpenTLV | 25,304 | 8,374 |
+| Shared OpenTLV | 16,376 | 3,205 |
+
+To repeat, compile `tests/package/format_io.c` with `gcc-13 -std=c99 -O2
+-DNDEBUG -march=x86-64 -mtune=generic`, add `-Iinclude` and link with
+`-lopentlv_io -lopentlv_core` from the chosen footprint build. Run the
+executable with the matching libraries, then use `stat -c %s` and `size -A`.
+
+| Validation | Result |
+| --- | --- |
+| GCC 13.3 x86-64, Debug | 450 CTest cases passed. Coverage reached all 1,938 production lines, 1,490 reachable branch outcomes and 70 public C functions. |
+| MSVC Release | 450 x64 and 454 Win32 cases passed, including the native-size boundary on measured BEGIN. |
+| Clang x86-64, Debug | All 450 cases passed under AddressSanitizer and UndefinedBehaviorSanitizer. |
+| Linux packages and allocation | Static and shared C99 and C++17 consumers passed. Export inventories cover 17 Core, 18 IO and 25 Document symbols. Both GDB runs passed their allocation controls and observed zero heap calls in the measured windows. |
+
+The production digest, computed as described under
+[reproduction and review](#reproduction-and-review), is
+`0e86cc7ce6e5c72e67daff399ef51f01272151a4fa75233cd203d264410ded34`.
+
 ## Shared preflight and checked dispatch
 
 The reference collector compared `5762912` with the previous baseline, `92c3fed`.

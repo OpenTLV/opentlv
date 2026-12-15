@@ -46,5 +46,16 @@ int main()
         opentlv::category(diagnostic.result) != opentlv::result_category::end ||
         std::strcmp(opentlv::result_string(diagnostic.result), "end of input") != 0)
         return EXIT_FAILURE;
+    opentlv::format descriptor;
+    opentlv::format_reader generic_reader;
+    opentlv::format_writer generic_writer;
+    opentlv::decoded item;
+    if (descriptor.init(format) != opentlv::result::ok ||
+        generic_reader.init(descriptor, {expected, sizeof expected}) != opentlv::result::ok ||
+        generic_writer.init(descriptor, {wire, sizeof wire}) != opentlv::result::ok ||
+        generic_reader.next(item) != opentlv::result::ok ||
+        generic_writer.write(item.element) != opentlv::result::ok ||
+        std::memcmp(wire, expected, sizeof expected))
+        return EXIT_FAILURE;
     return EXIT_SUCCESS;
 }

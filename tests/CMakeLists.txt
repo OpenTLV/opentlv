@@ -63,6 +63,8 @@ if(OPENTLV_TEST_COVERAGE)
         target_compile_options(${target} PRIVATE -O0 --coverage)
         target_link_options(${target} PRIVATE --coverage)
     endforeach()
+    # Measure the header-defined C API with the exception-free control flow of its C99 callers.
+    set_source_files_properties(io/format_io_test.cpp PROPERTIES COMPILE_OPTIONS "-O0;--coverage;-fno-exceptions")
     add_link_options(--coverage)
 endif()
 
@@ -94,6 +96,7 @@ add_executable(opentlv_io_tests
     io/cpp_tree_writer_test.cpp
     io/cpp_writer_test.cpp
     io/diagnostic_test.cpp
+    io/format_io_test.cpp
     io/reader_test.cpp
     io/tree_reader_test.cpp
     io/tree_writer_test.cpp

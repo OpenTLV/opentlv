@@ -22,6 +22,7 @@
 #include "opentlv/core/format.hpp"
 #include "opentlv/core/formats/fixed.hpp"
 #include "opentlv/core/structure.hpp"
+#include "opentlv/io/format_io.hpp"
 #include "opentlv/io/reader/reader.hpp"
 #include "opentlv/io/reader/tree_reader.hpp"
 #include "opentlv/io/writer/tree_writer.hpp"

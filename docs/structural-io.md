@@ -1,4 +1,69 @@
-# Structural Fixed TLV contracts
+# Structural IO
+
+## Generic format cursors
+
+Link `OpenTLV::io` and include `<opentlv/io/format_io.h>` or
+`<opentlv/io/format_io.hpp>`. The installed headers define the generic cursor
+operations. C99 callers compile the operations they use in each translation
+unit. C++17 callers share inline definitions across translation units.
+The flat reader requires decode, the flat writer
+requires emit, and the tree cursors require structural read or measured BEGIN.
+Initialization checks capabilities before publishing a cursor. Each cursor
+copies the descriptor. Keep custom callbacks and their context alive and
+immutable through the last use of every copy. A tree cursor also copies the
+optional classifier and borrows its context. Supply a classifier for Fixed TLV.
+When a format supplies an intrinsic kind, an additional classifier must agree.
+
+A flat read returns the decoded element and its framing offsets relative to the
+element start. The cursor advances by the complete extent. A tree reader
+publishes BEGIN after validating the complete parent, including its trailer.
+Only its value interval is available to children. END repeats the saved tag,
+value, depth and start offset, and advances past the trailer. Skip moves to the
+pending END. Input bytes must remain immutable through the last use of any view.
+Format diagnostics retain their presence flags. A known offset is relative to
+the original buffer. A truncated child of a complete parent reports nesting.
+
+### Writing and retrying a measured container
+
+Supply one exclusive `opentlv_read_frame_t` or `opentlv_write_frame_t` per open
+container. With GCC 13.3 on x86-64, a generic read frame occupies 56 bytes,
+a generic write frame 40 bytes and a Fixed structural frame 16 bytes.
+Allocate using the frame type on the target platform. Depth zero accepts
+primitive roots with no frames. Tree Writer uses the output buffer itself for the prefix, child bytes and trailer. A BEGIN tag
+is borrowed only for the call. A primitive payload is copied once. Input views,
+the spans being written, workspace and callback context must be disjoint.
+
+Pass the exact sum of the children's **complete destination extents** to
+`opentlv_format_tree_writer_write` as `value_size` on BEGIN. In C++17 use
+`writer.write(begin_event, child_bytes)`. Measure each child with the
+destination descriptor, including its prefix and trailer. A reader's observed
+value length is a valid budget for an unchanged subtree under the same
+size-preserving configuration. A decoder may accept a wider length field than
+its encoder emits. In that case compute the destination budget from the leaves up.
+
+BEGIN checks kind, depth, native size, parent budget and capacity for the entire
+container before emitting its final prefix and trailer. The cursor then points
+at the first child slot. An over-budget child or an underfilled END reports
+invalid length. Retry with a fitting child or fill the remaining budget and
+retry END. A short buffer reports the proposed element's offset, its complete
+size and the space available. To use a larger buffer, initialize a new cursor
+and replay the events. A null size on BEGIN requests in-place finalization and
+requires the unmeasured-BEGIN capability. Pass a null size on ELEMENT and END.
+
+At depth zero the bytes before the cursor position are committed roots. With a
+root open, its first frame's `start` is the committed length. Bytes after that
+point may include a reserved trailer beyond the cursor. Finish checks that all
+containers have closed. A failed operation preserves the cursor, active frames
+and committed bytes. All destination bytes are preserved on preflight failure.
+An emitter that violates its post-measurement contract can modify its framing
+spans before returning an error. IO detects a bad status or count and preserves
+the cursor. See the [Core callback requirements](format-core.md#custom-operations).
+
+The [C99 consumer](../tests/package/format_io.c) relays a measured Fixed
+container. The [IO tests](../tests/io/format_io_test.cpp) exercise changing
+prefix widths, normalizing output, trailing framing and retry boundaries.
+
+## Fixed TLV cursors
 
 A nested Fixed TLV stream uses the existing [wire layout](fixed-tlv.md). No
 new wire format is involved. A constructed element is an ordinary element
@@ -401,6 +466,7 @@ that the structural workloads and their failure paths make no heap
 allocation in C99 or C++17. The [structural benchmark](testing.md#structural-io-workloads)
 measures time per event at depths 1 to 64, beside flat reads and writes of
 the same bytes. A traversal's only memory beyond the cursor is the workspace,
-one `opentlv_frame_t` per level of nesting. The flat reader and writer sources
-are unchanged since v0.1.0, and the [performance comparison](performance-baseline.md)
-covers their instruction counts and footprint.
+one `opentlv_frame_t` per level of nesting for the Fixed structural API.
+The [performance comparison](format-performance.md#generic-io-review) records
+the released flat operations' instruction counts and footprint alongside a
+consumer that uses the generic cursors.

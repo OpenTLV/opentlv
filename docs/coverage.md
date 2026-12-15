@@ -6,10 +6,13 @@ counters. The Core, IO, Document and integration GoogleTest suites link those
 libraries. CTest runs the cases sequentially against one set of counters. The
 gate requires every production `.c` file under
 `src/`, including newly added files, plus `src/core/internal/fixed.h`,
-`src/core/internal/validation.h`, `src/io/internal/diagnostic.h` and
+`src/core/internal/fixed_reader.h`, `src/core/internal/fixed_writer.h`, `src/core/internal/validation.h`,
+`src/core/internal/diagnostic.h`, the installed Core and IO detail framing headers and
 `src/document/internal/storage.h`.
 A missing source or an additional instrumented header under `src/` fails the
-scope check. Test code and GoogleTest are outside the measured sources.
+scope check. The generic IO tests instrument the header-defined C operations
+with C++ exception handling disabled to match C99 control flow. Test code and
+GoogleTest are outside the measured sources.
 
 The Document storage tests reach private nodes through a C99 fixture in
 `tests/document/`, which compiles the storage helpers with coverage counters.
@@ -36,8 +39,8 @@ Branch indices below are zero-based within the source line in gcov JSON.
 
 | File | Uncovered location | Reason |
 | --- | --- | --- |
-| `src/io/reader/reader.c` | Line 97, branch 6 | A successfully initialized reader cannot have a null buffer and positive size. The public contract requires callers to treat cursor fields as read-only. |
-| `src/io/writer/writer.c` | Line 89, branch 4 | Writer initialization rejects a null buffer with positive capacity. Reaching this outcome would require violating the initialized cursor contract. |
+| `src/io/reader/reader.c` | Line 50, branch 6 | A successfully initialized reader cannot have a null buffer and positive size. The public contract requires callers to treat cursor fields as read-only. |
+| `src/io/writer/writer.c` | Line 79, branch 4 | Writer initialization rejects a null buffer with positive capacity. Reaching this outcome would require violating the initialized cursor contract. |
 
 The native-size checks in `src/core/size.c` and
 `src/core/internal/validation.h` compile only when `SIZE_MAX < OPENTLV_SIZE_MAX`.
@@ -74,6 +77,16 @@ asserts its expected behavior.
 | `opentlv_fixed_format_header_size` | `FixedMeasurement.MeasuresAnExactNativeHeaderAndRejectsTheNextWidth` |
 | `opentlv_fixed_format_element_size` | `FixedElementSize.RejectsMismatchedTagWidths` |
 | `opentlv_classifier_classify` | `CoreStructure.RejectsEndAndUnreportedOrUnknownKinds` |
+| `opentlv_format_reader_init` | `FormatIO.FlatCursorsCopyDescriptorsAndRebaseDiagnosticsOnce` |
+| `opentlv_format_reader_next` | `FormatIO.FlatCursorsCopyDescriptorsAndRebaseDiagnosticsOnce` |
+| `opentlv_format_writer_init` | `FormatIO.FlatCursorsCopyDescriptorsAndRebaseDiagnosticsOnce` |
+| `opentlv_format_writer_write` | `FormatIO.FlatCursorsCopyDescriptorsAndRebaseDiagnosticsOnce` |
+| `opentlv_format_tree_reader_init` | `FormatIO.MeasuresNormalizedChildrenAndResumesPastBothTrailers` |
+| `opentlv_format_tree_reader_next` | `FormatIO.MeasuresNormalizedChildrenAndResumesPastBothTrailers` |
+| `opentlv_format_tree_reader_skip` | `FormatIO.TreeReaderBoundsChildrenSkipsAndValidatesCompleteParent` |
+| `opentlv_format_tree_writer_init` | `FormatIO.WriterPreflightsExtentsAndCanRetryFailedEvents` |
+| `opentlv_format_tree_writer_write` | `FormatIO.WriterPreflightsExtentsAndCanRetryFailedEvents` |
+| `opentlv_format_tree_writer_finish` | `FormatIO.FixedMeasuredAndUnmeasuredReservationsCanNestInEitherOrder` |
 | `opentlv_element_read` | `WireLayouts/ReaderLayout.BorrowsOnlyTheFirstElement/BigEndian1` |
 | `opentlv_element_read_with_diagnostic` | `ReadDiagnostic.LocatesEachIncompleteFieldFromTheStartOfTheSuppliedBuffer` |
 | `opentlv_reader_init` | `ReaderArguments.InvalidInitializationPreservesTheCurrentStream` |
