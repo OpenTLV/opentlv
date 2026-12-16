@@ -2,11 +2,16 @@
 
 **Final acceptance is open.** The implementation reviewed through [PR #218](https://github.com/OpenTLV/opentlv/pull/218)
 is on `main` at [`1956bbd1f953ea7cda62363f788618a053b75a2c`](https://github.com/OpenTLV/opentlv/commit/1956bbd1f953ea7cda62363f788618a053b75a2c).
-On 2026-12-16, `scripts/prepare_release.py --version 0.3.0` rejected that
-commit because CMake declares 0.2.0. The release workflow's pinned changelog
-extractor also rejected it. The first dated section is 0.2.0 and the format
-changes are under `Unreleased`. Final verification needs a reviewed, versioned commit on
-protected `main` and the [CI handoff from #230](https://github.com/OpenTLV/opentlv/issues/230).
+On 2026-12-16, the release preparation check rejected that commit for v0.3.0
+because CMake declares 0.2.0. The release workflow's pinned changelog extractor
+also rejected it. The first dated section is 0.2.0 and the format changes
+are under `Unreleased`.
+
+Final verification requires a reviewed, versioned commit on protected `main`.
+If the candidate uses the revised CI workflow, use the relevant handoff
+evidence from [#230](https://github.com/OpenTLV/opentlv/issues/230). Otherwise,
+use the existing approved workflow. In both cases, Full CI and Release preview
+must pass on the same candidate SHA.
 
 ## Scope and compatibility
 
@@ -128,11 +133,12 @@ or Release preview was present on this SHA at verification time.
 | Allocation checks and two clean footprint builds per linkage | [Static resources](https://github.com/OpenTLV/opentlv/actions/runs/49759113252/artifacts/16979699989) · [Shared resources](https://github.com/OpenTLV/opentlv/actions/runs/49759113252/artifacts/16979023056) |
 | Pinned Fixed instruction and size budgets | [Callgrind profiles](https://github.com/OpenTLV/opentlv/actions/runs/49759113252/artifacts/16980231705) · [Performance comparison](https://github.com/OpenTLV/opentlv/actions/runs/49759113252/artifacts/16978713532) |
 
-1. Complete the [CI/CD handoff](https://github.com/OpenTLV/opentlv/issues/230)
-   and review a versioned candidate with matching CMake/package version,
+1. Review a versioned candidate on protected `main` with matching CMake/package version,
    dated changelog, exact-version consumer examples and release artifact guide.
-2. Run the existing [Release preview](governance.md#preview-a-candidate) on that
-   protected `main` SHA. Record the attempt, job and artifact IDs, including
+   Use the [handoff evidence from #230](https://github.com/OpenTLV/opentlv/issues/230)
+   if the candidate uses the revised CI workflow. Otherwise, follow the existing approved workflow.
+2. Verify that Full CI and the [Release preview](governance.md#preview-a-candidate)
+   both pass on that SHA. Record the attempt, job and artifact IDs, including
    the Full-only Clang header check, repeated native contracts, both Windows
    package architectures, paired Document comparison and versioned source
    archive. Verify its checksum and embedded commit. Retain the same-SHA
