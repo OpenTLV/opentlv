@@ -174,11 +174,12 @@ the comparison. Review timing changes alongside the raw measurements.
    relocated prefix. For each of these five C++17 consumer modes, verify that
    the static and shared CTest logs both report `abi-layout` as `Passed` on
    Linux x64, Win32 and Windows x64. Record the package job links and the
-   matching `abi-layout` entry in each contract profile's `passed-cases.txt`
-   for #197. A missing or skipped ABI result on a supported architecture
+   matching `abi-layout` entry in each contract profile's `passed-cases.txt`.
+   A missing or skipped ABI result on a supported architecture
    blocks sign-off. Exit code 77 is reserved for unsupported layouts.
-   Check the Core, IO and Document symbol counts (11, 18
-   and 25), the README example outputs and both C++17 guide cases. Include
+   Check all five libraries against the [released and additive export
+   inventories](../tests/check_symbols.py), the README example outputs and
+   both C++17 guide cases. Include
    the [documentation link audit](#release-documentation-and-examples) in
    the candidate evidence. Compare the repeat contract results for each ABI profile
    using the [v0.1.0 release baseline](api-abi.md#compare-a-release-candidate).
@@ -187,9 +188,8 @@ the comparison. Review timing changes alongside the raw measurements.
    `first-party-analysis`, `workflow-analyzers`, both Windows architectures
    and both resource configurations.
 3. Save the run URL, run attempt, full candidate SHA and full baseline SHA
-   from `benchmarks/performance-baseline.txt` in the release evidence. For
-   [v0.2.0 sign-off](https://github.com/OpenTLV/opentlv/issues/197), also
-   record the baseline SHA from `document-comparison/comparison.json`. Retain the
+   from `benchmarks/performance-baseline.txt` in the release evidence. Also
+   record the baseline and candidate SHAs from `document-comparison/comparison.json`. Retain the
    following artifacts from that run before they expire and record their
    names and IDs. GitHub also provides a SHA-256 digest for checking each
    downloaded ZIP before extraction.
@@ -210,3 +210,6 @@ available. If a required job failed, an artifact is missing or the revision
 differs, record the affected job or artifact and run URL as a release blocker.
 Collect [managed CodeQL evidence](governance.md#codeql-coverage) for
 the same candidate separately.
+
+The [v0.3.0 verification record](release-verification-v0.3.0.md) covers
+released-binary compatibility, measured costs and outstanding candidate checks.
