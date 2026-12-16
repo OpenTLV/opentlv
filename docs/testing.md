@@ -7,6 +7,10 @@ C99 or C++17.
 The test build requires CMake 3.18 or newer. For the commands below, use
 CMake and CTest 3.21 or newer, Ninja, and Python 3.8 or newer.
 
+For comparison with independent wire expectations, see the [Fixed TLV
+and BER conformance evidence](format-conformance.md). It records the
+tested revisions, operations, observed results and reproduction commands.
+
 ## Build and run
 
 Start with a fresh build directory. For Ninja with MSVC, run these commands
