@@ -7,6 +7,10 @@ and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- Raised the time limit of the Linux CI job from 15 to 25 minutes, so Memcheck no longer cancels Full CI and Release runs near the limit. (#222)
+
 ### Changed
 
 - Moved manual, weekly and Release-triggered Full CI to a separate Full workflow that explicitly selects every Full-only check and records the commit, run, CMake presets and artifacts. Its gate checks every job and matrix leg, and Release attests and publishes only the archive from its own Full run. (#222)
