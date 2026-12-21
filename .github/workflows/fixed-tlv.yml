@@ -5,15 +5,17 @@ on:
     branches: [main]
   push:
     branches: [main]
-  workflow_dispatch:
+  # Full CI (full.yml) calls these jobs for manual, weekly and Release runs.
   workflow_call:
     inputs:
+      full:
+        description: Select every Full-only check and retain the verified source archive
+        required: true
+        type: boolean
       release-version:
         description: Full SemVer version for the release candidate source archive
-        required: true
         type: string
-  schedule:
-    - cron: '43 6 * * 1'
+        default: ''
 
 permissions:
   contents: read
@@ -38,7 +40,7 @@ jobs:
       - name: Compile public headers
         run: python3 tests/check_public_api.py
       - name: Compile public headers with Clang
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+        if: inputs.full
         env:
           CC: clang-18
           CXX: clang++-18
@@ -47,7 +49,7 @@ jobs:
         id: ctest
         run: python3 -B tests/run_quality.py contracts
       - name: Compare repeated GCC x64 Release contracts
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+        if: inputs.full
         run: |
           reports=build/quality/ctest-reports
           python3 -B tests/run_ctest.py build/quality/opentlv-tests Release "$reports/Release-repeat" --require-x64 --preset linux-gcc-release
@@ -117,7 +119,7 @@ jobs:
           python3 -B tests/check_release_artifact.py "$RUNNER_TEMP/distribution" --ref "$GITHUB_SHA" --package-presets linux-static linux-shared "${args[@]}"
           python3 -B scripts/release_assets.py verify --dir "$RUNNER_TEMP/distribution" --sha "$GITHUB_SHA" "${args[@]}"
       - name: Retain the verified source archive and checksums for Full CI
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+        if: inputs.full
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fixed-tlv-source
@@ -273,7 +275,7 @@ jobs:
           cat "$reports/summary.md" >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
       - name: Compare Document and structural IO on both revisions
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+        if: inputs.full
         env:
           CC: gcc-13
           CXX: g++-13
@@ -317,10 +319,11 @@ jobs:
     with:
       arch: ${{ matrix.arch }}
       config: ${{ matrix.config }}
+      full: ${{ inputs.full == true }}
 
   windows-package:
     name: windows-package (${{ matrix.arch }})
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    if: inputs.full
     strategy:
       fail-fast: false
       matrix:
@@ -356,7 +359,9 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Test quality gate decisions
-        run: python3 -B -m unittest discover -s tests -p test_check_ci_gate.py
+        run: |
+          python3 -B -m unittest discover -s tests -p test_check_ci_gate.py
+          python3 -B -m unittest discover -s tests -p test_check_full_run.py
       - name: Test release asset verification and attachment
         run: python3 -B -m unittest discover -s tests -p test_release_assets.py
       - name: Check workflow syntax and expressions
@@ -408,4 +413,5 @@ jobs:
       - name: Require the expected result from each job
         env:
           JOB_RESULTS: ${{ toJSON(needs) }}
+          CI_PROFILE: ${{ inputs.full && 'full' || 'standard' }}
         run: python3 tests/check_ci_gate.py

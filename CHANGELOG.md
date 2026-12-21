@@ -7,6 +7,10 @@ and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Changed
+
+- Moved manual, weekly and Release-triggered Full CI to a separate Full workflow that explicitly selects every Full-only check and records the commit, run, CMake presets and artifacts. Its gate checks every job and matrix leg, and Release attests and publishes only the archive from its own Full run. (#222)
+
 ### Added
 
 - Added CMake presets for the Linux and Windows contract suites and Release package consumers, with the same profiles available locally and in CI. (#221)

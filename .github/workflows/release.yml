@@ -64,8 +64,12 @@ jobs:
 
   full-ci:
     needs: prepare
-    # The local reusable workflow runs at the dispatch SHA.
-    uses: ./.github/workflows/fixed-tlv.yml # zizmor: ignore[self-repository]
+    # The local reusable workflow runs at the dispatch SHA. Its gate reads
+    # this run's jobs and artifacts; no publication credential reaches it.
+    uses: ./.github/workflows/full.yml # zizmor: ignore[self-repository]
+    permissions:
+      actions: read
+      contents: read
     with:
       release-version: ${{ inputs.version }}
 

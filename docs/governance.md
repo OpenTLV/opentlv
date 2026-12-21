@@ -70,13 +70,15 @@ A repository admin can verify or restore the check under the
 ## Continuous integration
 
 The [Fixed TLV workflow] runs once per event. A PR tests the proposed merge
-into `main`. A push tests the resulting `main` commit. Full CI runs on manual
-dispatch for the selected ref and every Monday at 06:43 UTC on the default
-branch. The release workflow calls the same Full CI jobs on its dispatch
-commit. A newer PR run can cancel an earlier run for that PR. Each push
-and Full run has its own concurrency group.
+into `main`. A push tests the resulting `main` commit. The [Full workflow]
+is the only entry point for Full CI. It runs on manual dispatch for the
+selected ref, every Monday at 06:43 UTC on the default branch, and once in
+each [Release](#release-automation) dispatch. Full calls the Fixed TLV jobs
+at its own commit with the `full` input set, so every Full run selects the
+same checks whatever its trigger. A newer PR run can cancel an earlier run
+for that PR. Each push and Full run has its own concurrency group.
 
-| Job and scope | PR to `main` | Push to `main` | Manual Full | Weekly Full |
+| Job and scope | PR to `main` | Push to `main` | Manual Full | Weekly and Release Full |
 | --- | --- | --- | --- | --- |
 | `fixed-tlv` · GCC 13 and Clang 18 x64 Debug/Release contracts, Clang ASan/UBSan, GCC Debug Memcheck, public headers, coverage, Linux static/shared packages and symbols, bounded fuzzing | GCC headers | GCC headers | GCC + Clang headers | GCC + Clang headers |
 | `windows-contracts` · MSVC Win32 Release and x64 Debug contracts, ABI and native-size boundaries | Run both | Run both | Run both | Run both |
@@ -101,15 +103,35 @@ disables credential persistence.
 fails or skips. The gate requires `success` from every selected worker,
 including all matrix legs. The only expected `skipped` result is
 `windows-package` on a PR or push. A failed, cancelled, missing or
-unexpected result fails the gate. Keep the workflow's `needs` list and
+unexpected result fails the gate. The gate also requires the standard
+profile on a PR or push and the full profile when Full calls the workflow.
+Keep the workflow's `needs` list and
 [gate policy](../tests/check_ci_gate.py) in sync when adding jobs.
 
+The Full workflow adds its own always-running `full-quality` gate after
+the `select` job and the Fixed TLV call. It reads the jobs of the current
+run attempt and the run's artifacts from the GitHub API. It requires each
+of the eleven Full job legs, including every matrix leg and the inner
+`fixed-tlv-quality` gate, to succeed on the run's commit. It also requires
+every Full artifact from this run. A failed, cancelled, skipped, missing,
+duplicate or unexpected leg fails the gate, as does an artifact from
+another run. The gate records the commit, trigger, run ID and attempt, the
+CMake presets of each leg and the artifact IDs and digests in its job
+summary and in the `fixed-tlv-full-evidence` artifact. Keep the
+[Full inventory](../tests/check_full_run.py) in sync with the jobs.
+Only this gate job has `actions: read` access.
+
 Run `python3 -B -m unittest discover -s tests -p test_check_ci_gate.py`
-to exercise successful, failed, skipped and cancelled results for each
-trigger. For hosted validation, inspect the PR run and the subsequent push
-run against the matrix. To run Full CI, choose **Actions → Fixed TLV → Run
-workflow**, select the candidate branch and check the run's SHA. For
-release evidence, record a successful Full run for the exact `main`
+to exercise successful, failed, skipped and cancelled results and profile
+selection for each trigger. Run
+`python3 -B -m unittest discover -s tests -p test_check_full_run.py` to
+exercise the Full inventory, including a missing matrix leg, a failed
+package check and an artifact from another run. For hosted validation,
+inspect the PR run and the subsequent push run against the matrix. To run
+Full CI, choose **Actions → Full → Run workflow** and select the candidate
+branch. To bind the run to a reviewed commit, also enter its full SHA in
+`candidate_sha`. The `select` job stops the run if the branch has moved.
+For release evidence, record a successful Full run for the exact `main`
 candidate and retain the artifacts listed in the
 [Full CI handoff](quality.md#full-ci-and-release-evidence).
 
@@ -151,9 +173,10 @@ It checks out the release tools separately from the candidate. The
    supplied SHA matches the dispatch. It extracts the first dated section
    and resolves relative links against that commit.
 3. Review the version, candidate SHA and extracted notes in the run summary, then
-   check the result of `fixed-tlv-quality`. The Release run calls the
-   [Fixed TLV workflow] at that same SHA and runs the online zizmor audit.
-   A direct manual Fixed TLV run uses the offline audit. The archive check builds
+   check the result of `full-quality`. The Release run calls the
+   [Full workflow] once at that same SHA and runs the online zizmor audit.
+   A manual Full run uses the offline audit. A manual or weekly Full run on
+   the same SHA cannot replace this call. The archive check builds
    and tests the source distribution for the requested version, including
    any prerelease suffix, and writes its `SHA256SUMS`. Keep the [Full CI evidence](quality.md#full-ci-and-release-evidence).
    A preview ends after Full CI, before attestation, the signing key or the
@@ -225,7 +248,8 @@ When the release is approved, dispatch **Release** on `main` with the
 matching `version`, the approved full commit SHA in `candidate_sha`, and
 `publish` checked. Preparation stops before Full CI if this SHA is missing
 or if `main` advanced between approval and dispatch. A matching candidate
-runs Full CI again. Publication uses a single concurrency group for all
+runs Full CI again. A failed Full call stops the run before attestation
+and publication. Publication uses a single concurrency group for all
 versions. Only its `publish` job enters the protected `release` environment.
 
 After Full CI passes, the `attest` job checks the `fixed-tlv-source`
@@ -338,6 +362,7 @@ original commit.
 [maintainer audit]: https://github.com/OpenTLV/.github/issues/10
 [governance baseline]: https://github.com/OpenTLV/.github/blob/main/docs/governance.md
 [Fixed TLV workflow]: ../.github/workflows/fixed-tlv.yml
+[Full workflow]: ../.github/workflows/full.yml
 [Release workflow]: ../.github/workflows/release.yml
 [release environment endpoint]: https://api.github.com/repos/OpenTLV/opentlv/environments/release
 [v0.1.0-rc.1 publication run]: https://github.com/OpenTLV/opentlv/actions/runs/47801055515
