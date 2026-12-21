@@ -1,0 +1,64 @@
+name: Windows build profile
+
+on:
+  workflow_call:
+    inputs:
+      arch:
+        required: true
+        type: string
+      config:
+        description: Contract configuration. Omit to check both Release package linkages.
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      ARCH: ${{ inputs.arch }}
+      CONFIG: ${{ inputs.config }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Configure and build contract tests
+        if: inputs.config != ''
+        run: |
+          profile="windows-$ARCH-${CONFIG,,}"
+          cmake --preset "$profile"
+          cmake --build --preset "$profile" --parallel
+      - name: Verify contracts, ABI and native-size cases
+        id: contracts
+        if: inputs.config != ''
+        run: |
+          profile="windows-$ARCH-${CONFIG,,}"
+          python -B tests/run_ctest.py "build/$profile" "$CONFIG" "$RUNNER_TEMP/ctest-reports" "--require-$ARCH" --preset "$profile"
+      - name: Compare repeated MSVC contracts
+        if: inputs.config != '' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
+        run: |
+          profile="windows-$ARCH-${CONFIG,,}"
+          reports="$RUNNER_TEMP/ctest-reports"
+          python -B tests/run_ctest.py "build/$profile" "$CONFIG" "$reports/repeat" "--require-$ARCH" --preset "$profile"
+          cmp "$reports/passed-cases.txt" "$reports/repeat/passed-cases.txt"
+      - name: Publish CTest results
+        if: ${{ !cancelled() && steps.contracts.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ctest-reports-${{ inputs.arch }}
+          path: ${{ runner.temp }}/ctest-reports/
+          if-no-files-found: error
+      - name: Verify static and shared C99 and C++17 consumers and symbols
+        if: inputs.config == ''
+        run: |
+          for linkage in static shared; do
+            profile="windows-$ARCH-$linkage"
+            cmake --preset "$profile"
+            ctest --preset "$profile" --verbose
+          done

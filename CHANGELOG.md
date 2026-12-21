@@ -9,6 +9,7 @@ and this project adheres to Semantic Versioning.
 
 ### Added
 
+- Added CMake presets for the Linux and Windows contract suites and Release package consumers, with the same profiles available locally and in CI. (#221)
 - Documented [v0.3.0 compatibility and performance checks](docs/release-verification-v0.3.0.md), including results for v0.2.0 shared-library consumers and the measured cost of parsing Fixed TLV documents. (#212)
 - Documented [Fixed TLV conformance and bounded BER interoperability](docs/format-conformance.md), including the native adapter's tested configurations and the limits of the BER comparison. (#211)
 - Added a bounded definite-length BER profile for flat IO, measured structural IO and Document. Link `OpenTLV::ber` and select it through the C99 or C++17 Format API. (#210)

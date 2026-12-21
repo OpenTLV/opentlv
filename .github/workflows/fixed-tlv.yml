@@ -45,45 +45,33 @@ jobs:
         run: python3 tests/check_public_api.py
       - name: Build and run GCC x64 contracts in Debug and Release
         id: ctest
-        run: python3 -B tests/run_quality.py contracts --work-dir "$RUNNER_TEMP"
+        run: python3 -B tests/run_quality.py contracts
       - name: Compare repeated GCC x64 Release contracts
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
         run: |
-          reports="$RUNNER_TEMP/ctest-reports"
-          python3 -B tests/run_ctest.py "$RUNNER_TEMP/opentlv-tests" Release "$reports/Release-repeat" --require-x64
+          reports=build/quality/ctest-reports
+          python3 -B tests/run_ctest.py build/quality/opentlv-tests Release "$reports/Release-repeat" --require-x64 --preset linux-gcc-release
           cmp "$reports/Release/passed-cases.txt" "$reports/Release-repeat/passed-cases.txt"
       - name: Build and run Clang x64 Release contracts
-        env:
-          CC: clang-18
-          CXX: clang++-18
         run: |
-          build="$RUNNER_TEMP/opentlv-clang-release"
-          cmake -S . -B "$build" -G Ninja -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release
-          cmake --build "$build"
-          python3 tests/run_ctest.py "$build" Release "$RUNNER_TEMP/ctest-reports/clang-release" --require-x64
+          cmake --preset linux-clang-release
+          cmake --build --preset linux-clang-release
+          python3 tests/run_ctest.py build/linux-clang-release Release build/quality/ctest-reports/clang-release --require-x64 --preset linux-clang-release
       - name: Run AddressSanitizer and UndefinedBehaviorSanitizer
-        env:
-          CC: clang-18
-          CXX: clang++-18
-          CFLAGS: -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
-          LDFLAGS: -fsanitize=address,undefined
-          ASAN_OPTIONS: halt_on_error=1
-          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
         run: |
-          export CXXFLAGS="$CFLAGS"
-          build="$RUNNER_TEMP/opentlv-sanitized"
-          reports="$RUNNER_TEMP/ctest-reports/sanitizers"
-          cmake -S . -B "$build" -G Ninja -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          profile=linux-clang-sanitizers
+          reports=build/quality/ctest-reports/sanitizers
+          cmake --preset "$profile"
           mkdir -p "$reports"
-          cp "$build/compile_commands.json" "$reports/"
-          cmake --build "$build"
-          python3 tests/run_ctest.py "$build" Debug "$reports" --require-x64
+          cp "build/$profile/compile_commands.json" "$reports/"
+          cmake --build --preset "$profile"
+          python3 tests/run_ctest.py "build/$profile" Debug "$reports" --require-x64 --preset "$profile"
       - name: Publish CTest JUnit reports and logs
         if: ${{ !cancelled() && steps.ctest.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ctest-reports
-          path: ${{ runner.temp }}/ctest-reports/
+          path: build/quality/ctest-reports/
           if-no-files-found: error
       - name: Check and report reproducible library coverage
         id: coverage
@@ -126,7 +114,7 @@ jobs:
         run: |
           args=()
           if [[ -n "$RELEASE_VERSION" ]]; then args=(--version "$RELEASE_VERSION"); fi
-          python3 -B tests/check_release_artifact.py "$RUNNER_TEMP/distribution" --ref "$GITHUB_SHA" "${args[@]}"
+          python3 -B tests/check_release_artifact.py "$RUNNER_TEMP/distribution" --ref "$GITHUB_SHA" --package-presets linux-static linux-shared "${args[@]}"
           python3 -B scripts/release_assets.py verify --dir "$RUNNER_TEMP/distribution" --sha "$GITHUB_SHA" "${args[@]}"
       - name: Retain the verified source archive and checksums for Full CI
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
@@ -165,7 +153,7 @@ jobs:
         id: memcheck
         env:
           CC: gcc-13
-        run: python3 tests/run_memcheck.py "$RUNNER_TEMP/opentlv-tests/tests/Debug" "$RUNNER_TEMP/memcheck-reports"
+        run: python3 tests/run_memcheck.py build/quality/opentlv-tests/tests/Debug "$RUNNER_TEMP/memcheck-reports"
       - name: Publish Memcheck reports
         if: ${{ !cancelled() && steps.memcheck.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -316,74 +304,30 @@ jobs:
 
   windows-contracts:
     name: windows-${{ matrix.arch }}
-    runs-on: windows-2022
-    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         include:
           - arch: x86
-            platform: Win32
             config: Release
           - arch: x64
-            platform: x64
             config: Debug
-    env:
-      TARGET_ARCH: ${{ matrix.arch }}
-      TARGET_PLATFORM: ${{ matrix.platform }}
-      BUILD_CONFIG: ${{ matrix.config }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: Configure MSVC and GoogleTest
-        run: >-
-          cmake -S . -B build -G "Visual Studio 17 2022" -A $env:TARGET_PLATFORM -T "v143,version=14.44.35207"
-          -DBUILD_TESTING=ON '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded$<$<CONFIG:Debug>:Debug>'
-      - name: Build contract tests
-        run: cmake --build build --config $env:BUILD_CONFIG --parallel
-      - name: Run suites and verify ABI and native-size cases
-        id: ctest
-        run: python tests/run_ctest.py build $env:BUILD_CONFIG "$env:RUNNER_TEMP/ctest-reports" "--require-$env:TARGET_ARCH"
-      - name: Compare repeated MSVC contracts
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
-        run: |
-          $reports = "$env:RUNNER_TEMP/ctest-reports"
-          python -B tests/run_ctest.py build $env:BUILD_CONFIG "$reports/repeat" "--require-$env:TARGET_ARCH"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if ((Get-FileHash "$reports/passed-cases.txt").Hash -ne (Get-FileHash "$reports/repeat/passed-cases.txt").Hash) {
-            throw "The repeated MSVC contract runs passed different cases"
-          }
-      - name: Publish CTest results
-        if: ${{ !cancelled() && steps.ctest.outcome != 'skipped' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ctest-reports-${{ matrix.arch }}
-          path: ${{ runner.temp }}/ctest-reports/
-          if-no-files-found: error
+    # Test the reusable workflow from the same commit as the caller.
+    uses: ./.github/workflows/windows-profile.yml # zizmor: ignore[self-repository]
+    with:
+      arch: ${{ matrix.arch }}
+      config: ${{ matrix.config }}
 
   windows-package:
-    name: windows-package (${{ matrix.platform }})
+    name: windows-package (${{ matrix.arch }})
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
-    runs-on: windows-2022
-    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        platform: [Win32, x64]
-    env:
-      CMAKE_GENERATOR: Visual Studio 17 2022
-      CMAKE_GENERATOR_PLATFORM: ${{ matrix.platform }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: Test static CMake source and package consumers with MSVC
-        run: python tests/check_cmake_package.py --check-symbols
-      - name: Test shared CMake source and package consumers with MSVC
-        run: python tests/check_cmake_package.py --shared --check-symbols
+        arch: [x86, x64]
+    uses: ./.github/workflows/windows-profile.yml # zizmor: ignore[self-repository]
+    with:
+      arch: ${{ matrix.arch }}
 
   first-party-analysis:
     runs-on: ubuntu-24.04

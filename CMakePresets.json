@@ -1,0 +1,217 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": { "major": 3, "minor": 21, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "paths",
+      "hidden": true,
+      "binaryDir": "${sourceDir}/build/${presetName}"
+    },
+    {
+      "name": "linux",
+      "hidden": true,
+      "inherits": "paths",
+      "cacheVariables": { "OPENTLV_REQUIRE_LINUX_X64": "ON" },
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" }
+    },
+    {
+      "name": "windows",
+      "hidden": true,
+      "inherits": "paths",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
+      "generator": "Visual Studio 17 2022"
+    },
+    {
+      "name": "linux-gcc-toolchain",
+      "hidden": true,
+      "inherits": "linux",
+      "environment": {
+        "CC": "gcc-13",
+        "CXX": "g++-13"
+      }
+    },
+    {
+      "name": "linux-clang",
+      "hidden": true,
+      "inherits": "linux",
+      "generator": "Ninja",
+      "environment": {
+        "CC": "clang-18",
+        "CXX": "clang++-18"
+      }
+    },
+    {
+      "name": "contracts",
+      "hidden": true,
+      "cacheVariables": {
+        "BUILD_TESTING": "ON",
+        "BUILD_SHARED_LIBS": "OFF"
+      }
+    },
+    {
+      "name": "windows-contracts",
+      "hidden": true,
+      "inherits": ["windows", "contracts"],
+      "toolset": "v143,version=14.44.35207",
+      "cacheVariables": { "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded$<$<CONFIG:Debug>:Debug>" }
+    },
+    {
+      "name": "package",
+      "hidden": true,
+      "cacheVariables": {
+        "BUILD_TESTING": "OFF",
+        "OPENTLV_CHECK_PACKAGE": "ON"
+      }
+    },
+    {
+      "name": "linux-package",
+      "hidden": true,
+      "inherits": ["linux-gcc-toolchain", "package"],
+      "generator": "Unix Makefiles",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "linux-gcc",
+      "inherits": ["linux-gcc-toolchain", "contracts"],
+      "binaryDir": "${sourceDir}/build/quality/opentlv-tests",
+      "generator": "Ninja Multi-Config"
+    },
+    {
+      "name": "linux-clang-release",
+      "inherits": ["linux-clang", "contracts"],
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "linux-clang-sanitizers",
+      "inherits": ["linux-clang", "contracts"],
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+      },
+      "environment": {
+        "CFLAGS": "-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer",
+        "CXXFLAGS": "$env{CFLAGS}",
+        "LDFLAGS": "-fsanitize=address,undefined"
+      }
+    },
+    {
+      "name": "windows-x86",
+      "hidden": true,
+      "inherits": "windows",
+      "architecture": "Win32"
+    },
+    {
+      "name": "windows-x86-release",
+      "inherits": ["windows-x86", "windows-contracts"]
+    },
+    {
+      "name": "windows-x64",
+      "hidden": true,
+      "inherits": "windows",
+      "architecture": "x64"
+    },
+    {
+      "name": "windows-x64-debug",
+      "inherits": ["windows-x64", "windows-contracts"]
+    },
+    {
+      "name": "linux-static",
+      "inherits": "linux-package",
+      "cacheVariables": { "BUILD_SHARED_LIBS": "OFF" }
+    },
+    {
+      "name": "linux-shared",
+      "inherits": "linux-package",
+      "cacheVariables": { "BUILD_SHARED_LIBS": "ON" }
+    },
+    {
+      "name": "windows-x86-static",
+      "inherits": ["windows-x86", "package"],
+      "cacheVariables": { "BUILD_SHARED_LIBS": "OFF" }
+    },
+    {
+      "name": "windows-x86-shared",
+      "inherits": ["windows-x86", "package"],
+      "cacheVariables": { "BUILD_SHARED_LIBS": "ON" }
+    },
+    {
+      "name": "windows-x64-static",
+      "inherits": ["windows-x64", "package"],
+      "cacheVariables": { "BUILD_SHARED_LIBS": "OFF" }
+    },
+    {
+      "name": "windows-x64-shared",
+      "inherits": ["windows-x64", "package"],
+      "cacheVariables": { "BUILD_SHARED_LIBS": "ON" }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "linux-profile",
+      "hidden": true,
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" }
+    },
+    {
+      "name": "windows-profile",
+      "hidden": true,
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
+    },
+    {"name": "linux-gcc-debug", "inherits": "linux-profile", "configurePreset": "linux-gcc", "configuration": "Debug"},
+    {"name": "linux-gcc-release", "inherits": "linux-profile", "configurePreset": "linux-gcc", "configuration": "Release"},
+    {"name": "linux-clang-release", "inherits": "linux-profile", "configurePreset": "linux-clang-release", "configuration": "Release"},
+    {"name": "linux-clang-sanitizers", "inherits": "linux-profile", "configurePreset": "linux-clang-sanitizers", "configuration": "Debug"},
+    {"name": "windows-x86-release", "inherits": "windows-profile", "configurePreset": "windows-x86-release", "configuration": "Release"},
+    {"name": "windows-x64-debug", "inherits": "windows-profile", "configurePreset": "windows-x64-debug", "configuration": "Debug"},
+    {"name": "linux-static", "inherits": "linux-profile", "configurePreset": "linux-static", "configuration": "Release"},
+    {"name": "linux-shared", "inherits": "linux-profile", "configurePreset": "linux-shared", "configuration": "Release"},
+    {"name": "windows-x86-static", "inherits": "windows-profile", "configurePreset": "windows-x86-static", "configuration": "Release"},
+    {"name": "windows-x86-shared", "inherits": "windows-profile", "configurePreset": "windows-x86-shared", "configuration": "Release"},
+    {"name": "windows-x64-static", "inherits": "windows-profile", "configurePreset": "windows-x64-static", "configuration": "Release"},
+    {"name": "windows-x64-shared", "inherits": "windows-profile", "configurePreset": "windows-x64-shared", "configuration": "Release"}
+  ],
+  "testPresets": [
+    {
+      "name": "linux-profile",
+      "hidden": true,
+      "inherits": "checks",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" }
+    },
+    {
+      "name": "windows-profile",
+      "hidden": true,
+      "inherits": "checks",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
+    },
+    {
+      "name": "checks",
+      "hidden": true,
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    },
+    {"name": "linux-gcc-debug", "inherits": "linux-profile", "configurePreset": "linux-gcc", "configuration": "Debug"},
+    {"name": "linux-gcc-release", "inherits": "linux-profile", "configurePreset": "linux-gcc", "configuration": "Release"},
+    {"name": "linux-clang-release", "inherits": "linux-profile", "configurePreset": "linux-clang-release", "configuration": "Release"},
+    {
+      "name": "linux-clang-sanitizers",
+      "inherits": "linux-profile",
+      "configurePreset": "linux-clang-sanitizers",
+      "configuration": "Debug",
+      "environment": {
+        "ASAN_OPTIONS": "halt_on_error=1",
+        "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1"
+      }
+    },
+    {"name": "windows-x86-release", "inherits": "windows-profile", "configurePreset": "windows-x86-release", "configuration": "Release"},
+    {"name": "windows-x64-debug", "inherits": "windows-profile", "configurePreset": "windows-x64-debug", "configuration": "Debug"},
+    {"name": "linux-static", "inherits": "linux-profile", "configurePreset": "linux-static", "configuration": "Release"},
+    {"name": "linux-shared", "inherits": "linux-profile", "configurePreset": "linux-shared", "configuration": "Release"},
+    {"name": "windows-x86-static", "inherits": "windows-profile", "configurePreset": "windows-x86-static", "configuration": "Release"},
+    {"name": "windows-x86-shared", "inherits": "windows-profile", "configurePreset": "windows-x86-shared", "configuration": "Release"},
+    {"name": "windows-x64-static", "inherits": "windows-profile", "configurePreset": "windows-x64-static", "configuration": "Release"},
+    {"name": "windows-x64-shared", "inherits": "windows-profile", "configurePreset": "windows-x64-shared", "configuration": "Release"}
+  ]
+}
