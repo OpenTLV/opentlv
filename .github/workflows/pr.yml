@@ -1,9 +1,7 @@
-name: Fixed TLV
+name: PR
 
 on:
   pull_request:
-    branches: [main]
-  push:
     branches: [main]
   # Full CI (full.yml) calls these jobs for manual, weekly and Release runs.
   workflow_call:
@@ -20,6 +18,8 @@ on:
 permissions:
   contents: read
 
+# A newer update to the same PR supersedes its earlier run. A Full call uses
+# its own run ID, so neither Main nor another PR can cancel it.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -351,54 +351,10 @@ jobs:
         run: python3 -B tests/run_quality.py analysis --work-dir "$RUNNER_TEMP"
 
   workflow-analyzers:
-    name: workflow-analyzers
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: Test quality gate decisions
-        run: |
-          python3 -B -m unittest discover -s tests -p test_check_ci_gate.py
-          python3 -B -m unittest discover -s tests -p test_check_full_run.py
-      - name: Test release asset verification and attachment
-        run: python3 -B -m unittest discover -s tests -p test_release_assets.py
-      - name: Check workflow syntax and expressions
-        shell: bash
-        run: |
-          curl --fail --silent --show-error --location \
-            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
-            --output "$RUNNER_TEMP/actionlint.tar.gz"
-          printf '%s  %s\n' 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8 \
-            "$RUNNER_TEMP/actionlint.tar.gz" | sha256sum --check --strict
-          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
-          "$RUNNER_TEMP/actionlint" -shellcheck= -pyflakes=
-      - name: Install zizmor
-        run: |
-          python3 -m venv "$RUNNER_TEMP/zizmor-venv"
-          "$RUNNER_TEMP/zizmor-venv/bin/python" -m pip install --require-hashes --only-binary=:all: -r .github/requirements-actions.txt
-      - name: Audit workflow security offline
-        if: github.ref != 'refs/heads/main' || (github.event_name != 'push' && github.event_name != 'schedule' && !inputs.release-version)
-        run: |
-          "$RUNNER_TEMP/zizmor-venv/bin/zizmor" --offline --strict-collection --collect=workflows .
-      - name: Audit workflow security online
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.release-version != '')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          : "${GH_TOKEN:?GitHub token is required for online audits}"
-          "$RUNNER_TEMP/zizmor-venv/bin/zizmor" --strict-collection --collect=workflows .
-      - name: Check out organization release tools
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: OpenTLV/.github
-          ref: db813248c730dd29b217ad90d6a85a562ed98cd6 # v0.1.0
-          path: release-tools
-          persist-credentials: false
-      - name: Rehearse prerelease and final publication on a local Git remote
-        run: python3 -B tests/check_release_workflow.py release-tools
+    # Main calls the same analyzers. Only a scheduled or Release Full on main audits online.
+    uses: ./.github/workflows/workflow-analyzers.yml # zizmor: ignore[self-repository]
+    with:
+      online: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.release-version != '') }}
 
   quality-gate:
     name: fixed-tlv-quality
@@ -414,5 +370,5 @@ jobs:
       - name: Require the expected result from each job
         env:
           JOB_RESULTS: ${{ toJSON(needs) }}
-          CI_PROFILE: ${{ inputs.full && 'full' || 'standard' }}
+          CI_PROFILE: ${{ inputs.full && 'full' || 'pr' }}
         run: python3 tests/check_ci_gate.py

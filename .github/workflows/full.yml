@@ -46,8 +46,9 @@ jobs:
 
   qualify:
     needs: select
-    # The local reusable workflows run at the same commit as this workflow.
-    uses: ./.github/workflows/fixed-tlv.yml # zizmor: ignore[self-repository]
+    # The PR jobs with the full input set. The local reusable workflows run at
+    # the same commit as this workflow.
+    uses: ./.github/workflows/pr.yml # zizmor: ignore[self-repository]
     with:
       full: true
       release-version: ${{ inputs.release-version }}

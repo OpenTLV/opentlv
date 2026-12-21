@@ -1,39 +1,42 @@
-"""Check the direct job results for the selected Fixed TLV profile."""
+"""Check the direct job results for the selected CI profile."""
 
 import json
 import os
 
-# PR and push run the standard profile. Full CI calls the workflow for a
-# manual dispatch, the weekly schedule or a Release dispatch and selects
-# the full profile explicitly.
-PROFILES = {
-    "pull_request": "standard",
-    "push": "standard",
+# Each entry point selects one profile. The PR workflow uses the pr profile,
+# and Full CI calls it with the full profile for a manual dispatch, the
+# weekly schedule or a Release dispatch. Main checks the merged commit.
+EVENTS = {
+    "pull_request": "pr",
+    "push": "main",
     "workflow_dispatch": "full",
     "schedule": "full",
 }
 
+QUALIFICATION = (
+    "fixed-tlv",
+    "resource-usage",
+    "callgrind",
+    "windows-contracts",
+    "first-party-analysis",
+    "workflow-analyzers",
+)
+
+# The required conclusion of every direct dependency of each gate.
+PROFILES = {
+    "pr": {**dict.fromkeys(QUALIFICATION, "success"), "windows-package": "skipped"},
+    "full": {**dict.fromkeys(QUALIFICATION, "success"), "windows-package": "success"},
+    "main": {"package": "success", "workflow-analyzers": "success"},
+}
+
 
 def check_results(event, needs, profile):
-    expected_profile = PROFILES.get(event)
+    expected_profile = EVENTS.get(event)
     if expected_profile is None:
         raise SystemExit(f"Unsupported CI event {event!r}")
     if profile != expected_profile:
         raise SystemExit(f"{event} requires the {expected_profile} profile, got {profile!r}")
-    windows_package = "success" if profile == "full" else "skipped"
-
-    expected = dict.fromkeys(
-        (
-            "fixed-tlv",
-            "resource-usage",
-            "callgrind",
-            "windows-contracts",
-            "first-party-analysis",
-            "workflow-analyzers",
-        ),
-        "success",
-    )
-    expected["windows-package"] = windows_package
+    expected = PROFILES[profile]
     if not isinstance(needs, dict):
         raise SystemExit("JOB_RESULTS must be an object keyed by job ID")
     if needs.keys() != expected.keys():

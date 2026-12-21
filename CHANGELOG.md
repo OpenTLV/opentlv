@@ -13,6 +13,7 @@ and this project adheres to Semantic Versioning.
 
 ### Changed
 
+- Split pull request and `main` CI into separate PR and Main workflows. PRs keep every existing check and the required `fixed-tlv-quality` result. Each push to `main` now builds, installs and relocates the merged commit's source archive, runs C99 and C++17 consumers against it, audits the workflows online and reports `main-quality`, without repeating the other PR checks. (#223)
 - Moved manual, weekly and Release-triggered Full CI to a separate Full workflow that explicitly selects every Full-only check and records the commit, run, CMake presets and artifacts. Its gate checks every job and matrix leg, and Release attests and publishes only the archive from its own Full run. (#222)
 
 ### Added

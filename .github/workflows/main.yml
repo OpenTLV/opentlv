@@ -1,0 +1,54 @@
+name: Main
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer push to main supersedes the Main run of an earlier commit. Full and
+# Release use other groups, so cancelling Main never cancels them.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Require the merged commit
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Install, relocate and consume the merged library from its source archive
+        run: |
+          python3 -B tests/check_release_artifact.py "$RUNNER_TEMP/distribution" --ref "$GITHUB_SHA" --package-presets linux-static linux-shared
+          python3 -B scripts/release_assets.py verify --dir "$RUNNER_TEMP/distribution" --sha "$GITHUB_SHA"
+
+  workflow-analyzers:
+    # The PR workflow calls the same analyzers with the offline audit.
+    uses: ./.github/workflows/workflow-analyzers.yml # zizmor: ignore[self-repository]
+    with:
+      online: true
+
+  quality-gate:
+    name: main-quality
+    if: ${{ always() }}
+    needs: [package, workflow-analyzers]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Require the expected result from each job
+        env:
+          JOB_RESULTS: ${{ toJSON(needs) }}
+          CI_PROFILE: main
+        run: python3 tests/check_ci_gate.py

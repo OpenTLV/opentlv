@@ -52,7 +52,7 @@ the worker and artifact inventory, and timing budgets by entry point.
 A repository admin can verify or restore the check under the
 [governance baseline] as follows.
 
-1. Let **Fixed TLV** finish on a pull request containing the gate. Verify
+1. Let **PR** finish on a pull request containing the gate. Verify
    the exact check-run name `fixed-tlv-quality`, conclusion `success` and
    source **GitHub Actions** (app ID `15368`) on that PR.
 2. In **Settings → Rules → Rulesets → main-protection → Edit**, enable
@@ -69,25 +69,37 @@ A repository admin can verify or restore the check under the
 
 ## Continuous integration
 
-The [Fixed TLV workflow] runs once per event. A PR tests the proposed merge
-into `main`. A push tests the resulting `main` commit. The [Full workflow]
-is the only entry point for Full CI. It runs on manual dispatch for the
-selected ref, every Monday at 06:43 UTC on the default branch, and once in
-each [Release](#release-automation) dispatch. Full calls the Fixed TLV jobs
-at its own commit with the `full` input set, so every Full run selects the
-same checks whatever its trigger. A newer PR run can cancel an earlier run
-for that PR. Each push and Full run has its own concurrency group.
+Four entry points share the job definitions. The [PR workflow] tests the
+proposed merge of each pull request into `main` and reports the required
+`fixed-tlv-quality` check. The [Main workflow] checks the exact commit of
+each push to `main`. Because the ruleset requires an up-to-date branch,
+that merge commit has the tree the PR tested. The [Full workflow] is the
+only entry point for Full CI. It runs on manual dispatch for the selected
+ref, every Monday at 06:43 UTC on the default branch, and once in each
+[Release](#release-automation) dispatch. Full calls the PR jobs at its own
+commit with the `full` input set, so every Full run selects the same checks
+whatever its trigger. A newer update to a PR cancels that PR's earlier run,
+and a newer push to `main` cancels the earlier Main run. Full and Release
+runs use other concurrency groups, so these cancellations never stop them.
 
 | Job and scope | PR to `main` | Push to `main` | Manual Full | Weekly and Release Full |
 | --- | --- | --- | --- | --- |
-| `fixed-tlv` · GCC 13 and Clang 18 x64 Debug/Release contracts, Clang ASan/UBSan, GCC Debug Memcheck, public headers, coverage, Linux static/shared packages and symbols, bounded fuzzing | GCC headers | GCC headers | GCC + Clang headers | GCC + Clang headers |
-| `windows-contracts` · MSVC Win32 Release and x64 Debug contracts, ABI and native-size boundaries | Run both | Run both | Run both | Run both |
-| `resource-usage` · allocation probes and two clean footprint builds for each of static and shared linkage | Run both | Run both | Run both | Run both |
-| `callgrind` · compare the candidate with the reviewed baseline for instruction counts and binary size, publish timing observations | Run | Run | Run | Run |
+| `fixed-tlv` · GCC 13 and Clang 18 x64 Debug/Release contracts, Clang ASan/UBSan, GCC Debug Memcheck, public headers, coverage, Linux static/shared packages and symbols, bounded fuzzing | GCC headers | Skip | GCC + Clang headers | GCC + Clang headers |
+| `windows-contracts` · MSVC Win32 Release and x64 Debug contracts, ABI and native-size boundaries | Run both | Skip | Run both | Run both |
+| `resource-usage` · allocation probes and two clean footprint builds for each of static and shared linkage | Run both | Skip | Run both | Run both |
+| `callgrind` · compare the candidate with the reviewed baseline for instruction counts and binary size, publish timing observations | Run | Skip | Run | Run |
 | `windows-package` · MSVC Win32 and x64 static/shared symbols and C99 and C++17 consumers of the build tree, original install prefix and relocated prefix | Skip | Skip | Run both | Run both |
-| `first-party-analysis` · clang-format, clang-tidy, Cppcheck and deliberate C99/C++17 violation checks | Run | Run | Run | Run |
+| `first-party-analysis` · clang-format, clang-tidy, Cppcheck and deliberate C99/C++17 violation checks | Run | Skip | Run | Run |
+| `package` · source archive of the pushed commit, Linux GCC 13 static and shared libraries built, installed, relocated and used by C99 and C++17 consumers, symbols | In `fixed-tlv` | Run | In `fixed-tlv` | In `fixed-tlv` |
 | `workflow-analyzers` · gate regression tests, signed release rehearsal, actionlint, zizmor | Offline audit | Online audit | Offline audit | Online audit |
-| `fixed-tlv-quality` · aggregate result | Evaluate | Evaluate | Evaluate | Evaluate |
+| Aggregate result | `fixed-tlv-quality` | `main-quality` | `fixed-tlv-quality`, `full-quality` | `fixed-tlv-quality`, `full-quality` |
+
+Main omits the workers that would repeat PR coverage of the same tree. It
+exercises the merged library as a downstream consumer and audits the
+workflows with GitHub API data. GitHub's managed CodeQL setup analyzes PRs
+and pushes to `main` independently of these workflows and keeps its own
+results. A failing Main run takes priority over further feature work. Fix
+or revert the cause before merging other changes.
 
 The performance and resource jobs run before merge so reviewers can inspect
 regressions and proposed baseline updates. The Linux package check builds
@@ -98,18 +110,22 @@ resource or Windows contract matrix leg fails, its sibling can finish and publis
 Actions use full commit pins and read-only repository access. Checkout
 disables credential persistence.
 
-`fixed-tlv-quality` directly depends on all seven worker job IDs. Its
+`fixed-tlv-quality` directly depends on all seven PR job IDs. Its
 `always()` condition lets it inspect [GitHub's job results] after a worker
 fails or skips. The gate requires `success` from every selected worker,
 including all matrix legs. The only expected `skipped` result is
-`windows-package` on a PR or push. A failed, cancelled, missing or
-unexpected result fails the gate. The gate also requires the standard
-profile on a PR or push and the full profile when Full calls the workflow.
-Keep the workflow's `needs` list and
-[gate policy](../tests/check_ci_gate.py) in sync when adding jobs.
+`windows-package` on a PR. A failed, cancelled, missing or unexpected
+result fails the gate. The gate also requires the `pr` profile on a PR and
+the `full` profile when Full calls the workflow. `main-quality` applies the
+same rules to `package` and `workflow-analyzers` with the `main` profile.
+Only the PR workflow defines `fixed-tlv-quality` as a top-level job, so
+each PR revision has one check with that name. Full reports the same gate
+as `qualify / fixed-tlv-quality`, and Main reports `main-quality`. Keep
+each workflow's `needs` list and [gate policy](../tests/check_ci_gate.py)
+in sync when adding jobs.
 
 The Full workflow adds its own always-running `full-quality` gate after
-the `select` job and the Fixed TLV call. It reads the jobs of the current
+the `select` job and the PR call. It reads the jobs of the current
 run attempt and the run's artifacts from the GitHub API. It requires each
 of the eleven Full job legs, including every matrix leg and the inner
 `fixed-tlv-quality` gate, to succeed on the run's commit. It also requires
@@ -127,11 +143,11 @@ Only this gate job has `actions: read` access.
 
 Run `python3 -B -m unittest discover -s tests -p test_check_ci_gate.py`
 to exercise successful, failed, skipped and cancelled results and profile
-selection for each trigger. Run
+selection for each entry point. Run
 `python3 -B -m unittest discover -s tests -p test_check_full_run.py` to
 exercise the Full inventory, including a missing matrix leg, a failed
 package check and an artifact from another run. For hosted validation,
-inspect the PR run and the subsequent push run against the matrix. To run
+inspect the PR run and the subsequent Main run against the matrix. To run
 Full CI, choose **Actions → Full → Run workflow** and select the candidate
 branch. To bind the run to a reviewed commit, also enter its full SHA in
 `candidate_sha`. The `select` job stops the run if the branch has moved.
@@ -145,12 +161,14 @@ run `CC=clang-18 CXX=clang++-18 python3 tests/check_public_api.py`.
 To reproduce `windows-package`, configure and test both Release linkages
 for each architecture using the [CMake presets](testing.md#cmake-presets).
 The Windows contract and package jobs call the [same workflow](../.github/workflows/windows-profile.yml)
-at the caller's commit.
+at the caller's commit. To reproduce the Main `package` job, run
+`python3 -B tests/check_release_artifact.py build/quality/distribution --ref HEAD --package-presets linux-static linux-shared`
+on Ubuntu 24.04 with GCC 13.
 
 To check workflow changes locally on Ubuntu 24.04 x86-64, open Bash at the
 repository root and run `export RUNNER_TEMP="$(mktemp -d)"`. Execute the
 commands from **Check workflow syntax and expressions**, **Install zizmor**,
-and **Audit workflow security offline** in the [Fixed TLV workflow]. These
+and **Audit workflow security offline** in the [workflow analyzers]. These
 steps verify the actionlint archive's SHA-256 before extraction and use pip
 hash verification to install the zizmor wheel from
 [the analyzer requirements](../.github/requirements-actions.txt).
@@ -329,7 +347,7 @@ for a fresh inspection.
 | Control | Verified setting |
 | --- | --- |
 | Allowed actions | Organization actions plus `actions/checkout@*` and `actions/setup-python@*`. Actions must be pinned to full commit SHAs. |
-| Allowed release actions | On 2026-12-07 the allowlist also permitted `actions/upload-artifact`, `actions/download-artifact`, `actions/create-github-app-token`, `actions/attest-build-provenance` and `actions/attest` at the exact commits that the [Release workflow] and [Fixed TLV workflow] pin. See [allowlist updates](#allowlist-updates). |
+| Allowed release actions | On 2026-12-07 the allowlist also permitted `actions/upload-artifact`, `actions/download-artifact`, `actions/create-github-app-token`, `actions/attest-build-provenance` and `actions/attest` at the exact commits that the [Release workflow] and [PR workflow] pin. See [allowlist updates](#allowlist-updates). |
 | Default `GITHUB_TOKEN` | Read access to contents and packages. The option allowing GitHub Actions to create or approve pull requests is disabled. |
 | Fork workflows | All external contributors require approval. |
 | Dependency security | Dependency graph, Dependabot alerts, and Dependabot security updates enabled. |
@@ -347,7 +365,7 @@ update, have the allowlist owner add the new commit. For
 `actions/attest-build-provenance`, also add the `actions/attest` commit
 that its `action.yml` pins. Pull request checks do not run the Release
 workflow, so a missing entry appears only when a Release run starts. A
-disallowed action in the Release or Fixed TLV workflow ends the run with
+disallowed action in the Release, Full, PR or Main workflow ends the run with
 `startup_failure` and no jobs. A disallowed `actions/attest` commit stops
 the `attest` job. Keep earlier commits allowed while a failed Release run
 may still be re-run, because a re-run uses the workflow files of its
@@ -365,7 +383,9 @@ original commit.
 [repository ruleset]: https://github.com/OpenTLV/opentlv/rules/27461544
 [maintainer audit]: https://github.com/OpenTLV/.github/issues/10
 [governance baseline]: https://github.com/OpenTLV/.github/blob/main/docs/governance.md
-[Fixed TLV workflow]: ../.github/workflows/fixed-tlv.yml
+[PR workflow]: ../.github/workflows/pr.yml
+[Main workflow]: ../.github/workflows/main.yml
+[workflow analyzers]: ../.github/workflows/workflow-analyzers.yml
 [Full workflow]: ../.github/workflows/full.yml
 [Release workflow]: ../.github/workflows/release.yml
 [release environment endpoint]: https://api.github.com/repos/OpenTLV/opentlv/environments/release

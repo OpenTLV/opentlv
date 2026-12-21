@@ -39,8 +39,8 @@ release check that uses them.
 
 ## Release evidence by check
 
-The check names below identify who produces each result in the existing
-[Fixed TLV workflow](../.github/workflows/fixed-tlv.yml). Each candidate result must identify its revision and the profile that produced it.
+The check names below identify who produces each result in the
+[PR workflow](../.github/workflows/pr.yml), which Full CI also calls. Each candidate result must identify its revision and the profile that produced it.
 
 | Evidence owner | Required profile and evidence | Release acceptance |
 | --- | --- | --- |
