@@ -122,7 +122,7 @@ in the pinned governance checkout. Check the live policy links and other
 external URLs separately and record any that require authentication.
 Check the package version against the root
 `CMakeLists.txt` and the [supported platform table](testing.md#compiler-and-architecture-matrix)
-against the jobs in the [Fixed TLV workflow](../.github/workflows/fixed-tlv.yml).
+against the jobs in the [PR workflow](../.github/workflows/pr.yml).
 
 ## Performance checks
 
@@ -165,9 +165,10 @@ the comparison. Review timing changes alongside the raw measurements.
    also runs the full suite. A Release dispatch always runs its own Full
    call and uses only the artifacts from that run.
 2. Verify the run comes from the [Full workflow](../.github/workflows/full.yml)
-   or a Release dispatch and its commit equals the recorded SHA. A PR or
-   push run of the Fixed TLV workflow skips the Clang header step, repeat
-   contracts, the paired Document comparison and the `windows-package` job.
+   or a Release dispatch and its commit equals the recorded SHA. A PR run
+   skips the Clang header step, repeat contracts, the paired Document
+   comparison and the `windows-package` job. A Main run checks only the
+   Linux package consumers and the workflows, so neither replaces Full.
    Check that `full-quality` passed and that its summary lists every job leg
    with its CMake presets and every artifact below. In the Full run, verify that the
    Clang header check passed. In `fixed-tlv` (Linux x64), verify that the

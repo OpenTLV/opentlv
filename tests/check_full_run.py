@@ -29,7 +29,7 @@ FULL_JOBS = {
     "windows-package (x86) / verify": ("windows-x86-static", "windows-x86-shared"),
     "windows-package (x64) / verify": ("windows-x64-static", "windows-x64-shared"),
     "first-party-analysis": (),
-    "workflow-analyzers": (),
+    "workflow-analyzers / verify": (),
     "fixed-tlv-quality": (),
 }
 
