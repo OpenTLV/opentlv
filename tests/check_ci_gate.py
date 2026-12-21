@@ -1,16 +1,26 @@
-"""Check the direct job results for the Fixed TLV workflow's trigger."""
+"""Check the direct job results for the selected Fixed TLV profile."""
 
 import json
 import os
 
+# PR and push run the standard profile. Full CI calls the workflow for a
+# manual dispatch, the weekly schedule or a Release dispatch and selects
+# the full profile explicitly.
+PROFILES = {
+    "pull_request": "standard",
+    "push": "standard",
+    "workflow_dispatch": "full",
+    "schedule": "full",
+}
 
-def check_results(event, needs):
-    if event in ("pull_request", "push"):
-        windows_package = "skipped"
-    elif event in ("workflow_dispatch", "schedule"):
-        windows_package = "success"
-    else:
+
+def check_results(event, needs, profile):
+    expected_profile = PROFILES.get(event)
+    if expected_profile is None:
         raise SystemExit(f"Unsupported CI event {event!r}")
+    if profile != expected_profile:
+        raise SystemExit(f"{event} requires the {expected_profile} profile, got {profile!r}")
+    windows_package = "success" if profile == "full" else "skipped"
 
     expected = dict.fromkeys(
         (
@@ -29,7 +39,7 @@ def check_results(event, needs):
     if needs.keys() != expected.keys():
         missing = sorted(expected.keys() - needs.keys())
         unexpected = sorted(needs.keys() - expected.keys())
-        raise SystemExit(f"{event} dependencies: missing {missing}, unexpected {unexpected}")
+        raise SystemExit(f"{profile} dependencies: missing {missing}, unexpected {unexpected}")
 
     failures = []
     for job, required in expected.items():
@@ -43,9 +53,10 @@ def check_results(event, needs):
 
 if __name__ == "__main__":
     event = os.environ.get("GITHUB_EVENT_NAME", "")
+    profile = os.environ.get("CI_PROFILE", "")
     try:
         needs = json.loads(os.environ.get("JOB_RESULTS", ""))
     except json.JSONDecodeError as error:
         raise SystemExit(f"Invalid JOB_RESULTS: {error}") from None
-    check_results(event, needs)
-    print(f"All required job results match the {event} policy")
+    check_results(event, needs, profile)
+    print(f"All required job results match the {profile} policy for {event}")

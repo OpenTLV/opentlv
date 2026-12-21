@@ -1,0 +1,82 @@
+name: Full
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_sha:
+        description: Full commit SHA expected at the selected ref (optional)
+        type: string
+  schedule:
+    - cron: '43 6 * * 1'
+  workflow_call:
+    inputs:
+      release-version:
+        description: Full SemVer version for the release candidate source archive
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  select:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Require the selected commit
+        if: inputs.candidate_sha != ''
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+        run: |
+          if [ "$CANDIDATE_SHA" != "$GITHUB_SHA" ]; then
+            echo "::error::The selected commit $CANDIDATE_SHA does not match the run commit $GITHUB_SHA"
+            exit 1
+          fi
+      - name: Identify the Full run
+        env:
+          RELEASE_VERSION: ${{ inputs.release-version }}
+        run: |
+          {
+            echo '### Full CI selection'
+            echo
+            echo "Commit \`$GITHUB_SHA\` on \`$GITHUB_REF\` from \`$GITHUB_EVENT_NAME\`."
+            echo "Run $GITHUB_RUN_ID, attempt $GITHUB_RUN_ATTEMPT, full profile."
+            echo "Archive version: ${RELEASE_VERSION:-CMake project version}."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  qualify:
+    needs: select
+    # The local reusable workflows run at the same commit as this workflow.
+    uses: ./.github/workflows/fixed-tlv.yml # zizmor: ignore[self-repository]
+    with:
+      full: true
+      release-version: ${{ inputs.release-version }}
+
+  full-gate:
+    name: full-quality
+    if: ${{ always() }}
+    needs: [select, qualify]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # Reading this run's jobs and artifacts needs actions read access.
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Require every Full job and artifact from this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB_RESULTS: ${{ toJSON(needs) }}
+          RELEASE_VERSION: ${{ inputs.release-version }}
+        run: python3 -B tests/check_full_run.py "$RUNNER_TEMP/full-evidence/full-evidence.json"
+      - name: Retain the Full run evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fixed-tlv-full-evidence
+          path: ${{ runner.temp }}/full-evidence/
+          if-no-files-found: error

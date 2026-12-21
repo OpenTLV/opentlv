@@ -89,7 +89,8 @@ tarball. Compiled library bytes depend on the consumer's build toolchain.
 
 Full CI builds the archive and its `SHA256SUMS` once, in the same Release
 workflow run as the candidate's other checks. Publication uses those exact
-bytes and does not rebuild them.
+bytes and does not rebuild them. A manual or weekly Full run on the same
+commit cannot supply them.
 
 1. A separate `attest` job downloads `fixed-tlv-source`, repeats the
    `release_assets.py verify` check for the dispatch SHA, and records a

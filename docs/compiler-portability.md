@@ -109,8 +109,8 @@ applying the hint.
 ## Hosted compiler evidence
 
 The following results come from [Fixed TLV run 48799915598](https://github.com/OpenTLV/opentlv/actions/runs/48799915598).
-The [workflow](../.github/workflows/fixed-tlv.yml) runs additional steps on
-scheduled and manually dispatched builds.
+The [Full workflow](../.github/workflows/full.yml) runs additional steps for
+manual, weekly and Release runs.
 
 | Compiler | Executed checks | Coverage limits in this run |
 | --- | --- | --- |

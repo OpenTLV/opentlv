@@ -158,14 +158,18 @@ the comparison. Review timing changes alongside the raw measurements.
 ## Full CI and release evidence
 
 1. Record the full candidate SHA with `git rev-parse HEAD`. In **Actions →
-   Fixed TLV → Run workflow**, select the branch at that SHA. For the release
-   handoff, select the reviewed `main` candidate. A scheduled Full run or
-   a [Release preview](governance.md#preview-a-candidate) on the same SHA
-   also runs the full suite.
-2. Verify the run's event is `workflow_dispatch` or `schedule` and its
-   commit equals the recorded SHA. A PR or push run skips the Clang header
-   step, repeat contracts, the paired Document comparison and the
-   `windows-package` job. In the Full run, verify that the
+   Full → Run workflow**, select the branch at that SHA and enter the SHA
+   in `candidate_sha`. For the release handoff, select the reviewed `main`
+   candidate. A scheduled Full run or a
+   [Release preview](governance.md#preview-a-candidate) on the same SHA
+   also runs the full suite. A Release dispatch always runs its own Full
+   call and uses only the artifacts from that run.
+2. Verify the run comes from the [Full workflow](../.github/workflows/full.yml)
+   or a Release dispatch and its commit equals the recorded SHA. A PR or
+   push run of the Fixed TLV workflow skips the Clang header step, repeat
+   contracts, the paired Document comparison and the `windows-package` job.
+   Check that `full-quality` passed and that its summary lists every job leg
+   with its CMake presets and every artifact below. In the Full run, verify that the
    Clang header check passed. In `fixed-tlv` (Linux x64), verify that the
    [source archive check](release-artifacts.md#verify-the-archive) passed.
    In its static and shared package results and both `windows-package` legs
@@ -184,7 +188,7 @@ the comparison. Review timing changes alongside the raw measurements.
    the [documentation link audit](#release-documentation-and-examples) in
    the candidate evidence. Compare the repeat contract results for each ABI profile
    using the [v0.1.0 release baseline](api-abi.md#compare-a-release-candidate).
-   Verify `fixed-tlv-quality` and each worker in the
+   Verify `full-quality`, `fixed-tlv-quality` and each worker in the
    [workflow matrix](governance.md#continuous-integration) passed, including
    `first-party-analysis`, `workflow-analyzers`, both Windows architectures
    and both resource configurations.
@@ -197,6 +201,7 @@ the comparison. Review timing changes alongside the raw measurements.
 
 | Artifact | What to check |
 | --- | --- |
+| `fixed-tlv-full-evidence` | `full-evidence.json` records `success`, the candidate SHA, trigger, ref, run ID and attempt, the archive version, each job leg with its CMake presets and conclusion, and the ID, size and digest of the newest copy of every artifact below. IDs of earlier copies left by a re-run are listed as superseded. |
 | `fixed-tlv-source` | Extract the source tarball from the Actions ZIP. Check the candidate's CMake version in its filename, including any prerelease or build suffix supplied by the Release workflow. Its embedded Git commit must match the Full CI SHA. Check it with the included `SHA256SUMS` using `scripts/release_assets.py verify`. See the [release artifact guide](release-artifacts.md#verify-the-archive). |
 | `ctest-reports` | GCC Debug and Release, Clang Release and Clang Debug ASan/UBSan results. Check the sanitizer flags for the production C sources and C++ callers in `sanitizers/compile_commands.json`. In Full CI, `Release/passed-cases.txt` and `Release-repeat/passed-cases.txt` agree. |
 | `ctest-reports-x86`, `ctest-reports-x64` | MSVC Win32 Release and x64 Debug results, including the ABI and native-size cases. In each Full CI artifact, `passed-cases.txt` and `repeat/passed-cases.txt` agree. |

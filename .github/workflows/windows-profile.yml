@@ -9,6 +9,10 @@ on:
       config:
         description: Contract configuration. Omit to check both Release package linkages.
         type: string
+      full:
+        description: Repeat the contracts and compare their passing cases
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -41,7 +45,7 @@ jobs:
           profile="windows-$ARCH-${CONFIG,,}"
           python -B tests/run_ctest.py "build/$profile" "$CONFIG" "$RUNNER_TEMP/ctest-reports" "--require-$ARCH" --preset "$profile"
       - name: Compare repeated MSVC contracts
-        if: inputs.config != '' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
+        if: inputs.config != '' && inputs.full
         run: |
           profile="windows-$ARCH-${CONFIG,,}"
           reports="$RUNNER_TEMP/ctest-reports"
