@@ -28,7 +28,8 @@ jobs:
   fixed-tlv:
     name: fixed-tlv
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # Full runs reached the former 15-minute limit, mostly in fuzzing and Memcheck.
+    timeout-minutes: 25
     env:
       CC: gcc
       CXX: g++
