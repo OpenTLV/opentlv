@@ -99,6 +99,47 @@ Clang and runs Release static and shared package consumers with MSVC on
 Win32 and x64. See
 the [workflow checks by trigger](governance.md#continuous-integration).
 
+### CMake presets
+
+Run `cmake --list-presets=all` from the repository root with CMake and
+CTest 3.21 or newer. The list shows profiles for the host OS. Linux
+profiles require an x86-64 target with eight-byte pointers and use GCC 13
+or Clang 18 on Ubuntu. Windows profiles
+use Visual Studio 2022 and select the target architecture explicitly.
+
+| Target | Configure preset | Build and test presets |
+| --- | --- | --- |
+| Linux GCC x64 contracts | `linux-gcc` | `linux-gcc-debug`, `linux-gcc-release` |
+| Linux Clang x64 contracts | `linux-clang-release`, `linux-clang-sanitizers` | Same as configure |
+| MSVC Win32 Release or x64 Debug contracts | `windows-x86-release`, `windows-x64-debug` | Same as configure |
+| Linux Release packages | `linux-static`, `linux-shared` | Same as configure |
+| MSVC Win32 Release packages | `windows-x86-static`, `windows-x86-shared` | Same as configure |
+| MSVC x64 Release packages | `windows-x64-static`, `windows-x64-shared` | Same as configure |
+
+GCC Debug and Release share one Ninja Multi-Config tree. Each Clang
+profile has its own single-configuration Ninja tree. These commands run
+the GCC Release contracts and the shared Linux package checks.
+
+```sh
+cmake --preset linux-gcc
+cmake --build --preset linux-gcc-release
+ctest --preset linux-gcc-release
+cmake --preset linux-shared
+ctest --preset linux-shared
+```
+
+For offline contract builds, append
+`-DOPENTLV_GOOGLETEST_URL=/absolute/path/to/v1.17.0.tar.gz` to the
+configure command. Package CTest presets run the Release C99 and C++17
+consumer builds, relocation, ABI and symbol checks with Python. On Linux,
+CI runs those presets from the extracted source archive. Production users
+can configure and build offline with CMake 3.15 and a C99 compiler.
+
+```sh
+cmake -S . -B build-production
+cmake --build build-production --config Release
+```
+
 ## Benchmark workload catalog
 
 From a Git checkout, enable `OPENTLV_BUILD_BENCHMARKS` to build the fixture
@@ -547,16 +588,13 @@ GDB configuration. [Measurements and reproduction commands](../tests/diagnostics
 ## Sanitizers
 
 On Ubuntu 24.04, use Clang 18 with the AddressSanitizer and
-UndefinedBehaviorSanitizer runtimes. Configure a fresh build directory with
-the flags on both C and C++ so the production code and tests are instrumented.
+UndefinedBehaviorSanitizer runtimes. The preset instruments both C and C++
+and sets the runtime options for CTest.
 
 ```sh
-flags="-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer"
-CC=clang-18 CXX=clang++-18 CFLAGS="$flags" CXXFLAGS="$flags" LDFLAGS="-fsanitize=address,undefined" \
-  cmake -S . -B build-sanitized -G Ninja -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Debug
-cmake --build build-sanitized
-ASAN_OPTIONS=halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
-  python3 tests/run_ctest.py build-sanitized Debug reports/sanitizers --require-x64
+cmake --preset linux-clang-sanitizers
+cmake --build --preset linux-clang-sanitizers
+python3 tests/run_ctest.py build/linux-clang-sanitizers Debug reports/sanitizers --require-x64 --preset linux-clang-sanitizers
 ```
 
 ## Memcheck
@@ -569,10 +607,9 @@ same inputs as the contract suite. The Clang build runs ASan/UBSan separately.
 ```sh
 sudo apt-get update
 sudo apt-get install -y --no-install-recommends gcc-13 g++-13 valgrind=1:3.22.0-0ubuntu3
-build=$(mktemp -d)
-CC=gcc-13 CXX=g++-13 cmake -S . -B "$build" -G "Ninja Multi-Config" -DBUILD_TESTING=ON
-cmake --build "$build" --config Debug
-CC=gcc-13 python3 tests/run_memcheck.py "$build/tests/Debug" "$build/memcheck-reports"
+cmake --preset linux-gcc
+cmake --build --preset linux-gcc-debug
+CC=gcc-13 python3 tests/run_memcheck.py build/quality/opentlv-tests/tests/Debug build/quality/memcheck-reports
 ```
 
 The runner first checks a clean one-byte allocation, an uninitialized byte
@@ -626,12 +663,12 @@ Use Visual Studio 2022 C++ Build Tools and the v143 14.44.35207 x86/x64
 toolset to reproduce the two Windows contract builds in PowerShell.
 
 ```powershell
-cmake -S . -B build-x86 -G "Visual Studio 17 2022" -A Win32 -T "v143,version=14.44.35207" -DBUILD_TESTING=ON -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
-cmake --build build-x86 --config Release --parallel
-python tests/run_ctest.py build-x86 Release reports/x86 --require-x86
-cmake -S . -B build-x64 -G "Visual Studio 17 2022" -A x64 -T "v143,version=14.44.35207" -DBUILD_TESTING=ON '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded$<$<CONFIG:Debug>:Debug>'
-cmake --build build-x64 --config Debug --parallel
-python tests/run_ctest.py build-x64 Debug reports/x64 --require-x64
+cmake --preset windows-x86-release
+cmake --build --preset windows-x86-release --parallel
+python tests/run_ctest.py build/windows-x86-release Release reports/x86 --require-x86 --preset windows-x86-release
+cmake --preset windows-x64-debug
+cmake --build --preset windows-x64-debug --parallel
+python tests/run_ctest.py build/windows-x64-debug Debug reports/x64 --require-x64 --preset windows-x64-debug
 ```
 
 The test binaries link the static MSVC runtime for their configuration.

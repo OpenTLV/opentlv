@@ -116,9 +116,10 @@ candidate and retain the artifacts listed in the
 To reproduce the build checks, follow the [header and package checks]
 and [fixed TLV test commands]. For the Full CI header check on Ubuntu 24.04,
 run `CC=clang-18 CXX=clang++-18 python3 tests/check_public_api.py`.
-To reproduce `windows-package`, run both package commands with the
-`Visual Studio 17 2022` CMake generator and C++ build tools. Set
-`CMAKE_GENERATOR_PLATFORM` to `Win32` for the first pair and `x64` for the second.
+To reproduce `windows-package`, configure and test both Release linkages
+for each architecture using the [CMake presets](testing.md#cmake-presets).
+The Windows contract and package jobs call the [same workflow](../.github/workflows/windows-profile.yml)
+at the caller's commit.
 
 To check workflow changes locally on Ubuntu 24.04 x86-64, open Bash at the
 repository root and run `export RUNNER_TEMP="$(mktemp -d)"`. Execute the

@@ -10,6 +10,8 @@ include(strict_compile_options.cmake)
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/toolchain.txt"
     "C compiler: ${CMAKE_C_COMPILER_ID} ${CMAKE_C_COMPILER_VERSION}\n"
     "C++ compiler: ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}\n"
+    "System processor: ${CMAKE_SYSTEM_PROCESSOR}\n"
+    "Generator platform: ${CMAKE_GENERATOR_PLATFORM}\n"
     "Pointer size (bytes): ${CMAKE_SIZEOF_VOID_P}\n"
 )
 

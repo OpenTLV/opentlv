@@ -41,8 +41,7 @@ class QualityRunner(unittest.TestCase):
         archive = str(work / "GoogleTest source.tar.gz")
         with patch.dict(os.environ, OPENTLV_GOOGLETEST_URL=archive, OPENTLV_GOOGLE_BENCHMARK_URL="unused"):
             run_cli("contracts", "--work-dir", "contract work")
-        expected = [command("cmake", "-S", ROOT, "-B", build, "-G", "Ninja Multi-Config",
-                            "-DBUILD_TESTING=ON", "-DCMAKE_C_COMPILER=gcc-13", "-DCMAKE_CXX_COMPILER=g++-13",
+        expected = [command("cmake", "--preset", "linux-gcc", "-B", build,
                             f"-DOPENTLV_GOOGLETEST_URL={archive}")]
         for config in ("Debug", "Release"):
             expected.extend([
@@ -86,6 +85,12 @@ class QualityRunner(unittest.TestCase):
             run_cli("contracts")
         self.assertEqual(failure.exception.code, 23)
         self.assertEqual(self.child.call_count, 3)
+
+    def test_default_contract_commands_select_the_ci_presets(self):
+        run_cli("contracts")
+        for offset, preset in ((1, "linux-gcc-debug"), (3, "linux-gcc-release")):
+            self.assertEqual(self.child.call_args_list[offset], command("cmake", "--build", "--preset", preset))
+            self.assertEqual(self.child.call_args_list[offset + 1].args[0][-2:], ("--preset", preset))
 
     def test_missing_tool_names_the_executable_and_stops(self):
         self.child.side_effect = FileNotFoundError(errno.ENOENT, "executable missing", "cmake")

@@ -1,9 +1,15 @@
 cmake_minimum_required(VERSION 3.15)
 project(OpenTLV VERSION 0.2.0 LANGUAGES C)
 
+if(OPENTLV_REQUIRE_LINUX_X64 AND NOT (CMAKE_SYSTEM_NAME STREQUAL "Linux"
+        AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$" AND CMAKE_SIZEOF_VOID_P EQUAL 8))
+    message(FATAL_ERROR "The Linux CI presets require an x86-64 target with 8-byte pointers")
+endif()
+
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 option(BUILD_SHARED_LIBS "Build shared libraries" OFF)
+option(OPENTLV_CHECK_PACKAGE "Run the Release C99 and C++17 package consumer checks" OFF)
 if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
     option(BUILD_TESTING "Build OpenTLV tests" OFF)
     set(opentlv_build_tests "${BUILD_TESTING}")
@@ -128,4 +134,24 @@ if(opentlv_build_tests)
 endif()
 if(opentlv_measurements_enabled)
     add_subdirectory(benchmarks)
+endif()
+
+if(OPENTLV_CHECK_PACKAGE)
+    enable_testing()
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    set(package_options --check-symbols)
+    if(BUILD_SHARED_LIBS)
+        list(APPEND package_options --shared)
+    endif()
+    add_test(NAME package-consumers COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_cmake_package.py" ${package_options})
+    # Independent consumer projects must target the same generator and architecture.
+    set_property(TEST package-consumers PROPERTY ENVIRONMENT
+        "CMAKE_GENERATOR=${CMAKE_GENERATOR}"
+        "CMAKE_GENERATOR_PLATFORM=${CMAKE_GENERATOR_PLATFORM}"
+        "CMAKE_GENERATOR_TOOLSET=${CMAKE_GENERATOR_TOOLSET}"
+        "CMAKE_GENERATOR_INSTANCE=${CMAKE_GENERATOR_INSTANCE}")
+    math(EXPR package_bits "8 * ${CMAKE_SIZEOF_VOID_P}")
+    message(STATUS "Release package consumers: ${CMAKE_C_COMPILER_ID} ${CMAKE_C_COMPILER_VERSION}, "
+        "${CMAKE_SYSTEM_PROCESSOR} ${CMAKE_GENERATOR_PLATFORM}, ${package_bits}-bit, BUILD_SHARED_LIBS=${BUILD_SHARED_LIBS}")
 endif()

@@ -34,10 +34,11 @@ or newer and the GCC 13 C and C++ compilers.
 ```bash
 sudo apt-get update
 sudo apt-get install -y cmake ninja-build python3 gcc-13 g++-13
-python3 -B tests/run_quality.py contracts --work-dir build/quality
+python3 -B tests/run_quality.py contracts
 ```
 
-This builds Debug and Release with Ninja Multi-Config and runs each through
+This configures `linux-gcc`, builds the `linux-gcc-debug` and `linux-gcc-release`
+presets with Ninja Multi-Config and runs each through
 `tests/run_ctest.py --require-x64`. Inspect `junit.xml`, `ctest.log`,
 `toolchain.txt` and `passed-cases.txt` under `build/quality/ctest-reports/{Debug,Release}/`.
 The `--work-dir` option selects the build and report location and defaults

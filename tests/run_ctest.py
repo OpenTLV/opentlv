@@ -36,15 +36,16 @@ def passing_cases(junit, architecture):
     return passed
 
 
-def run(build, config, reports, architecture=None):
+def run(build, config, reports, architecture=None, preset=None):
     reports.mkdir(parents=True, exist_ok=True)
     summary = reports / "passed-cases.txt"
     summary.unlink(missing_ok=True)
     toolchain = (build / "tests" / "toolchain.txt").read_text(encoding="utf-8")
+    toolchain += f"Configuration: {config}\n"
     (reports / "toolchain.txt").write_text(toolchain, encoding="utf-8")
     print(toolchain, end="", flush=True)
     junit = reports / "junit.xml"
-    ctest = ["ctest", "--test-dir", build, "-C", config]
+    ctest = ["ctest", "--preset", preset] if preset else ["ctest", "--test-dir", build, "-C", config]
     subprocess.run([*ctest, "--output-on-failure", "--no-tests=error",
                     "--output-junit", junit, "--output-log", reports / "ctest.log"],
                    check=True)
@@ -70,9 +71,10 @@ if __name__ == "__main__":
     parser.add_argument("build", type=Path)
     parser.add_argument("config", choices=("Debug", "Release"))
     parser.add_argument("reports", type=Path)
+    parser.add_argument("--preset", help="run the repository test preset for this build and configuration")
     profiles = parser.add_mutually_exclusive_group()
     for architecture in ("x86", "x64"):
         profiles.add_argument(f"--require-{architecture}", dest="architecture", action="store_const",
                               const=architecture, help=f"require passing {architecture} ABI and native-size cases")
     args = parser.parse_args()
-    run(args.build.resolve(), args.config, args.reports.resolve(), args.architecture)
+    run(args.build.resolve(), args.config, args.reports.resolve(), args.architecture, args.preset)

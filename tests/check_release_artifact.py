@@ -74,7 +74,7 @@ def unpack_and_check(archive, work, commit, prefix):
     return work / prefix
 
 
-def verify(output_dir, ref, version):
+def verify(output_dir, ref, version, package_presets=None):
     commit = subprocess.check_output([*GIT, "rev-parse", "--verify", "--end-of-options",
                                       ref + "^{commit}"], text=True).strip()
     prefix = f"opentlv-{release_version(commit, version)}"
@@ -91,9 +91,14 @@ def verify(output_dir, ref, version):
 
         source = unpack_and_check(first, work, commit, prefix)
         env = dict(os.environ, TMPDIR=directory, TEMP=directory, TMP=directory)
-        for linkage in ([], ["--shared"]):
-            subprocess.run([sys.executable, "-B", "tests/check_cmake_package.py", "--check-symbols",
-                            *linkage], cwd=source, env=env, check=True)
+        if package_presets:
+            for preset in package_presets:
+                subprocess.run(["cmake", "--preset", preset], cwd=source, env=env, check=True)
+                subprocess.run(["ctest", "--preset", preset, "--verbose"], cwd=source, env=env, check=True)
+        else:
+            for linkage in ([], ["--shared"]):
+                subprocess.run([sys.executable, "-B", "tests/check_cmake_package.py", "--check-symbols",
+                                *linkage], cwd=source, env=env, check=True)
         archive = output_dir / first.name
         first.replace(archive)
         write_checksums(archive)
@@ -105,5 +110,7 @@ if __name__ == "__main__":
     parser.add_argument("output_dir", type=Path, help="destination for the verified archive")
     parser.add_argument("--ref", default="HEAD", help="candidate Git ref (default: HEAD)")
     parser.add_argument("--version", help="release version passed to the packager")
+    parser.add_argument("--package-presets", nargs=2, metavar=("STATIC", "SHARED"),
+                        help="run the package consumer test presets from the extracted archive")
     args = parser.parse_args()
-    verify(args.output_dir.resolve(), args.ref, args.version)
+    verify(args.output_dir.resolve(), args.ref, args.version, args.package_presets)
