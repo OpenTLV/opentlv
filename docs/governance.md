@@ -45,10 +45,12 @@ on 2026-11-23.
 - The [maintainer audit] recorded an empty bypass list. The public ruleset
   response on 2026-11-23 did not expose that list.
 
-On 2026-11-25, the [ruleset inventory including organization rules] returned
-one active repository ruleset, `main-protection` (ID `27461544`). The
-[effective rules for main] contained no required status checks. A repository
-admin can enable the merge check under the [governance baseline] as follows.
+The [effective rules for main] require an up-to-date branch and the
+`fixed-tlv-quality` status from GitHub Actions (app ID `15368`). The
+[v0.3.0 CI audit](ci-workflow-audit.md) records the observed check on PR #217,
+the worker and artifact inventory, and timing budgets by entry point.
+A repository admin can verify or restore the check under the
+[governance baseline] as follows.
 
 1. Let **Fixed TLV** finish on a pull request containing the gate. Verify
    the exact check-run name `fixed-tlv-quality`, conclusion `success` and
