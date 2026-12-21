@@ -115,8 +115,12 @@ of the eleven Full job legs, including every matrix leg and the inner
 `fixed-tlv-quality` gate, to succeed on the run's commit. It also requires
 every Full artifact from this run. A failed, cancelled, skipped, missing,
 duplicate or unexpected leg fails the gate, as does an artifact from
-another run. The gate records the commit, trigger, run ID and attempt, the
-CMake presets of each leg and the artifact IDs and digests in its job
+another run. A re-run job uploads its artifacts again and GitHub keeps
+the earlier copy under the same name. The gate selects the newest
+artifact of each name, as `actions/download-artifact` does for attestation
+and publication, and requires it to be available. The gate records the
+commit, trigger, run ID and attempt, the CMake presets of each leg, and the
+selected and superseded artifact IDs with the selected digests in its job
 summary and in the `fixed-tlv-full-evidence` artifact. Keep the
 [Full inventory](../tests/check_full_run.py) in sync with the jobs.
 Only this gate job has `actions: read` access.

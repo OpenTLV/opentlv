@@ -128,6 +128,25 @@ class FullRun(unittest.TestCase):
         self.assertFails("fixed-tlv-source: artifact 0 belongs to run 999", context(), needs(), run(), jobs(), weekly)
         expired = [{**item, "expired": item["name"] == "fixed-tlv-source"} for item in artifacts()]
         self.assertFails("fixed-tlv-source: artifact 0 expired", context(), needs(), run(), jobs(), expired)
+        self.assertFails("fixed-tlv-source: artifact without a numeric ID", context(), needs(), run(), jobs(), [{**artifacts()[0], "id": None}] + artifacts()[1:])
+
+    def test_rerun_selects_the_newest_artifact(self):
+        # A re-run job uploads again and GitHub keeps the earlier attempt's artifact.
+        rerun = {**artifacts()[0], "id": 500, "digest": "sha256:" + "b" * 64}
+        for listed in (artifacts() + [rerun], [rerun] + artifacts()):
+            with self.subTest(order=listed[0]["id"]):
+                failures, evidence = evaluate(context(), needs(), run(), jobs(), listed)
+                self.assertEqual(failures, [])
+                source = evidence["artifacts"][0]
+                self.assertEqual((source["name"], source["id"], source["superseded"]), ("fixed-tlv-source", 500, [0]))
+                self.assertEqual(len(evidence["artifacts"]), len(FULL_ARTIFACTS))
+                self.assertIn("| fixed-tlv-source | 500 | 100 | `sha256:" + "b" * 64 + "` | 0 |", summary(evidence))
+        # Every copy must still come from this run, and the selected copy must be available.
+        foreign = {**rerun, "id": 501, "workflow_run": {"id": 999, "head_sha": SHA}}
+        self.assertFails("artifact 501 belongs to run 999", context(), needs(), run(), jobs(), artifacts() + [rerun, foreign])
+        self.assertFails("fixed-tlv-source: artifact 500 expired", context(), needs(), run(), jobs(), artifacts() + [{**rerun, "expired": True}])
+        failures, _ = evaluate(context(), needs(), run(), jobs(), [{**artifacts()[0], "expired": True}, rerun] + artifacts()[1:])
+        self.assertEqual(failures, [])
 
     def test_full_dependencies_and_trigger(self):
         for job in needs():

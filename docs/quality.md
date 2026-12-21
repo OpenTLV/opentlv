@@ -201,7 +201,7 @@ the comparison. Review timing changes alongside the raw measurements.
 
 | Artifact | What to check |
 | --- | --- |
-| `fixed-tlv-full-evidence` | `full-evidence.json` records `success`, the candidate SHA, trigger, ref, run ID and attempt, the archive version, each job leg with its CMake presets and conclusion, and the ID, size and digest of every artifact below. |
+| `fixed-tlv-full-evidence` | `full-evidence.json` records `success`, the candidate SHA, trigger, ref, run ID and attempt, the archive version, each job leg with its CMake presets and conclusion, and the ID, size and digest of the newest copy of every artifact below. IDs of earlier copies left by a re-run are listed as superseded. |
 | `fixed-tlv-source` | Extract the source tarball from the Actions ZIP. Check the candidate's CMake version in its filename, including any prerelease or build suffix supplied by the Release workflow. Its embedded Git commit must match the Full CI SHA. Check it with the included `SHA256SUMS` using `scripts/release_assets.py verify`. See the [release artifact guide](release-artifacts.md#verify-the-archive). |
 | `ctest-reports` | GCC Debug and Release, Clang Release and Clang Debug ASan/UBSan results. Check the sanitizer flags for the production C sources and C++ callers in `sanitizers/compile_commands.json`. In Full CI, `Release/passed-cases.txt` and `Release-repeat/passed-cases.txt` agree. |
 | `ctest-reports-x86`, `ctest-reports-x64` | MSVC Win32 Release and x64 Debug results, including the ABI and native-size cases. In each Full CI artifact, `passed-cases.txt` and `repeat/passed-cases.txt` agree. |

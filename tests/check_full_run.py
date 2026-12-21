@@ -100,28 +100,40 @@ def check_jobs(jobs, sha):
 
 
 def check_artifacts(artifacts, run_id, sha):
+    """Select the newest artifact of each name, as download-artifact does.
+
+    A re-run job uploads its artifacts again and GitHub keeps the earlier
+    attempt's copy under the same name, so duplicates are expected. The
+    evidence records the selected ID and the superseded ones.
+    """
     failures = []
     found = {}
     for artifact in artifacts:
         name = artifact.get("name")
         if name not in FULL_ARTIFACTS:
             continue
+        if not isinstance(artifact.get("id"), int):
+            failures.append(f"{name}: artifact without a numeric ID")
+            continue
         found.setdefault(name, []).append(artifact)
+    selected = {}
     for name in FULL_ARTIFACTS:
-        candidates = found.get(name, [])
+        candidates = sorted(found.get(name, []), key=lambda artifact: artifact["id"], reverse=True)
         if not candidates:
             failures.append(f"missing Full artifact {name!r}")
             continue
         for artifact in candidates:
             source = artifact.get("workflow_run") or {}
-            if artifact.get("expired"):
-                failures.append(f"{name}: artifact {artifact.get('id')} expired")
             if source.get("id") != run_id or source.get("head_sha") != sha:
                 failures.append(
-                    f"{name}: artifact {artifact.get('id')} belongs to run {source.get('id')!r} "
+                    f"{name}: artifact {artifact['id']} belongs to run {source.get('id')!r} "
                     f"at {source.get('head_sha')!r}, expected run {run_id} at {sha}"
                 )
-    return failures, found
+        newest = candidates[0]
+        if newest.get("expired"):
+            failures.append(f"{name}: artifact {newest['id']} expired")
+        selected[name] = {**newest, "superseded": [artifact["id"] for artifact in candidates[1:]]}
+    return failures, selected
 
 
 def evaluate(context, needs, run, jobs, artifacts):
@@ -152,12 +164,13 @@ def evaluate(context, needs, run, jobs, artifacts):
         "artifacts": [
             {
                 "name": name,
-                "id": artifact.get("id"),
-                "size_in_bytes": artifact.get("size_in_bytes"),
-                "digest": artifact.get("digest"),
+                "id": found_artifacts[name]["id"],
+                "size_in_bytes": found_artifacts[name].get("size_in_bytes"),
+                "digest": found_artifacts[name].get("digest"),
+                "superseded": found_artifacts[name]["superseded"],
             }
             for name in FULL_ARTIFACTS
-            for artifact in found_artifacts.get(name, [])
+            if name in found_artifacts
         ],
         "failures": failures,
     }
@@ -184,10 +197,12 @@ def summary(evidence):
     for job in evidence["jobs"]:
         presets = ", ".join(f"`{preset}`" for preset in job["presets"]) or "-"
         lines.append(f"| {job['name']} | {presets} | {job['conclusion'] or 'missing'} |")
-    lines += ["", "| Artifact | ID | Bytes | Digest |", "| --- | --- | ---: | --- |"]
+    lines += ["", "| Artifact | ID | Bytes | Digest | Superseded |", "| --- | --- | ---: | --- | --- |"]
     for artifact in evidence["artifacts"]:
+        superseded = ", ".join(str(item) for item in artifact["superseded"]) or "-"
         lines.append(
-            f"| {artifact['name']} | {artifact['id']} | {artifact['size_in_bytes']} | `{artifact['digest']}` |"
+            f"| {artifact['name']} | {artifact['id']} | {artifact['size_in_bytes']} "
+            f"| `{artifact['digest']}` | {superseded} |"
         )
     if evidence["failures"]:
         lines += ["", "Failures:", ""] + [f"- {failure}" for failure in evidence["failures"]]
