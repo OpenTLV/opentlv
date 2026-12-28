@@ -8,8 +8,8 @@ also rejected it. The first dated section is 0.2.0 and the format changes
 are under `Unreleased`.
 
 Final verification requires a reviewed, versioned commit on protected `main`.
-If the candidate uses the revised CI workflow, use the relevant handoff
-evidence from [#230](https://github.com/OpenTLV/opentlv/issues/230). Otherwise,
+If the candidate uses the revised CI workflow, attach the relevant results
+from the [CI and release handoff](ci-workflow-audit.md#release-handoff). Otherwise,
 use the existing approved workflow. In both cases, Full CI and Release preview
 must pass on the same candidate SHA.
 
@@ -135,7 +135,7 @@ or Release preview was present on this SHA at verification time.
 
 1. Review a versioned candidate on protected `main` with matching CMake/package version,
    dated changelog, exact-version consumer examples and release artifact guide.
-   Use the [handoff evidence from #230](https://github.com/OpenTLV/opentlv/issues/230)
+   Use the [verified CI matrix and remaining production checks](ci-workflow-audit.md#release-handoff)
    if the candidate uses the revised CI workflow. Otherwise, follow the existing approved workflow.
 2. Verify that Full CI and the [Release preview](governance.md#preview-a-candidate)
    both pass on that SHA. Record the attempt, job and artifact IDs, including

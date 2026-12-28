@@ -343,9 +343,8 @@ and 10 tests). They exercise native/prose selection, missing results,
 failure, unexpected skip, cancellation, wrong profile, wrong SHA and
 wrong-run artifacts. The Full inventory suite checks manual, weekly and
 Release selection. The [native PR](https://github.com/OpenTLV/opentlv/actions/runs/52291890019)
-also ran these suites. The weekly trigger still needs a hosted run in
-[#222](https://github.com/OpenTLV/opentlv/issues/222). Record the scheduled
-run and any publication rehearsal in the [evidence handoff](https://github.com/OpenTLV/opentlv/issues/230).
+also ran these suites. The [release handoff](#release-handoff) records the
+hosted weekly trigger and the accepted release rehearsal.
 
 Manual Full and protected-main Release preview each built the source archive
 at `e4f03b571ff144445f40e39fc63c82c3b085b6cc`. Downloading each run's
@@ -362,6 +361,125 @@ ten required artifacts. The preview skipped only `attest` and `publish`.
 The evidence manifests identify each job, preset and selected artifact.
 [Manual Full evidence](https://github.com/OpenTLV/opentlv/actions/runs/52300425674/artifacts/18052837059)
 · [Release preview evidence](https://github.com/OpenTLV/opentlv/actions/runs/52300445663/artifacts/18053725218)
+
+## Release handoff
+
+The six successful GitHub runs below cover the CI entry points for
+[#230](https://github.com/OpenTLV/opentlv/issues/230). Each link selects
+attempt 1. PR revisions identify the submitted head. Actions tested its
+proposed merge. Main, Full and Release used the listed revision directly.
+The active entry points are [PR](../.github/workflows/pr.yml),
+[Main](../.github/workflows/main.yml), [Full](../.github/workflows/full.yml)
+and [Release](../.github/workflows/release.yml). Release calls the
+[publication workflow](../.github/workflows/publish.yml) after attestation.
+
+| Event and revision | Selected configuration and observed result | Retained evidence |
+| --- | --- | --- |
+| [Native PR #239](https://github.com/OpenTLV/opentlv/actions/runs/52291890019/attempts/1) · `d1988e00` | Linux contracts, sanitizer, coverage, package, fuzz, resource and performance checks, source and workflow analysis, Win32 and x64 contracts passed. Only Windows packaging skipped. | [Required check](https://github.com/OpenTLV/opentlv/actions/runs/52291890019/job/161722332826), Linux CTest artifact `18047798191`, Memcheck `18050095274`. |
+| [Prose PR #240](https://github.com/OpenTLV/opentlv/actions/runs/52299398839/attempts/1) · `5cc71f3d` | Classifier, offline workflow analysis with link checks, and required gate passed. All native workers and Windows packaging skipped as selected. | [Gate](https://github.com/OpenTLV/opentlv/actions/runs/52299398839/job/161742337333). This profile produces no artifacts. |
+| [Main push after #243](https://github.com/OpenTLV/opentlv/actions/runs/52354317238/attempts/1) · `4843b77c` | All three jobs passed, including online workflow analysis and extracted static/shared package consumers. | [Package log](https://github.com/OpenTLV/opentlv/actions/runs/52354317238/job/161929700308), [Main gate](https://github.com/OpenTLV/opentlv/actions/runs/52354317238/job/161930805775). Both use job logs. |
+| [Manual Full](https://github.com/OpenTLV/opentlv/actions/runs/52300425674/attempts/1) · `e4f03b57` | All 15 qualification legs passed, including Clang headers, repeat contracts and both Windows package architectures. Offline workflow audit. | [Manifest](https://github.com/OpenTLV/opentlv/actions/runs/52300425674/artifacts/18052837059) and [source](https://github.com/OpenTLV/opentlv/actions/runs/52300425674/artifacts/18051103553). |
+| [Weekly Full](https://github.com/OpenTLV/opentlv/actions/runs/52345458615/attempts/1) · `5ecb0d65` | GitHub reported `schedule` on `refs/heads/main`. All 15 qualification legs passed with the online audit. | [Manifest](https://github.com/OpenTLV/opentlv/actions/runs/52345458615/artifacts/18072685315) and [source](https://github.com/OpenTLV/opentlv/actions/runs/52345458615/artifacts/18071247355). |
+| [Release preview](https://github.com/OpenTLV/opentlv/actions/runs/52300445663/attempts/1) · `e4f03b57` | Protected-main dispatch passed preparation and its own Full with online audit. Both `attest` and `publish` were skipped. The preview performed no publication. | [Manifest](https://github.com/OpenTLV/opentlv/actions/runs/52300445663/artifacts/18053725218) and [source](https://github.com/OpenTLV/opentlv/actions/runs/52300445663/artifacts/18052471537). |
+
+The weekly manifest records all ten input artifacts on
+`5ecb0d652431557b2fb02e2ae433ca896d5b3a25`. Verification of the downloaded
+source against that commit and its `SHA256SUMS` returned archive digest
+`dd260c191a495fcafa8e2012bbf7d783a99343fc405206f0c5bee8223f0103bb`.
+For the merged #243 revision, independent [managed CodeQL](https://github.com/OpenTLV/opentlv/actions/runs/52354315478/attempts/1)
+passed C/C++, Actions and Python. The [effective branch rules](https://api.github.com/repos/OpenTLV/opentlv/rules/branches/main)
+require an up-to-date branch and `fixed-tlv-quality` from GitHub Actions
+(integration `15368`). See the [complete job inventory](governance.md#continuous-integration).
+
+### Final CI timings through the merge of #243
+
+The [measurement method](#measurement-method) uses elapsed time to the
+gate and sums executed job durations for runner minutes. PRs cover the
+five final heads of #239 through #243, grouped by the classifier's actual
+selection. Main covers their five merge commits. Each passed on attempt 1.
+The Full and preview rows use the runs in the handoff above.
+
+| Cohort | n | p50 | p90 | Total runner minutes |
+| --- | ---: | ---: | ---: | ---: |
+| Native PR | 3 | 6:59 | 9:28 | 71.67 |
+| Prose PR | 2 | 0:22.5 | 0:25 | 0.83 |
+| Main push | 5 | 1:58 | 2:16 | 10.53 |
+| Manual Full | 1 | 7:07 | 7:07 | 34.92 |
+| Weekly Full | 1 | 9:23 | 9:23 | 34.62 |
+| Release preview | 1 | 10:02 | 10:02 | 33.27 |
+| Production publication with draft staging | 0 | — | — | — |
+
+The native PR median exceeds the five-minute target by 1m59s. All three
+native heads changed release or CI tooling. The [placement decision](#phase-2-placement-decision)
+retains pre-merge coverage. The [run ledger](#run-ledger-after-the-workflow-split)
+contains the first two PR/Main pairs. The additional pairs are
+[#241 PR](https://github.com/OpenTLV/opentlv/actions/runs/52302411938/attempts/1) and [Main](https://github.com/OpenTLV/opentlv/actions/runs/52304958472/attempts/1),
+[#242 PR](https://github.com/OpenTLV/opentlv/actions/runs/52312762647/attempts/1) and [Main](https://github.com/OpenTLV/opentlv/actions/runs/52351991023/attempts/1),
+and [#243 PR](https://github.com/OpenTLV/opentlv/actions/runs/52353035029/attempts/1) and [Main](https://github.com/OpenTLV/opentlv/actions/runs/52354317238/attempts/1).
+
+### Failure triage and local reproduction
+
+The gate and Full inventory tests exercise success, failure, cancellation,
+missing jobs or artifacts and unexpected skips. The hosted analyzer runs
+these controlled inputs. A real [cancelled native PR](https://github.com/OpenTLV/opentlv/actions/runs/52278928343/attempts/1)
+also recorded a cancelled Linux worker and a failed required gate. Missing
+results and unexpected skips were exercised as fixtures. Main runs the
+healthy relocated consumers on GitHub. Prioritize a failing Main package
+job, fix or revert on the protected branch, and record the passing recovery
+run on the merged SHA.
+
+From a clean checkout, run the gate fixtures and the following Linux
+relocation control. The control installs to a temporary prefix, relocates
+it, runs the C99 consumers, then withholds the imported Core archive and
+checks the diagnostic from a fresh consumer configuration.
+
+```bash
+set -eu
+python3 -B -m unittest discover -s tests -p test_check_ci_gate.py
+python3 -B -m unittest discover -s tests -p test_check_full_run.py
+work=$(mktemp -d)
+cmake -S . -B "$work/build" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DCMAKE_INSTALL_LIBDIR=lib
+cmake --build "$work/build" --parallel 2
+cmake --install "$work/build" --prefix "$work/install"
+mv "$work/install" "$work/relocated"
+consumer() {
+  cmake -S tests/package -B "$1" -DCONSUMER_LANGUAGE=C -DCMAKE_BUILD_TYPE=Release \
+    -DEXPECTED_LIBRARY_TYPE=STATIC_LIBRARY -DPACKAGE_PREFIX="$work/relocated"
+}
+consumer "$work/healthy"
+cmake --build "$work/healthy" --parallel 2
+ctest --test-dir "$work/healthy" --output-on-failure --no-tests=error
+mv "$work/relocated/lib/libopentlv_core.a" "$work/withheld.a"
+if consumer "$work/broken" >"$work/broken.log" 2>&1; then exit 1; fi
+grep -F 'libopentlv_core.a' "$work/broken.log"
+mv "$work/withheld.a" "$work/relocated/lib/libopentlv_core.a"
+consumer "$work/restored"
+```
+
+On `4843b77c`, a clean Linux checkout with GCC 15.2 passed all 7 gate tests,
+10 Full inventory tests and 7 relocated C99 consumer cases. With Core withheld,
+CMake rejected the relocated package and named the missing library.
+Restoring the archive allowed a fresh configuration to succeed. The broken
+relocation was exercised locally.
+
+### Next planned production release
+
+The [accepted rehearsal and effective release settings](governance.md#immutable-release-rollout)
+close #229. The release owner will record the live draft-to-publication
+sequence, immutable release ID, verified assets, provenance and timing at
+the next planned production release in [#230](https://github.com/OpenTLV/opentlv/issues/230).
+Production publication timing and the live immutable-release result remain open.
+
+For v0.3.0, [#212](https://github.com/OpenTLV/opentlv/issues/212) owns
+acceptance on the reviewed, versioned candidate. If it uses the revised
+workflow, attach the same-SHA Full and protected-main Release preview
+attempts, presets, job and artifact IDs, archive digest and embedded commit,
+independent CodeQL results, released-binary checks and reviewed performance
+deltas to the [candidate verification record](release-verification-v0.3.0.md#hosted-evidence-and-release-blockers).
+Use the [Full evidence procedure](quality.md#full-ci-and-release-evidence)
+to retain the artifacts. A weekly Full may qualify the same commit, and the
+Release dispatch still collects its own Full evidence. An unaffected approved
+candidate workflow follows its existing acceptance procedure.
 
 ## Maintenance baseline
 
