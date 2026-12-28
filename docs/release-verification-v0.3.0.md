@@ -1,11 +1,12 @@
 # v0.3.0 Generic Format Foundation verification
 
-**Final acceptance is open.** The candidate declares version 0.3.0 in CMake,
-uses that exact version in the package examples, and has a dated 0.3.0
-changelog section. The results below identify the implementation revisions
-they tested. Record the protected-main candidate SHA and its final results
-in [#212](https://github.com/OpenTLV/opentlv/issues/212) so the evidence
-can refer to the commit that actually produced the release archive.
+[Product acceptance for v0.3.0](https://github.com/OpenTLV/opentlv/issues/212)
+records the 27/27 binary compatibility checks and approved performance results
+for `899e88b36a8dfd9fdc505770baa27aae1583d3eb`. The library sources,
+headers and CMake package are unchanged in the preparation of `0.3.0-rc.1`.
+The RC uses that product evidence and the numeric CMake package version `0.3.0`.
+Track Full CI, Release preview and publication for the reviewed RC commit
+in [#251](https://github.com/OpenTLV/opentlv/issues/251).
 
 Final verification requires a reviewed, versioned commit on protected `main`.
 If the candidate uses the revised CI workflow, attach the relevant results
