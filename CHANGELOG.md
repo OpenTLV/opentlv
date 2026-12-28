@@ -13,6 +13,7 @@ and this project adheres to Semantic Versioning.
 
 ### Changed
 
+- Stage signed releases as drafts and publish only after the downloaded archive and checksums match Full CI and the extracted static and shared consumers pass. (#228)
 - PRs limited to five prose guides now check documentation links and skip native jobs. The required `fixed-tlv-quality` result verifies every permitted skip. (#226)
 - Split Linux coverage, source-package verification and fuzzing into independent PR and Full jobs. Memcheck uses the GCC Debug contract build, and Full retains the archive verified by the package job. (#225)
 - Parallelized first-party formatting and static analysis on one CI runner and added per-tool and per-group timings while preserving C99 and C++17 source, header and test coverage. (#224)

@@ -124,8 +124,9 @@ The link audit uses the organization's Markdown checker. The commands
 below use Python 3.12 and Bash from the candidate checkout.
 
 ```bash
-git clone --depth 1 --branch v0.1.0 https://github.com/OpenTLV/.github.git build/quality/governance
-git -C build/quality/governance checkout --detach db813248c730dd29b217ad90d6a85a562ed98cd6
+git clone --no-checkout https://github.com/OpenTLV/.github.git build/quality/governance
+git -C build/quality/governance fetch --depth 1 origin 1cabcf831e6e9d2743ef2a45fe4d727759bff829
+git -C build/quality/governance checkout --detach 1cabcf831e6e9d2743ef2a45fe4d727759bff829
 python3.12 -m venv build/quality/doc-tools
 build/quality/doc-tools/bin/python -m pip install PyYAML==6.0.3
 build/quality/doc-tools/bin/python -B tests/check_doc_links.py build/quality/governance

@@ -1,6 +1,7 @@
 """Exercise candidate preparation and signed publication with local test identities."""
 
 import argparse
+import json
 import os
 from pathlib import Path
 import shutil
@@ -19,6 +20,7 @@ def rehearse(tools):
     # and in-memory Releases API used by its publisher tests.
     sys.path[:0] = [str(tools / "tests"), str(tools)]
     from test_publish_release import PublishTests, command, publisher
+    from test_release_assets import ReleasesAPI, release_assets
 
     class ReleaseRehearsal(PublishTests):
         def commit_candidate(self, changelog):
@@ -34,6 +36,14 @@ def rehearse(tools):
                 capture_output=True, text=True,
             )
 
+        def stage_release(self, version, sha, receipt):
+            argv = ["publish_release", "--version", version, "--sha", sha, "--display-name", "OpenTLV",
+                    "--fingerprint", self.fingerprint, "--notes", str(self.notes),
+                    "--stage-result", str(receipt)]
+            with patch.object(sys, "argv", argv):
+                publisher.main()
+            return json.loads(receipt.read_text(encoding="utf-8"))
+
         def test_release(self):
             shutil.copytree(ROOT / "scripts", "scripts", ignore=shutil.ignore_patterns("__pycache__"))
             Path("CMakeLists.txt").write_text("project(OpenTLV VERSION 0.1.0 LANGUAGES C)\n",
@@ -42,17 +52,21 @@ def rehearse(tools):
             undated_sha = self.commit_candidate(heading + "### Added\n\n- Details.\n")
             result = self.prepare("0.1.0", undated_sha)
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn("expected a dated release heading", result.stderr)
+            self.assertIn("expected release heading", result.stderr)
             wrong_version_sha = self.commit_candidate(heading + "## [0.2.0] - 2026-01-01\n\n- Details.\n")
             result = self.prepare("0.2.0", wrong_version_sha)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("expected a release version with CMake version 0.1.0", result.stderr)
             history = ""
+            links = ""
+            base = f"https://github.com/{REPOSITORY}"
             for version, prerelease in [("0.1.0-rc.1", True), ("0.1.0", False)]:
                 with self.subTest(version=version):
                     body = f"### Added\n\n- Verify {version} with [CMake](CMakeLists.txt).\n"
                     history = f"## [{version}] - 2026-01-02\n\n{body}\n{history}"
-                    sha = self.commit_candidate(heading + history)
+                    url = f"{base}/compare/v0.1.0-rc.1...v{version}" if links else f"{base}/releases/tag/v{version}"
+                    links = f"[{version}]: {url}\n" + links
+                    sha = self.commit_candidate(heading + history + f"[Unreleased]: {base}/compare/v{version}...HEAD\n" + links)
                     result = self.prepare(version, wrong_version_sha)
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn(f"found checkout {sha}", result.stderr)
@@ -62,19 +76,35 @@ def rehearse(tools):
                                             f"(https://github.com/{REPOSITORY}/blob/{sha}/CMakeLists.txt)")
                     self.assertEqual(self.notes.read_bytes().decode(), expected)
 
-                    args = (REPOSITORY, version, sha, "OpenTLV", self.fingerprint, self.notes)
-                    oid = publisher.publish(*args)
+                    receipt_path = Path("release.json")
+                    receipt = self.stage_release(version, sha, receipt_path)
                     tag = "v" + version
                     git = ["git", "--git-dir=../remote.git"]
                     self.assertEqual(command(*git, "rev-parse", tag + "^{commit}"), sha)
+                    self.assertEqual(command(*git, "rev-parse", tag), receipt["tag_oid"])
                     signature = subprocess.check_output([*git, "verify-tag", "--raw", tag],
                                                         stderr=subprocess.STDOUT, text=True)
                     self.assertIn(f"[GNUPG:] VALIDSIG {self.fingerprint} ", signature)
                     self.assertEqual(self.releases[-1], {
                         "tag_name": tag, "name": "OpenTLV " + version, "body": expected,
-                        "prerelease": prerelease, "draft": False,
+                        "prerelease": prerelease, "draft": True, "id": receipt["id"],
                     })
-                    self.assertEqual(publisher.publish(*args), oid)
+                    full = Path("full") / version
+                    command(sys.executable, "-B", "scripts/package_source.py", "--output-dir", str(full),
+                            "--ref", sha, "--version", version)
+                    release_assets.write_checksums(full / release_assets.archive_name(version))
+                    digests = release_assets.verify(full, version, sha)
+                    remote = ReleasesAPI(REPOSITORY, self.releases[-1], receipt["tag_oid"])
+                    with patch.object(release_assets, "api", remote.api), \
+                            patch.object(release_assets, "download_asset", remote.download):
+                        for attempt in ("initial", "retry"):
+                            downloaded = Path(attempt) / version
+                            release_assets.stage_or_finalize(full, version, REPOSITORY, receipt, digests, downloaded)
+                            self.assertEqual(release_assets.verify(downloaded, version, sha), digests)
+                            release_assets.stage_or_finalize(downloaded, version, REPOSITORY, receipt, digests, None)
+                            receipt = self.stage_release(version, sha, receipt_path)
+                            self.assertFalse(receipt["draft"])
+                    self.assertEqual(remote.writes, [*sorted(digests), "publish"])
             self.assertEqual(self.creates, 2)
             with Path("CHANGELOG.md").open("a", encoding="utf-8") as changelog:
                 changelog.write("\n- Uncommitted edit.\n")
