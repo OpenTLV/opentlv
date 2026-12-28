@@ -9,6 +9,11 @@ on:
       source-id:
         required: true
         type: string
+    secrets:
+      RELEASE_APP_PRIVATE_KEY:
+        required: true
+      RELEASE_SIGNING_KEY:
+        required: true
 
 permissions:
   contents: read
