@@ -84,13 +84,15 @@ runs use other concurrency groups, so these cancellations never stop them.
 
 | Job and scope | PR to `main` | Push to `main` | Manual Full | Weekly and Release Full |
 | --- | --- | --- | --- | --- |
-| `fixed-tlv` · GCC 13 and Clang 18 x64 Debug/Release contracts, Clang ASan/UBSan, GCC Debug Memcheck, public headers, coverage, Linux static/shared packages and symbols, bounded fuzzing | GCC headers | Skip | GCC + Clang headers | GCC + Clang headers |
+| `fixed-tlv` · GCC 13 and Clang 18 x64 Debug/Release contracts, Clang ASan/UBSan, GCC Debug Memcheck, public headers | GCC headers | Skip | GCC + Clang headers | GCC + Clang headers |
+| `linux-coverage` · two matching production coverage reports | Run | Skip | Run | Run |
+| `linux-fuzz` · seed replay and bounded mutation | Run | Skip | Run | Run |
 | `windows-contracts` · MSVC Win32 Release and x64 Debug contracts, ABI and native-size boundaries | Run both | Skip | Run both | Run both |
 | `resource-usage` · allocation probes and two clean footprint builds for each of static and shared linkage | Run both | Skip | Run both | Run both |
 | `callgrind` · compare the candidate with the reviewed baseline for instruction counts and binary size, publish timing observations | Run | Skip | Run | Run |
 | `windows-package` · MSVC Win32 and x64 static/shared symbols and C99 and C++17 consumers of the build tree, original install prefix and relocated prefix | Skip | Skip | Run both | Run both |
 | `first-party-analysis` · clang-format, clang-tidy, Cppcheck and deliberate C99/C++17 violation checks | Run | Skip | Run | Run |
-| `package` · source archive of the pushed commit, Linux GCC 13 static and shared libraries built, installed, relocated and used by C99 and C++17 consumers, symbols | In `fixed-tlv` | Run | In `fixed-tlv` | In `fixed-tlv` |
+| `linux-package` (PR and Full), `package` (Main) · source archive of the selected commit, Linux GCC 13 static and shared libraries built, installed, relocated and used by C99 and C++17 consumers, symbols | Run | Run | Run and retain archive | Run and retain archive |
 | `workflow-analyzers` · gate regression tests, signed release rehearsal, actionlint, zizmor | Offline audit | Online audit | Offline audit | Online audit |
 | Aggregate result | `fixed-tlv-quality` | `main-quality` | `fixed-tlv-quality`, `full-quality` | `fixed-tlv-quality`, `full-quality` |
 
@@ -110,7 +112,7 @@ resource or Windows contract matrix leg fails, its sibling can finish and publis
 Actions use full commit pins and read-only repository access. Checkout
 disables credential persistence.
 
-`fixed-tlv-quality` directly depends on all seven PR job IDs. Its
+`fixed-tlv-quality` directly depends on all ten PR worker IDs. Its
 `always()` condition lets it inspect [GitHub's job results] after a worker
 fails or skips. The gate requires `success` from every selected worker,
 including all matrix legs. The only expected `skipped` result is
@@ -127,7 +129,7 @@ in sync when adding jobs.
 The Full workflow adds its own always-running `full-quality` gate after
 the `select` job and the PR call. It reads the jobs of the current
 run attempt and the run's artifacts from the GitHub API. It requires each
-of the eleven Full job legs, including every matrix leg and the inner
+of the fourteen Full job legs, including every matrix leg and the inner
 `fixed-tlv-quality` gate, to succeed on the run's commit. It also requires
 every Full artifact from this run. A failed, cancelled, skipped, missing,
 duplicate or unexpected leg fails the gate, as does an artifact from

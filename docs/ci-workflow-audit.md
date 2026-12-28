@@ -141,6 +141,61 @@ passed all 19 quality tests, including the C99 and C++17 failure controls.
 The single local pair saved 19m05s. Hosted candidate queue and execution
 times remain unmeasured.
 
+### Linux verification timing
+
+PR and Full split contracts, Memcheck, coverage, package verification and
+fuzzing across four Linux jobs at the event SHA. `fixed-tlv` keeps the
+GCC Debug and Release, Clang Release and Clang sanitizer contracts on one
+runner. Each profile writes to its own directory in `ctest-reports`. Full
+also requires the repeated GCC Release reports. Memcheck then runs the four
+existing GCC Debug binaries. This grouping avoids another GCC build or a
+binary transfer and gives the CTest artifact one producer.
+
+The other three jobs use separate build trees. `linux-coverage` makes two
+clean instrumented builds, enforces the production gates on each and compares
+the reports. `linux-package` builds and tests both linkage modes from the
+extracted archive and verifies its checksum and commit. Full uploads those
+same files as `fixed-tlv-source`. `linux-fuzz` builds all six Clang targets,
+replays the seeds and runs bounded mutation. A failing fuzz step uploads
+available inputs from its own runner. The aggregate requires all four jobs.
+
+The local comparison runs the Full Linux steps at `07aa1bc` under Ubuntu
+26.04.1 on WSL2. Each worker starts with a fresh clone, three logical CPUs
+and the same cached GoogleTest archive. The four concurrent workers use
+disjoint CPU sets. The parallel run went first, so filesystem caches could
+carry over. Both runs use GCC/gcov 13.4.0, Clang 18.1.8 and Valgrind 3.26.0.
+Hosted CI requires GCC/gcov 13.3.0 and Valgrind 3.22.0.
+
+| Local Full Linux workload, one run per layout | Serial | Parallel |
+| --- | ---: | ---: |
+| Elapsed time until all Linux checks finished | 18m52.65s | 13m27.36s |
+| Sum of occupied worker minutes | 18.88 | 22.74 |
+
+The Linux critical path shortened by 5m25s (29%) and consumed 3.86 more
+runner minutes. Contracts and Memcheck took 13m27s, coverage 2m23s, package
+verification 3m07s and fuzzing 3m47s. Timings include local checkouts and
+the common build and verification steps. Tools were preinstalled. The new
+report-presence check ran separately on the resulting files. Hosted setup,
+artifact transfers, queueing and the other PR workers are outside this
+measurement. Every check still runs in its assigned tier.
+
+Both runs passed 485 cases in each of the five Linux contract runs, with
+matching case lists and JUnit outcomes. All four coverage files matched,
+with 2,729 lines, 2,162 branch outcomes after exclusions and 82 public API
+entries covered. Both runs completed all six fuzz targets. Memcheck passed
+its three controls and the same 482 suite cases. The two verified source
+archives and their checksum files were byte-identical.
+
+In isolated failure checks, withholding a Clang JUnit file failed the PR
+report check with the missing path. Withholding the repeat directory did
+the same in Full. A GCC notes file without execution counts failed coverage.
+A Memcheck wrapper that returned success for the undefined-byte control
+failed verification and left its diagnostic log. A synthetic libFuzzer
+target that rejects a one-byte marker failed during bounded mutation.
+The input remained in `fuzz-failures/reader/` and replay exited with status
+77. The PR and Full gate tests also rejected failed, skipped and missing
+workers and missing required Full artifacts.
+
 ## Maintenance baseline
 
 Count checked-in workflow definitions once, before matrix expansion. Two files declare 12 jobs and 76 step entries. Fixed TLV has eight jobs and 58 steps (20 Linux, 4 resource, 11 Callgrind, 6 Windows contracts, 3 Windows package, 3 source analysis, 9 workflow analysis and 2 gate). Release has four jobs and 18 steps (6 prepare, 0 in the reusable call, 4 attest and 8 publish). A successful PR or push executes nine runner jobs including the gate, standalone Full eleven, preview twelve and publication fourteen.
