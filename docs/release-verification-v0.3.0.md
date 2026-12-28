@@ -1,11 +1,11 @@
 # v0.3.0 Generic Format Foundation verification
 
-**Final acceptance is open.** The implementation reviewed through [PR #218](https://github.com/OpenTLV/opentlv/pull/218)
-is on `main` at [`1956bbd1f953ea7cda62363f788618a053b75a2c`](https://github.com/OpenTLV/opentlv/commit/1956bbd1f953ea7cda62363f788618a053b75a2c).
-On 2026-12-16, the release preparation check rejected that commit for v0.3.0
-because CMake declares 0.2.0. The release workflow's pinned changelog extractor
-also rejected it. The first dated section is 0.2.0 and the format changes
-are under `Unreleased`.
+**Final acceptance is open.** The candidate declares version 0.3.0 in CMake,
+uses that exact version in the package examples, and has a dated 0.3.0
+changelog section. The results below identify the implementation revisions
+they tested. Record the protected-main candidate SHA and its final results
+in [#212](https://github.com/OpenTLV/opentlv/issues/212) so the evidence
+can refer to the commit that actually produced the release archive.
 
 Final verification requires a reviewed, versioned commit on protected `main`.
 If the candidate uses the revised CI workflow, attach the relevant results
@@ -103,8 +103,14 @@ inspected commit. [Paired measurement procedure](document-performance.md#reprodu
 The [workspace measurement](document-performance.md#generic-document-measurements)
 for a two-deep generic example uses two 40-byte writer frames on this ABI,
 plus two 16-byte accumulators and two 8-byte saved sizes for alternate-format
-encoding. The larger Document costs require explicit release review alongside
-the final candidate's Full CI comparison.
+encoding. The maintainer conditionally accepted the measured `parse/flat64`
+cost for v0.3.0 in exchange for the shared Format model and bounded BER
+support. On the final protected-main candidate, confirm the instruction and
+peak requested storage deltas, all 65 allocation requests, the 246 protected
+Fixed metrics and the existing allocation and compatibility guarantees.
+A material increase or a contract violation requires renewed review. Final
+approval also requires passing Full CI and Release preview on that same SHA.
+[Maintainer decision](https://github.com/OpenTLV/opentlv/issues/212#issuecomment-8160225575)
 
 The [independent comparison](format-conformance.md) tested `4199cd2d13070e3ee3ce630dca1765c8b76bcd26`.
 Only documentation and evidence changed between that commit and the inspected

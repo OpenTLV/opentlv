@@ -1,10 +1,10 @@
-# Fixed TLV release artifacts
+# OpenTLV release artifacts
 
-## Artifact matrix for v0.2.0
+## Artifact matrix for v0.3.0
 
 | Distribution | Filename | Contents | Target |
 | --- | --- | --- | --- |
-| Source | `opentlv-0.2.0-source.tar.gz` | Fixed TLV Core, IO and Document source, public C99 and C++17 headers, CMake project, examples, tests, documentation and MIT license | One archive for all [tested compiler and architecture combinations](testing.md#compiler-and-architecture-matrix) |
+| Source | `opentlv-0.3.0-source.tar.gz` | Core, IO, generic Format IO, Document and bounded BER source, public C99 and C++17 headers, CMake project, examples, tests, documentation and MIT license | One archive for all [tested compiler and architecture combinations](testing.md#compiler-and-architecture-matrix) |
 
 Each GitHub Release also carries `SHA256SUMS`, which lists the archive's
 SHA-256 digest in `sha256sum` format, and has a build provenance
@@ -12,16 +12,17 @@ attestation for the archive. [Verify a downloaded release](#verify-a-downloaded-
 before building it. The **Source code** archives that GitHub adds to every
 Release are not release artifacts and are not covered by these checks.
 
-The v0.2.0 candidate uses a single source distribution. Build static or shared libraries using CMake
+The v0.3.0 candidate uses a single source distribution. Build static or shared libraries using CMake
 3.15 or newer and a C99 compiler. The default build works offline. Extract
-the archive, change to `opentlv-0.2.0/` and follow the
+the archive, change to `opentlv-0.3.0/` and follow the
 [build and install instructions](../README.md#build-and-install).
 
 The archive contains the commit's tracked files, including `include/opentlv/`,
 `src/core/`, `src/io/`, `src/document/`, the root `LICENSE` with its copyright notice, and
 the root `CMakeLists.txt` declaring the package version. It also includes
 the changelog, benchmarks and contributor tooling. The installed CMake
-package exports `OpenTLV::core`, `OpenTLV::io` and `OpenTLV::document`.
+package exports `OpenTLV::core`, `OpenTLV::io`, `OpenTLV::format_io`,
+`OpenTLV::document` and `OpenTLV::ber`.
 
 ## Build the archive
 
@@ -33,14 +34,14 @@ list its contents and print the commit ID stored in its tar header.
 candidate=$(git rev-parse HEAD)
 output=build/release/dist
 python3 -B scripts/package_source.py --ref "$candidate" --output-dir "$output"
-archive="$output/opentlv-0.2.0-source.tar.gz"
+archive="$output/opentlv-0.3.0-source.tar.gz"
 tar -tzf "$archive"
 gzip -dc "$archive" | git get-tar-commit-id
 ```
 
 The default version comes from the candidate's CMake project. For a
-prerelease, add `--version 0.2.0-rc.1` to produce
-`opentlv-0.2.0-rc.1-source.tar.gz` with the root `opentlv-0.2.0-rc.1/`.
+prerelease, add `--version 0.3.0-rc.1` to produce
+`opentlv-0.3.0-rc.1-source.tar.gz` with the root `opentlv-0.3.0-rc.1/`.
 The numeric version must match CMake. The filename and root preserve any
 SemVer prerelease or build identifiers. Compare the printed commit ID with
 the full candidate SHA recorded for the [Full CI run](quality.md#full-ci-and-release-evidence).
@@ -120,7 +121,7 @@ this and the later blocks in one Bash session.
 
 ```bash
 set -o pipefail
-version=0.2.0
+version=0.3.0
 archive="opentlv-$version-source.tar.gz"
 sha256sum --check --strict SHA256SUMS
 export GNUPGHOME="$(mktemp -d)"

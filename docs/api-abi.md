@@ -216,7 +216,7 @@ their normal packing and calling conventions. C++17 checks cover source
 compatibility when consumers recompile the inline wrappers. Review additions
 inside existing headers separately, since the listed signatures can still
 compile alongside a new declaration. The package consumers request version
-`0.2.0 EXACT`. Testing a later package version
+`0.3.0 EXACT`. Testing a later package version
 requires selecting that version in the consumer harness. The symbol audit
 covers ELF and PE/COFF. The wire vectors cover both byte orders on the
 tested hosts.
