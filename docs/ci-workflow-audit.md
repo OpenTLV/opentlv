@@ -1,5 +1,9 @@
 # CI coverage and timing baseline for v0.3.0
 
+The [Phase 2 placement decision](#phase-2-placement-decision) records the current
+check matrix, hosted measurements and remaining evidence gaps. The baseline
+below records the starting point for the comparison.
+
 Documentation PRs waited a median **13m20s** for the required check. Native PRs that passed on the first attempt waited **14m18s**. In each sample the last worker was either Linux verification or first-party analysis. Windows and Callgrind consumed runner time in parallel. Keep both in PR during the workflow split. [Audit scope](https://github.com/OpenTLV/opentlv/issues/220) · [Workflow architecture](https://github.com/OpenTLV/opentlv/issues/219)
 
 ## Merge and release decisions
@@ -233,8 +237,143 @@ and Windows packaging. These conclusions match the
 Compared with the #232 baseline, the observed prose latency decreased by
 14m39s (97.8%). Single-run observations are not estimates of p50 or p90.
 
+## Phase 2 placement decision
+
+Keep Memcheck, bounded fuzzing, source analysis, Windows contracts and
+Callgrind on native PRs. Accept the observed native latency gap for Phase 2
+and retain the 5-minute median target and 3-minute stretch goal for future
+measurements. The only final-head PR in the measured native cohort changed
+CI. Measure subsequent C/C++ changes before treating its duration as the
+typical contributor wait. [Placement issue](https://github.com/OpenTLV/opentlv/issues/227)
+
+### Measurements after parallelization
+
+The [baseline ledger](#run-ledger) identifies the original runs and revisions.
+The table uses the [same timing method](#measurement-method), with the
+new gate names `main-quality` for Main and `full-quality` for Full and
+preview. Each cell gives sample size, elapsed p50 / p90 (minutes:seconds),
+and **total** runner minutes. The post-classifier PR and Main cohorts end
+with the merge of #240 on 2026-12-28. Only final submitted PR heads enter
+the PR cohorts. Single-run percentiles describe that observation alone.
+
+| Entry point | Before Phase 2 · n · p50 / p90 · runner min | After #226 · n · p50 / p90 · runner min | Median target |
+| --- | --- | --- | --- |
+| Prose eligible under #226 | 1 · 14:59 / 14:59 · 32.90 | 1 · 0:20 / 0:20 · 0.42 | 1:00 met in sample |
+| Native PR | 3 · 14:18 / 14:48 · 100.75 | 1 · 9:28 / 9:28 · 25.80 | 5:00 missed by 4:28 |
+| Push to Main | 6 · 12:24 / 16:21 · 182.28 | 2 · 2:15.5 / 2:16 · 4.73 | 20:00 met in sample |
+| Manual Full | 1 · 13:03 / 13:03 · 38.97 | 1 · 7:07 / 7:07 · 34.92 | 40:00 met in sample |
+| Weekly Full | 1 · 10:46 / 10:46 · 33.68 | 0 · — | 40:00 unmeasured |
+| Release preview | 1 · 12:33 / 12:33 · 39.00 | 1 · 10:02 / 10:02 · 33.27 | 60:00 met in sample |
+| Release publication | 1 · 14:25 / 14:25 · 37.12 | 0 · — | 60:00 unmeasured |
+
+The prose comparison uses #232, whose complete diff qualifies under the
+current classifier. The three documentation changes in the original audit
+also touched the changelog and would take the native path today. The native
+baseline covers product changes. For a closer workload comparison, #236
+through #239 changed workflow or analysis tooling while keeping the library
+sources and C/C++ test sources fixed. Their different job layouts are
+shown individually below. Main compares the baseline merges with the two
+merges running the final classifier revision and its documentation update.
+Release preview stops after Full and has its own cohort.
+
+#### Run ledger after the workflow split
+
+All linked attempts are first attempts. Wait is creation to first job start.
+Idle includes that initial wait and gaps between jobs. Runner minutes sum
+executed job intervals, including parallel work. Independent managed CodeQL
+runs and time awaiting human review are outside these numbers.
+
+| Entry point | Revision | Run / attempt | Wait / idle (s) | Elapsed | Runner min |
+| --- | --- | --- | ---: | ---: | ---: |
+| Eligible prose baseline #232 | `088d1960` | [50755897473/1](https://github.com/OpenTLV/opentlv/actions/runs/50755897473/attempts/1) | 3 / 5 | 14:59 | 32.90 |
+| Native #236, before parallelization | `626c6aaa` | [50803012295/1](https://github.com/OpenTLV/opentlv/actions/runs/50803012295/attempts/1) | 2 / 4 | 15:16 | 34.63 |
+| Manual Full, merge of #236 | `d2d21858` | [50807439653/1](https://github.com/OpenTLV/opentlv/actions/runs/50807439653/attempts/1) | 4 / 10 | 11:23 | 38.25 |
+| Release preview, merge of #236 | `d2d21858` | [50807730199/1](https://github.com/OpenTLV/opentlv/actions/runs/50807730199/attempts/1) | 4 / 13 | 13:36 | 40.92 |
+| Native #237, parallel analysis | `818365b5` | [52279845608/1](https://github.com/OpenTLV/opentlv/actions/runs/52279845608/attempts/1) | 25 / 27 | 12:51 | 23.40 |
+| Native #238, parallel Linux | `1334df51` | [52288986562/1](https://github.com/OpenTLV/opentlv/actions/runs/52288986562/attempts/1) | 2 / 4 | 6:21 | 24.07 |
+| Native #239, classifier enabled | `d1988e00` | [52291890019/1](https://github.com/OpenTLV/opentlv/actions/runs/52291890019/attempts/1) | 3 / 6 | 9:28 | 25.80 |
+| Main, merge of #239 | `43e02d1c` | [52297285111/1](https://github.com/OpenTLV/opentlv/actions/runs/52297285111/attempts/1) | 3 / 5 | 2:16 | 2.38 |
+| Prose #240, signed final head | `5cc71f3d` | [52299398839/1](https://github.com/OpenTLV/opentlv/actions/runs/52299398839/attempts/1) | 2 / 4 | 0:20 | 0.42 |
+| Main, merge of #240 | `e4f03b57` | [52299953292/1](https://github.com/OpenTLV/opentlv/actions/runs/52299953292/attempts/1) | 3 / 6 | 2:15 | 2.35 |
+| Manual Full, merge of #240 | `e4f03b57` | [52300425674/1](https://github.com/OpenTLV/opentlv/actions/runs/52300425674/attempts/1) | 6 / 13 | 7:07 | 34.92 |
+| Release preview, merge of #240 | `e4f03b57` | [52300445663/1](https://github.com/OpenTLV/opentlv/actions/runs/52300445663/attempts/1) | 3 / 11 | 10:02 | 33.27 |
+
+The four #239–240 PR runs had zero cancellations and zero retries.
+Two earlier heads of #240 passed in [20s](https://github.com/OpenTLV/opentlv/actions/runs/52297960148/attempts/1)
+and [26s](https://github.com/OpenTLV/opentlv/actions/runs/52298085701/attempts/1).
+First submission to first green took 20s for #240 and 9m28s for #239.
+During the rollout, [#237's superseded head](https://github.com/OpenTLV/opentlv/actions/runs/52278928343/attempts/1)
+used 17.07 runner minutes. Its Linux job was cancelled and its aggregate
+failed. The replacement head passed 18m50s after creation of the first run.
+
+### Which jobs delayed the native result
+
+On #239, the classifier finished at +0:08. Linux contracts and Memcheck
+started at +0:10 and finished at +9:20. The Linux contract reports were
+uploaded by +3:15. Valgrind installation took 18s and Memcheck, including
+its negative controls, took 5m45s. Scheduling and executing the gate added
+8s. The next latest worker was source analysis at +4:56. Keeping the same
+job times and gate overhead, moving Memcheck alone would still give about
+5:04. On #238, Memcheck took 3m09s and analysis finished at +5:23. These
+two observations show why a single timing cannot establish the savings from
+moving a check. [#239 steps](https://api.github.com/repos/OpenTLV/opentlv/actions/runs/52291890019/attempts/1/jobs?per_page=100)
+· [#238 steps](https://api.github.com/repos/OpenTLV/opentlv/actions/runs/52288986562/attempts/1/jobs?per_page=100)
+
+Bounded fuzzing finished at +3:40 on #239, both Windows legs by +1:45 and
+Callgrind at +1:13. All finished before analysis and Memcheck on #238 as
+well. Removing these jobs would save runner minutes on both runs while
+leaving the required result at the same time. Keeping Memcheck on the GCC
+Debug build preserves pre-merge memory diagnostics without a second build
+or binary transfer.
+
+### Check ownership and failure policy
+
+The [governance matrix](governance.md#continuous-integration) gives the
+individual jobs, platforms and audit modes. Phase 2 defers no checks to Main.
+
+| Earliest detection | Owner and evidence | Failure and recovery |
+| --- | --- | --- |
+| Proposed merge | PR runs native builds, GCC public headers, core contracts, sanitizers, Memcheck controls and reports, paired coverage, package and fuzz checks, allocation and performance baselines, Windows contracts and source/workflow analysis. The five-path prose allowlist selects classifier and workflow analysis, including documentation links. | The gate requires every expected result and the exact permitted skips. Fix the failing check and obtain a green result on the new head. The [#239 required check](https://github.com/OpenTLV/opentlv/actions/runs/52291890019/job/161722332826) and [protected branch rule](https://github.com/OpenTLV/opentlv/rules/27461544) both identify GitHub Actions app 15368 and `fixed-tlv-quality`. |
+| Merged SHA | Main checks the actual static/shared package, installed and relocated consumers, symbols and online workflow audit. Both jobs must pass for `main-quality`. | Prioritize a red Main, fix or revert and record the failing revision and passing recovery run. Each push selects the complete pair on its own SHA, including a replacement after cancellation. |
+| Manual or weekly Full | Full calls PR with `full: true`, including for a prose change. It adds Clang headers, repeated contract inventories, Windows packages, the paired Document performance comparison and verified source archive. `full-quality` checks 15 qualification legs and ten required input artifacts. | A missing leg, failed control, missing report or wrong-run archive blocks qualification. Correct the cause and collect complete evidence for the selected SHA. |
+| Protected-main Release | Prepare binds version and SHA. Release calls Full in that dispatch with the version. Preview ends at its Full gate. Publication verifies, attests and uploads the source archive produced in the same run. | A failed Full blocks attestation and publication. Follow the [release recovery procedure](governance.md#release-automation) for an interrupted publication. |
+
+The classifier, aggregate and Full inventory suites passed locally (3, 7
+and 10 tests). They exercise native/prose selection, missing results,
+failure, unexpected skip, cancellation, wrong profile, wrong SHA and
+wrong-run artifacts. The Full inventory suite checks manual, weekly and
+Release selection. The [native PR](https://github.com/OpenTLV/opentlv/actions/runs/52291890019)
+also ran these suites. The weekly trigger still needs a hosted run in
+[#222](https://github.com/OpenTLV/opentlv/issues/222). Record the scheduled
+run and any publication rehearsal in the [evidence handoff](https://github.com/OpenTLV/opentlv/issues/230).
+
+Manual Full and protected-main Release preview each built the source archive
+at `e4f03b571ff144445f40e39fc63c82c3b085b6cc`. Downloading each run's
+`fixed-tlv-source` and running `scripts/release_assets.py verify` confirmed
+the embedded commit, the 0.2.0 version prefix and the archive checksum.
+Both tarballs had SHA-256
+`4fd373225e3aa7c6884cade4b9bcaec6fa0f2879c32e327847a6564d1ad758de`.
+The preview used `publish=false` and the version from the first dated
+changelog section. [Manual source artifact](https://github.com/OpenTLV/opentlv/actions/runs/52300425674/artifacts/18051103553)
+· [Release preview source artifact](https://github.com/OpenTLV/opentlv/actions/runs/52300445663/artifacts/18052471537)
+
+Both Full gates passed on attempt 1 with all 15 qualification legs and
+ten required artifacts. The preview skipped only `attest` and `publish`.
+The evidence manifests identify each job, preset and selected artifact.
+[Manual Full evidence](https://github.com/OpenTLV/opentlv/actions/runs/52300425674/artifacts/18052837059)
+· [Release preview evidence](https://github.com/OpenTLV/opentlv/actions/runs/52300445663/artifacts/18053725218)
+
 ## Maintenance baseline
 
 Count checked-in workflow definitions once, before matrix expansion. Two files declare 12 jobs and 76 step entries. Fixed TLV has eight jobs and 58 steps (20 Linux, 4 resource, 11 Callgrind, 6 Windows contracts, 3 Windows package, 3 source analysis, 9 workflow analysis and 2 gate). Release has four jobs and 18 steps (6 prepare, 0 in the reusable call, 4 attest and 8 publish). A successful PR or push executes nine runner jobs including the gate, standalone Full eleven, preview twelve and publication fourteen.
 
 For a repeatable script count, count unique repository-owned shell/Python files named directly in either YAML, including test modules named by unittest discovery. There are **22**: one package-install shell helper, fourteen Python entry points with explicit paths, and seven named unittest modules. Transitive imports, executable binaries, external actions, the pinned organization release tools, inline commands and the two hashed dependency lists are outside this count. Repeat these counts alongside latency after the split.
+
+At `e4f03b57`, six workflow files declare 24 jobs and 90 step entries.
+They directly name 26 scripts and test modules by the same counting rule.
+PR declares 12 jobs and 46 steps. Main declares 3 and 5, Full 3 and 5,
+Release 4 and 18, Windows profile 1 and 6, and workflow analyzers 1 and 10.
+Reusable calls share one Windows profile and one analyzer definition.
+After matrix expansion a successful native PR executes 13 runner jobs,
+prose and Main each execute three, manual or weekly Full 17, preview 18,
+and publication 20.
