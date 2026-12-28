@@ -97,6 +97,50 @@ Run creation was 11:24:34 UTC. Win32 started at 11:24:36. Analysis ran 11:24:37�
 
 On #216 the Linux worker instead took 14m06s. Its sequential steps included 1m15s for GCC contracts, 2m36s for fuzz replay and mutation, and 5m41s for Memcheck using the Debug build. Moving a short parallel Windows or Callgrind job would save runner minutes on these runs without bringing forward the required result. For publication the observed chain was prepare → Linux → gate → attest → publish, with runner scheduling between stages. [PR #216 steps](https://api.github.com/repos/OpenTLV/opentlv/actions/runs/49575866349/attempts/1/jobs?per_page=100) · [Publication jobs](https://github.com/OpenTLV/opentlv/actions/runs/49252371347)
 
+### First-party analysis timing
+
+On PR #217 attempt 1, the analysis worker started 3s after workflow creation
+and ran for 15m49s (15.82 runner minutes). Checkout took 1s, tool installation
+54s and the analysis step 14m44s. From the tool start messages, formatting took
+0.8s, clang-tidy 783s and Cppcheck about 90s. The longest invocation was
+clang-tidy C++17 at 768s.
+About 710s of clang-tidy time fell between processing a C++ test source under
+`tests/` and starting the next input. The quality tests took 2.1s.
+[PR #217 analysis log](https://github.com/OpenTLV/opentlv/actions/runs/49588771924/job/152712848924)
+
+The local comparison uses the sources at `d2d2185`. Expanding the baseline
+and candidate commands into (file, tool, arguments) entries gives the same
+587 entries with the same multiplicities. Formatting covers 181 files. Each
+static analyzer covers 72 C99 and 131 C++17 inputs, including public headers
+in both modes and the ABI probes through their configured consumers.
+
+On 2026-12-28, each version ran `python3 -B tests/run_quality.py analysis`
+once on the same four logical CPUs in Ubuntu 26.04 under WSL2. The serial run
+went first. Both used the pinned tools, the same cached dependency archives
+and fresh CMake work directories. Filesystem caches could carry over.
+Elapsed time covers header configuration, all three tools and the quality
+tests. Local runner minutes are elapsed seconds divided by 60 for the one
+occupied runner. The parallel groups share that runner. Both versions use one
+checkout and one tool installation in CI. The local runs exclude those steps
+and GitHub queue time.
+
+| Local measurement | Serial | Parallel |
+| --- | ---: | ---: |
+| Complete analysis command | 26m16.86s | 7m12.22s |
+| Total local runner minutes | 26.28 | 7.20 |
+| Formatting | 3.80s | 3.35s |
+| Clang-tidy | 1,377.17s | 380.29s |
+| Cppcheck | 151.51s | 69.51s |
+| Longest group | C++17 clang-tidy, 1,348.45s | C++17 clang-tidy group 9 of 12, 155.64s |
+
+The serial tool timings include version checks. Parallel tool timings span
+the first group start to the last group finish for that tool and overlap.
+Both commands passed. Their clang-tidy logs contained the same 203 input
+paths including repeated paths for dual-language headers. The parallel run
+passed all 19 quality tests, including the C99 and C++17 failure controls.
+The single local pair saved 19m05s. Hosted candidate queue and execution
+times remain unmeasured.
+
 ## Maintenance baseline
 
 Count checked-in workflow definitions once, before matrix expansion. Two files declare 12 jobs and 76 step entries. Fixed TLV has eight jobs and 58 steps (20 Linux, 4 resource, 11 Callgrind, 6 Windows contracts, 3 Windows package, 3 source analysis, 9 workflow analysis and 2 gate). Release has four jobs and 18 steps (6 prepare, 0 in the reusable call, 4 attest and 8 publish). A successful PR or push executes nine runner jobs including the gate, standalone Full eleven, preview twelve and publication fourteen.

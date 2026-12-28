@@ -79,6 +79,13 @@ class QualityRunner(unittest.TestCase):
                 overrides = ("-DOPENTLV_GOOGLETEST_URL=", "-DOPENTLV_GOOGLE_BENCHMARK_URL=")
                 self.assertFalse(any(str(arg).startswith(overrides) for arg in configure))
 
+    def test_failed_analysis_controls_fail_the_runner(self):
+        self.child.side_effect = [None, None, subprocess.CalledProcessError(1, "unittest")]
+        with self.assertRaises(SystemExit) as failure:
+            run_cli("analysis")
+        self.assertEqual(failure.exception.code, 1)
+        self.assertIn("unittest", self.child.call_args.args[0])
+
     def test_failed_debug_ctest_returns_its_status_and_stops_before_release(self):
         self.child.side_effect = [None, None, subprocess.CalledProcessError(23, "ctest")]
         with self.assertRaises(SystemExit) as failure:
