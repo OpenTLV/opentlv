@@ -33,13 +33,15 @@ class SourceQuality(unittest.TestCase):
             files = quality.source_files()
         self.assertEqual(files, cpp_tests | {renamed, added})
         with patch("builtins.print"), patch.object(quality, "tool_path", side_effect=lambda name: name), \
-                patch.object(quality, "run_group", return_value=(0, 1)) as run:
+                patch.object(quality, "run_group", return_value=(0, 1, "")) as run:
             quality.run_checks(["format", "cppcheck", "tidy"], files, ["-Iprobe"])
         expected = {"c": {added}, "c++": files}
         for check in ("format", "cppcheck", "tidy"):
             for language, paths in ({"": files} if check == "format" else expected).items():
                 groups = [args[3] for args, _ in run.call_args_list if args[:3] == (check, check, language)]
                 self.assertCountEqual([path for group in groups for path in group], paths)
+                for group in groups:
+                    self.assertEqual(group, sorted(group))
                 if (check, language) == ("tidy", "c++"):
                     self.assertGreater(len(groups), 1)
                     for group in groups:
@@ -64,10 +66,12 @@ class SourceQuality(unittest.TestCase):
             result = subprocess.run([sys.executable, "-B", root / RUNNER], cwd=root,
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             self.assertNotEqual(result.returncode, 0)
-            for name in names:
-                self.assertRegex(result.stdout, rf"{name}:.*clang-analyzer-core.NullDereference")
-            self.assertIn("FAILED tidy c ", result.stdout)
-            self.assertIn("FAILED tidy c++ ", result.stdout)
+            blocks = result.stdout.split("FAILED ")[1:]
+            for language, name, other in (("c", names[0], names[1]), ("c++", names[1], names[0])):
+                matching = [block for block in blocks if block.startswith(f"tidy {language} 1/1:")]
+                self.assertEqual(len(matching), 1, result.stdout)
+                self.assertRegex(matching[0], rf"{name}:.*clang-analyzer-core.NullDereference")
+                self.assertNotIn(other, matching[0])
 
     def test_clean_and_failing_sources(self):
         for name in ("src/probe.c", "tests/probe.cpp", "include/standalone.h"):

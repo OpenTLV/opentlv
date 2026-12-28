@@ -101,8 +101,9 @@ def run_group(check, executable, language, paths, clang_args):
                        "--platform=unix64", f"--language={language}", f"--std={standard}", "-Iinclude",
                        *model, suppression, *paths]
     started = monotonic()
-    subprocess.run(command, cwd=ROOT, check=True)
-    return started, monotonic()
+    result = subprocess.run(command, cwd=ROOT, check=True, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True, errors="replace")
+    return started, monotonic(), result.stdout
 
 
 def partition(paths, count):
@@ -141,12 +142,16 @@ def run_checks(checks, files, clang_args):
         for future in as_completed(pending):
             check, label = pending[future]
             try:
-                start, end = future.result()
+                start, end, output = future.result()
             except (OSError, subprocess.CalledProcessError) as error:
                 print(f"FAILED {label}: {error}", file=sys.stderr, flush=True)
+                if isinstance(error, subprocess.CalledProcessError) and error.stdout:
+                    print(error.stdout.rstrip("\n"), file=sys.stderr, flush=True)
                 failure = error
                 continue
             print(f"{label} finished in {end - start:.2f}s", flush=True)
+            if output:
+                print(output.rstrip("\n"), flush=True)
             spans[check].append((start, end))
             longest = max(longest, (end - start, label))
         if failure is not None:

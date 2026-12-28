@@ -77,7 +77,9 @@ inputs round-robin across up to twelve groups. This spreads the C++ test
 sources across workers and lets each worker take another group when it finishes.
 All groups share the configured headers and installed tools on one runner.
 
-The log reports each group's duration, each analyzer's elapsed time from
+When a group finishes, the runner prints its label and combined stdout and
+stderr together. Failed groups are marked `FAILED`. The log reports each
+successful group's duration, each analyzer's elapsed time from
 its first group starting to its last group finishing, and the longest group.
 Analyzer times overlap. A missing input, duplicate assignment, failing group
 or failed negative control makes the command fail. See the
