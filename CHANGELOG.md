@@ -7,12 +7,15 @@ and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-28
+
 ### Fixed
 
 - Raised the time limit of the Linux CI job from 15 to 25 minutes, so Memcheck no longer cancels Full CI and Release runs near the limit. (#222)
 
 ### Changed
 
+- Generic Document nodes retain format identifiers and framing information. In the measured Fixed TLV `parse/flat64` workload, instructions increased by 8.6% and peak requested storage by 23.0%, with 65 allocation requests on both revisions. See the [performance comparison](docs/release-verification-v0.3.0.md#performance-and-interoperability). (#212)
 - Stage signed releases as drafts and publish only after the downloaded archive and checksums match Full CI and the extracted static and shared consumers pass. (#228)
 - PRs limited to five prose guides now check documentation links and skip native jobs. The required `fixed-tlv-quality` result verifies every permitted skip. (#226)
 - Split Linux coverage, source-package verification and fuzzing into independent PR and Full jobs. Memcheck uses the GCC Debug contract build, and Full retains the archive verified by the package job. (#225)
@@ -144,7 +147,8 @@ and this project adheres to Semantic Versioning.
 - Added the public `<opentlv/tlv.h>` header and documented the C99 and C++11 API conventions for the Fixed TLV Foundation. (#4)
 - Documented how to contribute, report vulnerabilities privately, and merge changes under the repository's branch protections. (#1)
 
-[Unreleased]: https://github.com/OpenTLV/opentlv/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/OpenTLV/opentlv/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/OpenTLV/opentlv/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/OpenTLV/opentlv/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/OpenTLV/opentlv/compare/v0.1.0-rc.1...v0.1.0
 [0.1.0-rc.1]: https://github.com/OpenTLV/opentlv/releases/tag/v0.1.0-rc.1

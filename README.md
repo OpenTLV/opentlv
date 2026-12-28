@@ -41,7 +41,7 @@ variable-width identifiers, measured framing and intrinsic classification.
 ## Build and install
 
 Build Core, IO and Document from the source checkout or extract
-`opentlv-0.2.0-source.tar.gz` and run the commands from `opentlv-0.2.0/`. The [release artifact guide](docs/release-artifacts.md)
+`opentlv-0.3.0-source.tar.gz` and run the commands from `opentlv-0.3.0/`. The [release artifact guide](docs/release-artifacts.md)
 lists the archive contents and explains how to reproduce it from a commit.
 
 Build the libraries with CMake 3.15 or newer and a C99 compiler. Replace
@@ -130,13 +130,13 @@ for serialization from the same directory. C++17 callers include
 cmake_minimum_required(VERSION 3.15)
 project(example LANGUAGES C)
 
-find_package(OpenTLV 0.2.0 EXACT CONFIG REQUIRED)
+find_package(OpenTLV 0.3.0 EXACT CONFIG REQUIRED)
 add_executable(example write.c)
 set_target_properties(example PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED YES C_EXTENSIONS OFF)
 target_link_libraries(example PRIVATE OpenTLV::io)
 ```
 
-The 0.2.0 package uses exact version matching. Omit `0.2.0 EXACT` to
+The 0.3.0 package uses exact version matching. Omit `0.3.0 EXACT` to
 accept the package at the selected prefix regardless of version.
 
 From the consumer directory, configure with the installation prefix and build
@@ -172,7 +172,7 @@ dependencies for both static and shared builds.
 cmake_minimum_required(VERSION 3.15)
 project(document_example LANGUAGES CXX)
 
-find_package(OpenTLV 0.2.0 EXACT CONFIG REQUIRED)
+find_package(OpenTLV 0.3.0 EXACT CONFIG REQUIRED)
 add_executable(document-example document.cpp)
 set_target_properties(document-example PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(document-example PRIVATE OpenTLV::document)
@@ -230,7 +230,7 @@ FetchContent_MakeAvailable(opentlv)
 ```
 
 To build from a source archive, replace `SOURCE_DIR` and its path with
-`URL "/absolute/path/to/opentlv-0.2.0-source.tar.gz"`. For a remote archive,
+`URL "/absolute/path/to/opentlv-0.3.0-source.tar.gz"`. For a remote archive,
 supply its URL and expected `URL_HASH SHA256=<digest>`.
 
 Configure and build the consumer from its directory.

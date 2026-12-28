@@ -236,8 +236,8 @@ with its [C ABI inventory](api-abi.md#visibility-and-verification).
 The consumer projects build OpenTLV from the candidate checkout with
 `add_subdirectory` and with `FetchContent`. Both enable the parent's tests
 and check that OpenTLV's own test targets stay disabled. The package
-consumers require `0.2.0 EXACT` and check that `find_package` rejects a
-request for `0.1.0` at three locations.
+consumers require `0.3.0 EXACT` and check that `find_package` rejects a
+request for `0.2.0` at three locations.
 They first build and run against the build tree. After installation the check
 removes the temporary library source and build trees, then builds and runs
 fresh consumers at the original prefix. It moves the installation and repeats
