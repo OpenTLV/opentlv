@@ -236,3 +236,7 @@ the same candidate separately.
 
 The [v0.3.0 verification record](release-verification-v0.3.0.md) covers
 released-binary compatibility, measured costs and outstanding candidate checks.
+The [CI and release handoff](ci-workflow-audit.md#release-handoff) links
+the hosted run attempts, gate results and manifests. To reproduce the gate
+fixtures and the broken relocated-package check locally, follow the
+[failure triage commands](ci-workflow-audit.md#failure-triage-and-local-reproduction).

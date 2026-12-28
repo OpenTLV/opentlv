@@ -358,37 +358,29 @@ The table records the authenticated settings check and workflow review on 2026-1
 
 | Control | Observed configuration |
 | --- | --- |
-| Release immutability | `enabled: false`, `enforced_by_owner: false` from the [repository setting](https://api.github.com/repos/OpenTLV/opentlv/immutable-releases). |
+| Release immutability | Administrator rollout complete. The authenticated [repository setting](https://api.github.com/repos/OpenTLV/opentlv/immutable-releases) returned `enabled: true`, `enforced_by_owner: false`. |
 | Tag and branch rules | Active tag ruleset 28917646 covers all tags, blocks updates and deletions, and has no bypass actors. Active tag ruleset 28917741 restricts creation of `refs/tags/v*` to the release App bypass (integration 5832221, always). Both have empty exclusions. Main ruleset 27461544 has an empty bypass list. |
 | App and signing key | The environment client ID matches `opentlv-release` (5832221). Its installation uses selected repositories with Contents and Workflows write and Metadata read. The environment lists both expected secret names and its configured fingerprint matches the [published key fingerprint](release-artifacts.md#trust-model). |
 | Protected environment and provenance | The only `release` deployment rule is branch `main`, with administrator bypass enabled. In the workflows, only staging and finalization use the environment. Both tokens select the current repository. Only staging requests Workflows write and imports the signing key. Full and the extracted consumers run outside the environment. Only attestation requests OIDC and attestations write. |
 
-**Hosted verification and administrator rollout are pending.** Use an approved
-disposable repository with a dedicated test App and key for hosted publication
-exercises. Keep all test tags and releases there. The remaining checks gate
-adoption of the revised publication path and release immutability. A v0.3.0
-candidate using an unaffected, already approved workflow follows its existing
-[acceptance procedure](release-verification-v0.3.0.md#hosted-evidence-and-release-blockers).
+The local Git remote and simulated Releases API satisfied the retry rehearsal
+for [#229](https://github.com/OpenTLV/opentlv/issues/229). Verify the live
+publication path at the next planned production release. The release owner
+records the following results in the [CI and release handoff](ci-workflow-audit.md#release-handoff):
 
-1. Apply the publisher controls above in the disposable repository. Preview,
-   then publish reviewed prerelease and stable candidates. Hold finalization
-   for review so the administrator can inspect the draft ID, both uploaded
-   assets, downloaded digests, provenance and successful consumers before
-   publication. Use the [organization release policy] for the tag ruleset checks.
-2. With staging verified, enable **Settings → General → Releases → Enable
-   release immutability** in the disposable repository. Publish a fresh test
-   version and re-run publication on its original SHA. Confirm the release
-   API reports `draft: false` and `immutable: true`, the tag object and asset
-   IDs and digests match, and the archive passes [download and provenance
-   verification](release-artifacts.md#verify-a-downloaded-release).
-3. Retain the disposable repository, run attempts, candidate and tag object
-   IDs, signing fingerprint, release and asset IDs, digests, and verification
-   results. After review, a Library administrator can enable the setting and
-   record the actor, UTC time, and authenticated read-back from
-   `GET /repos/OpenTLV/opentlv/immutable-releases`. Expect `enabled: true`
-   and record `enforced_by_owner`. Verify the first scheduled production
-   release by ID as in step 2 and attach the results to the
-   [release handoff](https://github.com/OpenTLV/opentlv/issues/230).
+1. Retain the approved version, candidate SHA, Release run and attempt, Full
+   manifest and source artifact IDs, signed tag object ID and signer fingerprint.
+   Record the successful attestation, draft staging, read-only consumer checks
+   and finalization jobs in order.
+2. Read `GET /repos/OpenTLV/opentlv/releases/{release_id}` using the ID from
+   the staging receipt. Confirm `draft: false`, `immutable: true`, and the
+   expected tag, title, notes and prerelease flag. Compare the signed tag's
+   embedded name and direct commit target with the approved version and SHA.
+3. Record both asset IDs and SHA-256 digests. Download the archive and
+   `SHA256SUMS`, compare both with the selected Full artifact, and verify
+   the archive's embedded commit and build provenance. Record elapsed time
+   through finalization and runner minutes for the publication sample.
+   [Download and provenance verification](release-artifacts.md#verify-a-downloaded-release)
 
 ## CodeQL coverage
 
