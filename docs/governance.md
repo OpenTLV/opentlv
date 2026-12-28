@@ -239,13 +239,14 @@ repository, run the following in Bash with `release_tools` set to that
 checkout's absolute path.
 
 ```bash
-mkdir -p build/issue_104/tmp
-TMPDIR="$PWD/build/issue_104/tmp" python3 -B tests/check_release_workflow.py "$release_tools"
+python3 -B tests/check_release_workflow.py "$release_tools"
+python3 -B -m unittest discover -s tests -p test_release_assets.py
 ```
 
-The rehearsal uses disposable candidate commits, a local Git remote and
-an in-memory Releases API. It checks changelog links, signed tag targets,
-prerelease and final flags, and retries.
+The rehearsal uses disposable candidate commits, a temporary signing key, a local
+Git remote and an in-memory Releases API. Both the prerelease and stable cases
+exercise the [recovery procedure](#publish-or-retry). The asset tests also
+reject a corrupt download even when the API reports the expected digest.
 
 ### Configure the publisher
 
@@ -323,16 +324,71 @@ publishing that release ID.
 See [checksums and provenance](release-artifacts.md#checksums-and-provenance).
 
 After an interruption, choose **Re-run failed jobs** on the original run
-to retain its candidate SHA even if `main` has advanced. The publisher
-reuses a matching signed tag and creates a missing Release. If both
-already exist, it checks the tag and the Release's title, body and flags.
-Staging uploads only missing draft assets. A published retry verifies the
-complete asset pair and exits without writing to the release. A conflicting
-tag, Release or asset stops publication for maintainer review.
+to retain the reviewed SHA and the successful upstream jobs, even if `main`
+has advanced. Retain the run and attempt IDs, version, candidate, Full artifact
+ID and both expected digests. Use the observed remote state to interpret the retry.
+
+| State after interruption | Expected recovery |
+| --- | --- |
+| No remote tag or release | Repeat the failed job. Staging validates the candidate and Full bytes before signing. |
+| Signed remote tag only | Verify the fingerprint, embedded tag name and direct commit target. Reuse that object ID and create a draft. If the create response is lost, the publisher repeats the lookup. |
+| Matching draft, possibly with one asset | Confirm the release ID, tag object, title, notes and prerelease flag. Stage only missing filenames. Download both assets by ID and compare their digests with Full. |
+| Read-back or consumer check failed | The release stays in draft. Repeat the failed checks on the original bytes. Finalization requires successful consumers and repeats the remote tag, release and asset checks. |
+| Publication response lost | Re-run the failed finalizer with its receipt. A matching published release passes by ID after both assets are downloaded and checked again. The retry performs no release writes. |
+
+If tag identity, release metadata, asset inventory or bytes conflict, stop and
+retain the observed IDs and digests for review. Keep protected tags, conflicting
+drafts and published assets intact. If the original run artifacts have expired,
+obtain a reviewed recovery decision before proceeding.
 
 For `0.1.0`, complete [artifact integrity and provenance](https://github.com/OpenTLV/opentlv/issues/105)
 and [hosted CI and readiness evidence](https://github.com/OpenTLV/opentlv/issues/106)
 before the [final publication](https://github.com/OpenTLV/opentlv/issues/107).
+
+### Immutable release rollout
+
+The local rehearsal passed for `0.1.0-rc.1` and `0.1.0` on 2026-12-28
+using the shared publisher pin above. For each version the signed tag survived
+a failed create, the retry resumed the same draft ID after a partial upload,
+and interrupted downloads left the draft private. Each asset was uploaded
+once and publication occurred once, including retries after a lost publication
+response. All 12 Library asset tests and all 12 shared publisher tests passed.
+
+The table records the authenticated settings check and workflow review on 2026-12-28.
+
+| Control | Observed configuration |
+| --- | --- |
+| Release immutability | `enabled: false`, `enforced_by_owner: false` from the [repository setting](https://api.github.com/repos/OpenTLV/opentlv/immutable-releases). |
+| Tag and branch rules | Active tag ruleset 28917646 covers all tags, blocks updates and deletions, and has no bypass actors. Active tag ruleset 28917741 restricts creation of `refs/tags/v*` to the release App bypass (integration 5832221, always). Both have empty exclusions. Main ruleset 27461544 has an empty bypass list. |
+| App and signing key | The environment client ID matches `opentlv-release` (5832221). Its installation uses selected repositories with Contents and Workflows write and Metadata read. The environment lists both expected secret names and its configured fingerprint matches the [published key fingerprint](release-artifacts.md#trust-model). |
+| Protected environment and provenance | The only `release` deployment rule is branch `main`, with administrator bypass enabled. In the workflows, only staging and finalization use the environment. Both tokens select the current repository. Only staging requests Workflows write and imports the signing key. Full and the extracted consumers run outside the environment. Only attestation requests OIDC and attestations write. |
+
+**Hosted verification and administrator rollout are pending.** Use an approved
+disposable repository with a dedicated test App and key for hosted publication
+exercises. Keep all test tags and releases there. The remaining checks gate
+adoption of the revised publication path and release immutability. A v0.3.0
+candidate using an unaffected, already approved workflow follows its existing
+[acceptance procedure](release-verification-v0.3.0.md#hosted-evidence-and-release-blockers).
+
+1. Apply the publisher controls above in the disposable repository. Preview,
+   then publish reviewed prerelease and stable candidates. Hold finalization
+   for review so the administrator can inspect the draft ID, both uploaded
+   assets, downloaded digests, provenance and successful consumers before
+   publication. Use the [organization release policy] for the tag ruleset checks.
+2. With staging verified, enable **Settings → General → Releases → Enable
+   release immutability** in the disposable repository. Publish a fresh test
+   version and re-run publication on its original SHA. Confirm the release
+   API reports `draft: false` and `immutable: true`, the tag object and asset
+   IDs and digests match, and the archive passes [download and provenance
+   verification](release-artifacts.md#verify-a-downloaded-release).
+3. Retain the disposable repository, run attempts, candidate and tag object
+   IDs, signing fingerprint, release and asset IDs, digests, and verification
+   results. After review, a Library administrator can enable the setting and
+   record the actor, UTC time, and authenticated read-back from
+   `GET /repos/OpenTLV/opentlv/immutable-releases`. Expect `enabled: true`
+   and record `enforced_by_owner`. Verify the first scheduled production
+   release by ID as in step 2 and attach the results to the
+   [release handoff](https://github.com/OpenTLV/opentlv/issues/230).
 
 ## CodeQL coverage
 
