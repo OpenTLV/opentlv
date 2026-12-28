@@ -209,6 +209,13 @@ can use the private key, in the protected `release` environment. Tag
 rulesets allow only the release App to create `v*` tags and block updates
 and deletions of all tags. See [governance](governance.md#configure-the-publisher).
 
+GitHub's immutable releases setting locks the attached assets and associated
+tag when a new release is published. Draft staging provides the opportunity
+to verify the complete distribution first. The tag rulesets also protect
+the signed tag during the interval before publication. The administrator's
+[rollout record](governance.md#immutable-release-rollout) tracks the setting
+and hosted verification. [GitHub immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)
+
 `SHA256SUMS` is not signed. It detects transfer errors and changes to the
 archive alone. An attacker who can replace both release assets can also
 replace the checksum. The embedded commit ID check alone does not stop such
