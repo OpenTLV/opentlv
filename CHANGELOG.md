@@ -13,6 +13,7 @@ and this project adheres to Semantic Versioning.
 
 ### Changed
 
+- PRs limited to five prose guides now check documentation links and skip native jobs. The required `fixed-tlv-quality` result verifies every permitted skip. (#226)
 - Split Linux coverage, source-package verification and fuzzing into independent PR and Full jobs. Memcheck uses the GCC Debug contract build, and Full retains the archive verified by the package job. (#225)
 - Parallelized first-party formatting and static analysis on one CI runner and added per-tool and per-group timings while preserving C99 and C++17 source, header and test coverage. (#224)
 - Split pull request and `main` CI into separate PR and Main workflows. PRs keep every existing check and the required `fixed-tlv-quality` result. Each push to `main` now builds, installs and relocates the merged commit's source archive, runs C99 and C++17 consumers against it, audits the workflows online and reports `main-quality`, without repeating the other PR checks. (#223)

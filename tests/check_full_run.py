@@ -13,6 +13,7 @@ CALL_JOB = "qualify"
 
 # Every job leg in the full profile and the CMake test presets it runs.
 FULL_JOBS = {
+    "classify": (),
     "fixed-tlv": (
         "linux-gcc-debug",
         "linux-gcc-release",

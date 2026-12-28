@@ -196,6 +196,25 @@ The input remained in `fuzz-failures/reader/` and replay exited with status
 77. The PR and Full gate tests also rejected failed, skipped and missing
 workers and missing required Full artifacts.
 
+### Time to the required PR check
+
+These hosted baselines precede prose classification. Replaying the PR
+base and head locally selects prose for #232 and native for #238.
+Both first attempts produced one successful `fixed-tlv-quality` job.
+Elapsed time includes runner queueing, from workflow creation to that
+job's completion.
+
+| PR and head | Run / attempt | Created (UTC) | Required check completed (UTC) | Elapsed |
+| --- | --- | --- | --- | ---: |
+| Prose #232, `088d1960` | [50755897473/1](https://github.com/OpenTLV/opentlv/actions/runs/50755897473/attempts/1) | 2026-12-21 07:59:27 | 08:14:26 | 14m59s |
+| Native #238, `1334df51` | [52288986562/1](https://github.com/OpenTLV/opentlv/actions/runs/52288986562/attempts/1) | 2026-12-28 11:50:56 | 11:57:17 | 6m21s |
+
+Hosted latency with the classifier enabled is pending for both paths.
+Use the same endpoints for the first native and prose PR runs. Record
+the run, attempt, head and displayed gate conclusion alongside elapsed
+time, and verify the worker conclusions against the
+[PR selection rules](governance.md#continuous-integration).
+
 ## Maintenance baseline
 
 Count checked-in workflow definitions once, before matrix expansion. Two files declare 12 jobs and 76 step entries. Fixed TLV has eight jobs and 58 steps (20 Linux, 4 resource, 11 Callgrind, 6 Windows contracts, 3 Windows package, 3 source analysis, 9 workflow analysis and 2 gate). Release has four jobs and 18 steps (6 prepare, 0 in the reusable call, 4 attest and 8 publish). A successful PR or push executes nine runner jobs including the gate, standalone Full eleven, preview twelve and publication fourteen.

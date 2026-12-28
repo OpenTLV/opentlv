@@ -82,8 +82,32 @@ whatever its trigger. A newer update to a PR cancels that PR's earlier run,
 and a newer push to `main` cancels the earlier Main run. Full and Release
 runs use other concurrency groups, so these cancellations never stop them.
 
-| Job and scope | PR to `main` | Push to `main` | Manual Full | Weekly and Release Full |
+On a PR, `classify` compares the event's base and head commits from their
+merge base using a full Git checkout. Only changes to ordinary,
+non-executable files at these five paths qualify as prose:
+
+- `docs/architecture.md`
+- `docs/ci-workflow-audit.md`
+- `docs/error-handling.md`
+- `docs/governance.md`
+- `docs/testing.md`
+
+Git reports renames as a deletion and an addition. Both paths must qualify.
+An empty, unavailable or malformed diff selects native verification. So does
+any other path, including a new Markdown guide. Before expanding the list,
+check how tests, builds, packages, examples and releases consume the file.
+For example, coverage reads the API mapping in `docs/coverage.md`, package
+tests extract examples from the README and C++ guide, header checks compile
+examples from several guides, and Release reads `CHANGELOG.md`.
+
+The table gives the native PR inventory. For a prose PR, only `classify`,
+`workflow-analyzers` and the aggregate run. The analyzers check Markdown
+links and heading targets on every proposed merge, including links from
+other documents to a renamed or deleted page.
+
+| Job and scope | Native PR to `main` | Push to `main` | Manual Full | Weekly and Release Full |
 | --- | --- | --- | --- | --- |
+| `classify` · verification mode | Compare PR commits | Skip | Select native | Select native |
 | `fixed-tlv` · GCC 13 and Clang 18 x64 Debug/Release contracts, Clang ASan/UBSan, GCC Debug Memcheck, public headers | GCC headers | Skip | GCC + Clang headers | GCC + Clang headers |
 | `linux-coverage` · two matching production coverage reports | Run | Skip | Run | Run |
 | `linux-fuzz` · seed replay and bounded mutation | Run | Skip | Run | Run |
@@ -112,12 +136,14 @@ resource or Windows contract matrix leg fails, its sibling can finish and publis
 Actions use full commit pins and read-only repository access. Checkout
 disables credential persistence.
 
-`fixed-tlv-quality` directly depends on all ten PR worker IDs. Its
+`fixed-tlv-quality` directly depends on the classifier and all ten worker IDs. Its
 `always()` condition lets it inspect [GitHub's job results] after a worker
 fails or skips. The gate requires `success` from every selected worker,
-including all matrix legs. The only expected `skipped` result is
-`windows-package` on a PR. A failed, cancelled, missing or unexpected
-result fails the gate. The gate also requires the `pr` profile on a PR and
+including all matrix legs. On a native PR it requires `windows-package`
+to skip. On a prose PR it also requires all eight native workers to skip.
+The gate logs each permitted skip. An invalid classifier output, a failed
+classifier or any unexpected job result fails the gate.
+The gate also requires the `pr` profile on a PR and
 the `full` profile when Full calls the workflow. `main-quality` applies the
 same rules to `package` and `workflow-analyzers` with the `main` profile.
 Only the PR workflow defines `fixed-tlv-quality` as a top-level job, so
@@ -129,7 +155,7 @@ in sync when adding jobs.
 The Full workflow adds its own always-running `full-quality` gate after
 the `select` job and the PR call. It reads the jobs of the current
 run attempt and the run's artifacts from the GitHub API. It requires each
-of the fourteen Full job legs, including every matrix leg and the inner
+of the fifteen Full job legs, including every matrix leg and the inner
 `fixed-tlv-quality` gate, to succeed on the run's commit. It also requires
 every Full artifact from this run. A failed, cancelled, skipped, missing,
 duplicate or unexpected leg fails the gate, as does an artifact from
