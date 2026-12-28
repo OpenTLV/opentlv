@@ -15,6 +15,9 @@ EVENTS = {
 
 QUALIFICATION = (
     "fixed-tlv",
+    "linux-coverage",
+    "linux-package",
+    "linux-fuzz",
     "resource-usage",
     "callgrind",
     "windows-contracts",

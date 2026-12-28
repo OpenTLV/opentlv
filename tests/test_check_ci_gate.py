@@ -8,6 +8,9 @@ from check_ci_gate import check_results
 def qualification_results(windows_package):
     return {
         "fixed-tlv": {"result": "success"},
+        "linux-coverage": {"result": "success"},
+        "linux-package": {"result": "success"},
+        "linux-fuzz": {"result": "success"},
         "callgrind": {"result": "success"},
         "resource-usage": {"result": "success"},
         "windows-contracts": {"result": "success"},

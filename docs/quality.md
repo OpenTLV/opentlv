@@ -186,7 +186,7 @@ the comparison. Review timing changes alongside the raw measurements.
    Linux package consumers and the workflows, so neither replaces Full.
    Check that `full-quality` passed and that its summary lists every job leg
    with its CMake presets and every artifact below. In the Full run, verify that the
-   Clang header check passed. In `fixed-tlv` (Linux x64), verify that the
+   Clang header check passed. In `linux-package` (Linux x64), verify that the
    [source archive check](release-artifacts.md#verify-the-archive) passed.
    In its static and shared package results and both `windows-package` legs
    (MSVC Win32 and x64), check the C99 and C++17

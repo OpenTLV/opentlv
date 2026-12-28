@@ -28,7 +28,7 @@ jobs:
   fixed-tlv:
     name: fixed-tlv
     runs-on: ubuntu-24.04
-    # Full runs reached the former 15-minute limit, mostly in fuzzing and Memcheck.
+    # Memcheck consumes the GCC Debug executables built by the contract step.
     timeout-minutes: 25
     env:
       CC: gcc
@@ -69,6 +69,22 @@ jobs:
           cp "build/$profile/compile_commands.json" "$reports/"
           cmake --build --preset "$profile"
           python3 tests/run_ctest.py "build/$profile" Debug "$reports" --require-x64 --preset "$profile"
+      - name: Require each Linux contract report
+        env:
+          FULL: ${{ inputs.full == true }}
+        run: |
+          cd build/quality/ctest-reports
+          profiles=(Debug Release clang-release sanitizers)
+          if [[ "$FULL" == true ]]; then profiles+=(Release-repeat); fi
+          for profile in "${profiles[@]}"; do
+            for report in junit.xml ctest.log toolchain.txt passed-cases.txt; do
+              if [[ ! -s "$profile/$report" ]]; then
+                echo "::error::Missing or empty $profile/$report"
+                exit 1
+              fi
+            done
+          done
+          test -s sanitizers/compile_commands.json
       - name: Publish CTest JUnit reports and logs
         if: ${{ !cancelled() && steps.ctest.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -76,6 +92,29 @@ jobs:
           name: ctest-reports
           path: build/quality/ctest-reports/
           if-no-files-found: error
+      - name: Install Valgrind for Memcheck
+        run: bash .github/scripts/install-ubuntu-packages.sh valgrind=1:3.22.0-0ubuntu3
+      - name: Check negative controls and GCC x64 Debug contracts with Memcheck
+        id: memcheck
+        env:
+          CC: gcc-13
+        run: python3 tests/run_memcheck.py build/quality/opentlv-tests/tests/Debug "$RUNNER_TEMP/memcheck-reports"
+      - name: Publish Memcheck reports
+        if: ${{ !cancelled() && steps.memcheck.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fixed-tlv-memcheck
+          path: ${{ runner.temp }}/memcheck-reports/
+          if-no-files-found: error
+
+  linux-coverage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
       - name: Check and report reproducible library coverage
         id: coverage
         env:
@@ -106,6 +145,18 @@ jobs:
             ${{ runner.temp }}/coverage.txt
             ${{ runner.temp }}/coverage-repeat.txt
           if-no-files-found: error
+
+  linux-package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CC: gcc
+      CXX: g++
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
       - name: Test symbol parsers with tool output fixtures
         run: python3 -m unittest discover -s tests -p test_check_symbols.py
       - name: Test Google Benchmark report validation
@@ -129,6 +180,15 @@ jobs:
             ${{ runner.temp }}/distribution/SHA256SUMS
           if-no-files-found: error
           compression-level: 0
+
+  linux-fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
       - name: Build Fixed TLV fuzz targets
         env:
           CC: clang-18
@@ -150,20 +210,6 @@ jobs:
           name: fixed-tlv-fuzz-failures
           path: ${{ runner.temp }}/fuzz-failures/
           if-no-files-found: warn
-      - name: Install Valgrind for Memcheck
-        run: bash .github/scripts/install-ubuntu-packages.sh valgrind=1:3.22.0-0ubuntu3
-      - name: Check negative controls and GCC x64 Debug contracts with Memcheck
-        id: memcheck
-        env:
-          CC: gcc-13
-        run: python3 tests/run_memcheck.py build/quality/opentlv-tests/tests/Debug "$RUNNER_TEMP/memcheck-reports"
-      - name: Publish Memcheck reports
-        if: ${{ !cancelled() && steps.memcheck.outcome != 'skipped' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: fixed-tlv-memcheck
-          path: ${{ runner.temp }}/memcheck-reports/
-          if-no-files-found: error
 
   resource-usage:
     runs-on: ubuntu-24.04
@@ -359,7 +405,17 @@ jobs:
   quality-gate:
     name: fixed-tlv-quality
     if: ${{ always() }}
-    needs: [fixed-tlv, resource-usage, callgrind, windows-contracts, windows-package, first-party-analysis, workflow-analyzers]
+    needs:
+      - fixed-tlv
+      - linux-coverage
+      - linux-package
+      - linux-fuzz
+      - resource-usage
+      - callgrind
+      - windows-contracts
+      - windows-package
+      - first-party-analysis
+      - workflow-analyzers
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
