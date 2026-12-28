@@ -12,6 +12,7 @@ and this project adheres to Semantic Versioning.
 ### Fixed
 
 - Raised the time limit of the Linux CI job from 15 to 25 minutes, so Memcheck no longer cancels Full CI and Release runs near the limit. (#222)
+- Pass the release App and tag-signing keys to the publication workflow so it can authenticate and sign the release tag. (#249)
 
 ### Changed
 

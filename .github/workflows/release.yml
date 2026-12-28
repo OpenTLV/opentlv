@@ -115,6 +115,9 @@ jobs:
       group: release-publication
       cancel-in-progress: false
     uses: ./.github/workflows/publish.yml # zizmor: ignore[self-repository]
+    secrets:
+      RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+      RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
     with:
       version: ${{ inputs.version }}
       source-id: ${{ needs.full-ci.outputs.source-id }}
