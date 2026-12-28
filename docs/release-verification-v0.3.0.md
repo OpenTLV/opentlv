@@ -103,8 +103,14 @@ inspected commit. [Paired measurement procedure](document-performance.md#reprodu
 The [workspace measurement](document-performance.md#generic-document-measurements)
 for a two-deep generic example uses two 40-byte writer frames on this ABI,
 plus two 16-byte accumulators and two 8-byte saved sizes for alternate-format
-encoding. The larger Document costs require explicit release review alongside
-the final candidate's Full CI comparison.
+encoding. The maintainer conditionally accepted the measured `parse/flat64`
+cost for v0.3.0 in exchange for the shared Format model and bounded BER
+support. On the final protected-main candidate, confirm the instruction and
+peak requested storage deltas, all 65 allocation requests, the 246 protected
+Fixed metrics and the existing allocation and compatibility guarantees.
+A material increase or a contract violation requires renewed review. Final
+approval also requires passing Full CI and Release preview on that same SHA.
+[Maintainer decision](https://github.com/OpenTLV/opentlv/issues/212#issuecomment-8160225575)
 
 The [independent comparison](format-conformance.md) tested `4199cd2d13070e3ee3ce630dca1765c8b76bcd26`.
 Only documentation and evidence changed between that commit and the inspected
