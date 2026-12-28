@@ -38,7 +38,7 @@ def check(root, governance, checker):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("governance", type=Path, help="path to the OpenTLV/.github v0.1.0 checkout")
+    parser.add_argument("governance", type=Path, help="path to the pinned OpenTLV/.github checkout")
     governance = parser.parse_args().governance.resolve()
     scripts = governance / "scripts"
     if not (scripts / "check_community.py").is_file():

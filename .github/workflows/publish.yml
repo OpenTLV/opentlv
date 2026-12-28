@@ -1,0 +1,166 @@
+name: Publish qualified release
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      source-id:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  stage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release
+    outputs:
+      staged-id: ${{ steps.staged.outputs.artifact-id }}
+    steps:
+      - name: Check out the tested commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Download the source archive verified by Full CI
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ inputs.source-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/release-assets
+      - name: Check the archive checksum and commit before signing
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          python3 -B scripts/release_assets.py verify --dir "$RUNNER_TEMP/release-assets" \
+            --sha "$GITHUB_SHA" --version "$VERSION"
+      - name: Check out organization release tools
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: OpenTLV/.github
+          ref: 1cabcf831e6e9d2743ef2a45fe4d727759bff829 # shared draft publisher
+          path: release-tools
+          persist-credentials: false
+      - name: Prepare release notes from the tested commit
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          python3 -B scripts/prepare_release.py --tools release-tools --sha "$GITHUB_SHA" \
+            --version "$VERSION" --notes "$RUNNER_TEMP/release-notes.md"
+      - name: Create the repository release App token
+        id: publisher
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          # The organization App is installed on several repositories; scope the token to this one.
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          # GitHub checks workflow-file differences when tagging an older main commit.
+          permission-workflows: write
+      - name: Sign the tag and identify the release
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ steps.publisher.outputs.token }}
+          APP_SLUG: ${{ steps.publisher.outputs.app-slug }}
+          RELEASE_SIGNING_FINGERPRINT: ${{ vars.RELEASE_SIGNING_FINGERPRINT }}
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/staged"
+          GNUPGHOME=$(mktemp -d "$RUNNER_TEMP/release-gpg.XXXXXX")
+          export GNUPGHOME
+          trap 'gpgconf --kill gpg-agent; rm -rf -- "$GNUPGHOME"' EXIT
+          printf '%s\n' "$RELEASE_SIGNING_KEY" | gpg --batch --import
+          unset RELEASE_SIGNING_KEY
+          bot_id=$(gh api "users/${APP_SLUG}%5Bbot%5D" --jq .id)
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${bot_id}+${APP_SLUG}[bot]@users.noreply.github.com"
+          gh auth setup-git
+          PYTHONPATH="$GITHUB_WORKSPACE/release-tools" python3 -B -P -m scripts.publish_release \
+            --version "$VERSION" --sha "$GITHUB_SHA" --display-name OpenTLV \
+            --fingerprint "$RELEASE_SIGNING_FINGERPRINT" --notes "$RUNNER_TEMP/release-notes.md" \
+            --stage-result "$RUNNER_TEMP/staged/release.json"
+      - name: Stage assets by release ID and verify downloaded bytes
+        env:
+          GH_TOKEN: ${{ steps.publisher.outputs.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          python3 -B scripts/release_assets.py stage --dir "$RUNNER_TEMP/release-assets" \
+            --version "$VERSION" --sha "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" \
+            --receipt "$RUNNER_TEMP/staged/release.json" --read-back "$RUNNER_TEMP/staged/assets"
+      - name: Retain the verified release identity and downloaded bytes
+        id: staged
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: staged-release-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/staged/
+          if-no-files-found: error
+
+  consumers:
+    needs: stage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the tested commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Download the staged release by artifact ID
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.stage.outputs.staged-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/staged
+      - name: Check the downloaded archive against Git and run static and shared consumers
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          python3 -B scripts/release_assets.py verify --dir "$RUNNER_TEMP/staged/assets" \
+            --version "$VERSION" --sha "$GITHUB_SHA"
+          python3 -B tests/check_release_artifact.py "$RUNNER_TEMP/consumers" --ref "$GITHUB_SHA" \
+            --version "$VERSION" --staged-archive "$RUNNER_TEMP/staged/assets/opentlv-$VERSION-source.tar.gz" \
+            --package-presets linux-static linux-shared
+
+  finalize:
+    needs: [stage, consumers]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: release
+    steps:
+      - name: Check out the tested commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Download the staged release by artifact ID
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.stage.outputs.staged-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/staged
+      - name: Create the repository release App token
+        id: publisher
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          # The organization App is installed on several repositories; scope the token to this one.
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+      - name: Recheck the signed tag, release identity and asset digests before publication
+        env:
+          GH_TOKEN: ${{ steps.publisher.outputs.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          python3 -B scripts/release_assets.py finalize --dir "$RUNNER_TEMP/staged/assets" \
+            --version "$VERSION" --sha "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" \
+            --receipt "$RUNNER_TEMP/staged/release.json"

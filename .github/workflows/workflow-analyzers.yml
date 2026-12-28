@@ -56,7 +56,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: OpenTLV/.github
-          ref: db813248c730dd29b217ad90d6a85a562ed98cd6 # v0.1.0
+          ref: 1cabcf831e6e9d2743ef2a45fe4d727759bff829 # shared draft publisher
           path: release-tools
           persist-credentials: false
       - name: Check documentation links on the proposed merge

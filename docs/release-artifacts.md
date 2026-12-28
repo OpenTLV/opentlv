@@ -98,13 +98,18 @@ commit cannot supply them.
    for the archive. The attestation is signed through Sigstore and binds
    the archive digest to the repository, the `release.yml` workflow on
    `refs/heads/main`, the candidate commit and the run.
-2. The `publish` job checks the same files again before it signs the tag.
-3. After the GitHub Release exists, the job attaches the archive and
-   `SHA256SUMS`. It then reads the Release assets back and requires both
-   names, their upload state and GitHub's recorded SHA-256 digests to match
-   the verified files. A retry uploads only missing assets. An asset with
-   the same name and different content, an incomplete upload or any other
-   asset stops publication for maintainer review.
+2. Staging downloads the exact source artifact ID selected by the Full gate.
+   The shared publisher verifies the signed annotated tag and identifies the
+   release by its numeric ID. Staging uploads missing assets to that draft,
+   reads both files back by asset ID and compares their bytes with Full.
+3. On a fresh runner with read-only permissions, the consumer job checks the
+   downloaded archive against the candidate Git tree, then builds and runs
+   the static and shared package consumers from the extracted source.
+4. Finalization rechecks the signed tag object, release ID, title, notes,
+   flags, asset inventory and SHA-256 digests before publishing the draft.
+   A matching published release passes verification without a write. Missing,
+   unexpected, incomplete or conflicting assets on a published release fail
+   verification.
 
 ## Verify a downloaded release
 
@@ -199,7 +204,7 @@ The release signing key is the root of trust for the source. Its
 fingerprint is `49D8C15C82037347080054D15354E92EB8287A98` and its public key
 is [release-signing-key.asc](release-signing-key.asc). Compare the
 fingerprint with this page on protected `main`, not with files inside the
-release being checked. Only the publication job of the Release workflow
+release being checked. Only the signing step of the staging job
 can use the private key, in the protected `release` environment. Tag
 rulesets allow only the release App to create `v*` tags and block updates
 and deletions of all tags. See [governance](governance.md#configure-the-publisher).
@@ -211,6 +216,3 @@ an attacker, because a tar header can be forged. Rebuilding the archive
 from the signed tag, or verifying the provenance attestation, binds the
 archive contents to the reviewed source. The attestation additionally
 depends on GitHub's OIDC issuer and the public Sigstore instance.
-
-Keep immutable releases disabled for this repository. The workflow attaches
-assets after GitHub creates the Release, which immutable releases reject.

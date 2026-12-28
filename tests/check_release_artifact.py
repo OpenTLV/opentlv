@@ -74,13 +74,31 @@ def unpack_and_check(archive, work, commit, prefix):
     return work / prefix
 
 
-def verify(output_dir, ref, version, package_presets=None):
+def check_consumers(archive, work, commit, prefix, package_presets):
+    source = unpack_and_check(archive, work, commit, prefix)
+    env = dict(os.environ, TMPDIR=str(work), TEMP=str(work), TMP=str(work))
+    if package_presets:
+        for preset in package_presets:
+            subprocess.run(["cmake", "--preset", preset], cwd=source, env=env, check=True)
+            subprocess.run(["ctest", "--preset", preset, "--verbose"], cwd=source, env=env, check=True)
+    else:
+        for linkage in ([], ["--shared"]):
+            subprocess.run([sys.executable, "-B", "tests/check_cmake_package.py", "--check-symbols",
+                            *linkage], cwd=source, env=env, check=True)
+
+
+def verify(output_dir, ref, version, package_presets=None, staged_archive=None):
     commit = subprocess.check_output([*GIT, "rev-parse", "--verify", "--end-of-options",
                                       ref + "^{commit}"], text=True).strip()
     prefix = f"opentlv-{release_version(commit, version)}"
     output_dir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output_dir) as directory:
         work = Path(directory)
+        if staged_archive is not None:
+            if staged_archive.name != f"{prefix}-source.tar.gz":
+                raise SystemExit(f"Unexpected staged archive name: {staged_archive.name}")
+            check_consumers(staged_archive, work, commit, prefix, package_presets)
+            return
         first = package_checkout(work / "first", commit, version, "false")
         second = package_checkout(work / "second", commit, version, "true")
         if first.name != f"{prefix}-source.tar.gz" or first.name != second.name:
@@ -89,16 +107,7 @@ def verify(output_dir, ref, version, package_presets=None):
         if data != second.read_bytes():
             raise SystemExit(f"The two builds produced different bytes for {first.name}")
 
-        source = unpack_and_check(first, work, commit, prefix)
-        env = dict(os.environ, TMPDIR=directory, TEMP=directory, TMP=directory)
-        if package_presets:
-            for preset in package_presets:
-                subprocess.run(["cmake", "--preset", preset], cwd=source, env=env, check=True)
-                subprocess.run(["ctest", "--preset", preset, "--verbose"], cwd=source, env=env, check=True)
-        else:
-            for linkage in ([], ["--shared"]):
-                subprocess.run([sys.executable, "-B", "tests/check_cmake_package.py", "--check-symbols",
-                                *linkage], cwd=source, env=env, check=True)
+        check_consumers(first, work, commit, prefix, package_presets)
         archive = output_dir / first.name
         first.replace(archive)
         write_checksums(archive)
@@ -110,7 +119,8 @@ if __name__ == "__main__":
     parser.add_argument("output_dir", type=Path, help="destination for the verified archive")
     parser.add_argument("--ref", default="HEAD", help="candidate Git ref (default: HEAD)")
     parser.add_argument("--version", help="release version passed to the packager")
+    parser.add_argument("--staged-archive", type=Path, help="exercise these downloaded bytes directly")
     parser.add_argument("--package-presets", nargs=2, metavar=("STATIC", "SHARED"),
                         help="run the package consumer test presets from the extracted archive")
     args = parser.parse_args()
-    verify(args.output_dir.resolve(), args.ref, args.version, args.package_presets)
+    verify(args.output_dir.resolve(), args.ref, args.version, args.package_presets, args.staged_archive)

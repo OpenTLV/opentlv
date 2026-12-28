@@ -204,7 +204,7 @@ hash verification to install the zizmor wheel from
 ## Release automation
 
 The [Release workflow] uses the changelog extractor and signed-tag publisher
-from `OpenTLV/.github` at `db813248c730dd29b217ad90d6a85a562ed98cd6`.
+from `OpenTLV/.github` at `1cabcf831e6e9d2743ef2a45fe4d727759bff829`.
 It checks out the release tools separately from the candidate. The
 [organization release policy] defines the signing, tag protection and retry rules.
 
@@ -212,8 +212,9 @@ It checks out the release tools separately from the candidate. The
 
 1. Merge the candidate through the protected `main` branch. In
    `CHANGELOG.md`, put `## [<version>] - YYYY-MM-DD` above earlier
-   releases and below the optional `## [Unreleased]` section. Use the
-   complete SemVer version, such as `0.1.0-rc.1` or `0.1.0`. Its numeric
+   releases and below the empty `## [Unreleased]` section. Include the version
+   links in the changelog footer. Use the complete SemVer version, such as
+   `0.1.0-rc.1` or `0.1.0`. Its numeric
    major, minor and patch must match the candidate's CMake project version.
 2. Choose **Actions → Release → Run workflow**, select `main`, enter that
    `version` without a leading `v`, and leave `publish` unchecked. To
@@ -254,16 +255,14 @@ before the first publication and after any change to them.
 - Restrict the `release` environment to the single **Branch** rule `main`.
   Leave the tag rule list empty. Add this repository to the selected
   repositories of the organization release App and keep the App off branch
-  bypass lists. Allow the commits of `actions/create-github-app-token`,
-  `actions/download-artifact` and `actions/attest-build-provenance` pinned
-  in the [Release workflow], and the `actions/attest` commit that
-  `actions/attest-build-provenance` pins. Keep immutable releases disabled,
-  because assets are attached after the Release is created.
+  bypass lists. Allow the pinned actions in the [Release workflow] and
+  [publication workflow](../.github/workflows/publish.yml), including the
+  `actions/attest` commit that `actions/attest-build-provenance` pins.
 - In that environment set variables `RELEASE_APP_CLIENT_ID` and
   `RELEASE_SIGNING_FINGERPRINT`, and secrets `RELEASE_APP_PRIVATE_KEY`
   (an App PEM generated only for this repository) and `RELEASE_SIGNING_KEY`
-  (armored OpenPGP secret key). The publication job requests its App token
-  for this repository only.
+  (armored OpenPGP secret key). Staging and finalization each request an App token
+  scoped to this repository. Only staging requests workflow write access.
   Record the approved signing fingerprint, key owner and public verification
   key independently of the workflow. The release App needs **Contents** and
   **Workflows** write permissions so it can tag the tested commit even if
@@ -300,29 +299,36 @@ matching `version`, the approved full commit SHA in `candidate_sha`, and
 or if `main` advanced between approval and dispatch. A matching candidate
 runs Full CI again. A failed Full call stops the run before attestation
 and publication. Publication uses a single concurrency group for all
-versions. Only its `publish` job enters the protected `release` environment.
+versions. The [publication workflow](../.github/workflows/publish.yml) uses the
+protected `release` environment for staging and finalization.
 
 After Full CI passes, the `attest` job checks the `fixed-tlv-source`
 archive against its `SHA256SUMS` and the dispatch SHA and records its build
 provenance. It is the only job with `id-token: write` and
 `attestations: write`, and it has no access to the `release` environment.
-The `publish` job repeats the archive check before it uses the signing key.
+Staging downloads the same immutable Full artifact ID and repeats the archive
+check before it uses the signing key.
 
 The publisher signs an annotated `v<version>` tag, verifies its signer,
 embedded tag name and direct commit target, then pushes the verified
 object to GitHub. The GitHub Release title is `OpenTLV <version>` and
 its body comes from the dated changelog entry. A SemVer prerelease
 component sets GitHub's prerelease flag. A version with only build
-metadata is a final release. The job then attaches the archive and
-`SHA256SUMS` and checks the uploaded assets against the verified digests.
+metadata is a final release. The publisher returns the verified release ID.
+Staging uploads the archive and `SHA256SUMS` to the draft, reads them back
+by asset ID and checks their bytes.
+A separate read-only job runs both extracted package consumers. Finalization
+checks the release metadata, signed tag object and asset digests again before
+publishing that release ID.
 See [checksums and provenance](release-artifacts.md#checksums-and-provenance).
 
 After an interruption, choose **Re-run failed jobs** on the original run
 to retain its candidate SHA even if `main` has advanced. The publisher
 reuses a matching signed tag and creates a missing Release. If both
 already exist, it checks the tag and the Release's title, body and flags.
-The asset step uploads only missing assets. A conflicting tag, Release or
-asset stops publication for maintainer review.
+Staging uploads only missing draft assets. A published retry verifies the
+complete asset pair and exits without writing to the release. A conflicting
+tag, Release or asset stops publication for maintainer review.
 
 For `0.1.0`, complete [artifact integrity and provenance](https://github.com/OpenTLV/opentlv/issues/105)
 and [hosted CI and readiness evidence](https://github.com/OpenTLV/opentlv/issues/106)
@@ -418,7 +424,7 @@ original commit.
 [Release workflow]: ../.github/workflows/release.yml
 [release environment endpoint]: https://api.github.com/repos/OpenTLV/opentlv/environments/release
 [v0.1.0-rc.1 publication run]: https://github.com/OpenTLV/opentlv/actions/runs/47801055515
-[organization release policy]: https://github.com/OpenTLV/.github/blob/db813248c730dd29b217ad90d6a85a562ed98cd6/docs/releases.md
+[organization release policy]: https://github.com/OpenTLV/.github/blob/1cabcf831e6e9d2743ef2a45fe4d727759bff829/docs/releases.md
 [GitHub's job results]: https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#needs-context
 [header and package checks]: architecture.md#verification
 [fixed TLV test commands]: testing.md
