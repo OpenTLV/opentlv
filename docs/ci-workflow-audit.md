@@ -214,19 +214,24 @@ job's completion.
 | PR and head | Run / attempt | Created (UTC) | Required check completed (UTC) | Elapsed | Gate |
 | --- | --- | --- | --- | ---: | --- |
 | Native #239, `d1988e00` | [52291890019/1](https://github.com/OpenTLV/opentlv/actions/runs/52291890019/attempts/1) | 2026-12-28 12:09:31 | 12:18:59 | 9m28s | success |
+| Prose #240, `05df2e25` | [52297960148/1](https://github.com/OpenTLV/opentlv/actions/runs/52297960148/attempts/1) | 2026-12-28 12:46:31 | 12:46:51 | 20s | success |
 
 The native PR ran classifier, workflow analysis and all applicable native
 workers successfully. Only the Windows package matrix skipped, as required
 for PR CI. The Linux contracts and Memcheck worker was the last dependency
 to finish. [Attempt job timestamps](https://api.github.com/repos/OpenTLV/opentlv/actions/runs/52291890019/attempts/1/jobs?per_page=100)
 
-The prose path must run classifier, workflow analysis and the required
-`fixed-tlv-quality` gate while skipping every native worker, including
-Windows packaging. This documentation-only change provides a hosted
-prose-path validation candidate. Record its measured run, attempt, head,
-gate conclusion and exact worker conclusions after execution, using the
-same endpoints and [PR selection rules](governance.md#continuous-integration).
-Single-run observations are not estimates of p50 or p90.
+The prose PR changed only this allowlisted document. `classify`,
+`workflow-analyzers / verify` (including documentation links, actionlint
+and offline zizmor) and `fixed-tlv-quality` succeeded. The exact skipped
+workers were `fixed-tlv`, `linux-coverage`, `linux-package`, `linux-fuzz`,
+`resource-usage`, `callgrind`, `first-party-analysis`, Windows contracts
+and Windows packaging. These conclusions match the
+[PR selection rules](governance.md#continuous-integration).
+[Attempt job timestamps](https://api.github.com/repos/OpenTLV/opentlv/actions/runs/52297960148/attempts/1/jobs?per_page=100)
+
+Compared with the #232 baseline, the observed prose latency decreased by
+14m39s (97.8%). Single-run observations are not estimates of p50 or p90.
 
 ## Maintenance baseline
 
