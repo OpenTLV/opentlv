@@ -209,11 +209,29 @@ job's completion.
 | Prose #232, `088d1960` | [50755897473/1](https://github.com/OpenTLV/opentlv/actions/runs/50755897473/attempts/1) | 2026-12-21 07:59:27 | 08:14:26 | 14m59s |
 | Native #238, `1334df51` | [52288986562/1](https://github.com/OpenTLV/opentlv/actions/runs/52288986562/attempts/1) | 2026-12-28 11:50:56 | 11:57:17 | 6m21s |
 
-Hosted latency with the classifier enabled is pending for both paths.
-Use the same endpoints for the first native and prose PR runs. Record
-the run, attempt, head and displayed gate conclusion alongside elapsed
-time, and verify the worker conclusions against the
+### Hosted validation with prose classification enabled
+
+| PR and head | Run / attempt | Created (UTC) | Required check completed (UTC) | Elapsed | Gate |
+| --- | --- | --- | --- | ---: | --- |
+| Native #239, `d1988e00` | [52291890019/1](https://github.com/OpenTLV/opentlv/actions/runs/52291890019/attempts/1) | 2026-12-28 12:09:31 | 12:18:59 | 9m28s | success |
+| Prose #240, `05df2e25` | [52297960148/1](https://github.com/OpenTLV/opentlv/actions/runs/52297960148/attempts/1) | 2026-12-28 12:46:31 | 12:46:51 | 20s | success |
+
+The native PR ran classifier, workflow analysis and all applicable native
+workers successfully. Only the Windows package matrix skipped, as required
+for PR CI. The Linux contracts and Memcheck worker was the last dependency
+to finish. [Attempt job timestamps](https://api.github.com/repos/OpenTLV/opentlv/actions/runs/52291890019/attempts/1/jobs?per_page=100)
+
+The prose PR changed only this allowlisted document. `classify`,
+`workflow-analyzers / verify` (including documentation links, actionlint
+and offline zizmor) and `fixed-tlv-quality` succeeded. The exact skipped
+workers were `fixed-tlv`, `linux-coverage`, `linux-package`, `linux-fuzz`,
+`resource-usage`, `callgrind`, `first-party-analysis`, Windows contracts
+and Windows packaging. These conclusions match the
 [PR selection rules](governance.md#continuous-integration).
+[Attempt job timestamps](https://api.github.com/repos/OpenTLV/opentlv/actions/runs/52297960148/attempts/1/jobs?per_page=100)
+
+Compared with the #232 baseline, the observed prose latency decreased by
+14m39s (97.8%). Single-run observations are not estimates of p50 or p90.
 
 ## Maintenance baseline
 
