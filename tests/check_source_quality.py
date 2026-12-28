@@ -1,12 +1,15 @@
 """Check formatting and static analysis of first-party C99 and C++17 files."""
 
 import argparse
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
+from time import monotonic
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -14,9 +17,10 @@ SOURCE_DIRS = ("include", "src", "examples", "tests", "benchmarks")
 EXCLUDED_DIRS = {"CMakeFiles", "_deps", "build", "generated", "third_party", "vendor"}
 SUFFIXES = {".c", ".h", ".cc", ".cpp", ".cxx", ".hh", ".hpp", ".hxx"}
 TOOLS = {
+    # Queue the short tools before the clang-tidy groups.
     "format": ("clang-format", "CLANG_FORMAT", "18.1.8"),
-    "tidy": ("clang-tidy", "CLANG_TIDY", "18.1.8"),
     "cppcheck": ("cppcheck", "CPPCHECK", "2.13.0"),
+    "tidy": ("clang-tidy", "CLANG_TIDY", "18.1.8"),
 }
 
 
@@ -78,20 +82,15 @@ def analysis_inputs(files):
     return groups
 
 
-def run_check(check, files, clang_args):
-    executable = tool_path(check)
+def run_group(check, executable, language, paths, clang_args):
     if check == "format":
-        subprocess.run([executable, "--dry-run", "--Werror", *sorted(files)], cwd=ROOT, check=True)
-        return
-
-    for language, paths in analysis_inputs(files).items():
-        if not paths:
-            continue
+        command = [executable, "--dry-run", "--Werror", *paths]
+    else:
         standard = "c99" if language == "c" else "c++17"
         if check == "tidy":
             flags = ["-x", language, f"-std={standard}", "-Iinclude", *clang_args]
             command = [executable, "--quiet", f"--config-file={ROOT / '.clang-tidy'}",
-                       *sorted(paths), "--", *flags]
+                       *paths, "--", *flags]
         else:
             # Cppcheck normally infers __cplusplus from the file extension. Select the
             # same C++17 branches when a dual-language .h file is the primary input.
@@ -100,8 +99,67 @@ def run_check(check, files, clang_args):
             suppression = "--suppress=passedByValue:benchmarks/fixtures.cpp:129"
             command = [executable, "--quiet", "--error-exitcode=1", "--enable=warning,performance,portability",
                        "--platform=unix64", f"--language={language}", f"--std={standard}", "-Iinclude",
-                       *model, suppression, *sorted(paths)]
-        subprocess.run(command, cwd=ROOT, check=True)
+                       *model, suppression, *paths]
+    started = monotonic()
+    result = subprocess.run(command, cwd=ROOT, check=True, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True, errors="replace")
+    return started, monotonic(), result.stdout
+
+
+def partition(paths, count):
+    ordered = sorted(paths)
+    # Interleave directories so the costly C++ test sources run across groups.
+    return [ordered[index::count] for index in range(count)]
+
+
+def check_groups(check, inputs):
+    for language, paths in inputs.items():
+        if not paths:
+            continue
+        # Several small C++ groups per worker absorb uneven translation-unit costs.
+        count = min(12, len(paths)) if (check, language) == ("tidy", "c++") else 1
+        groups = partition(paths, count)
+        assigned = Counter(path for group in groups for path in group)
+        if len(groups) != count or not all(groups) or assigned != Counter(paths):
+            raise ValueError(f"Incomplete or duplicated input in {check} {language} groups")
+        for index, group in enumerate(groups, 1):
+            label = f"{check} {language} {index}/{count}" if language else check
+            yield label, language, group
+
+
+def run_checks(checks, files, clang_args):
+    inputs = analysis_inputs(files)
+    spans = {check: [] for check in checks}
+    pending = {}
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for check in checks:
+            executable = tool_path(check)
+            for label, language, group in check_groups(check, {"": files} if check == "format" else inputs):
+                future = pool.submit(run_group, check, executable, language, group, clang_args)
+                pending[future] = check, label
+        failure = None
+        longest = (0, "")
+        for future in as_completed(pending):
+            check, label = pending[future]
+            try:
+                start, end, output = future.result()
+            except (OSError, subprocess.CalledProcessError) as error:
+                print(f"FAILED {label}: {error}", file=sys.stderr, flush=True)
+                if isinstance(error, subprocess.CalledProcessError) and error.stdout:
+                    print(error.stdout.rstrip("\n"), file=sys.stderr, flush=True)
+                failure = error
+                continue
+            print(f"{label} finished in {end - start:.2f}s", flush=True)
+            if output:
+                print(output.rstrip("\n"), flush=True)
+            spans[check].append((start, end))
+            longest = max(longest, (end - start, label))
+        if failure is not None:
+            raise failure
+    for check, times in spans.items():
+        elapsed = max(end for _, end in times) - min(start for start, _ in times)
+        print(f"{check} elapsed: {elapsed:.2f}s")
+    print(f"Longest group: {longest[1]} ({longest[0]:.2f}s)")
 
 
 def main():
@@ -123,8 +181,7 @@ def main():
     if not files:
         parser.error("no first-party C or C++ files found")
     clang_args = [f"-isystem{path.resolve()}" for path in args.system_include] + args.clang_arg
-    for check in ([args.check] if args.check else TOOLS):
-        run_check(check, files, clang_args)
+    run_checks([args.check] if args.check else TOOLS, files, clang_args)
 
 
 if __name__ == "__main__":

@@ -70,6 +70,21 @@ sudo apt-get install -y --no-install-recommends cppcheck=2.13.0-2ubuntu3 valgrin
 python -B tests/run_quality.py analysis --work-dir build/quality
 ```
 
+The local command and the PR and Full jobs use the same four-worker pool.
+Formatting checks the entire first-party inventory. Cppcheck runs once per
+language. Clang-tidy runs one C99 group and distributes the sorted C++17
+inputs round-robin across up to twelve groups. This spreads the C++ test
+sources across workers and lets each worker take another group when it finishes.
+All groups share the configured headers and installed tools on one runner.
+
+When a group finishes, the runner prints its label and combined stdout and
+stderr together. Failed groups are marked `FAILED`. The log reports each
+successful group's duration, each analyzer's elapsed time from
+its first group starting to its last group finishing, and the longest group.
+Analyzer times overlap. A missing input, duplicate assignment, failing group
+or failed negative control makes the command fail. See the
+[analysis measurements](ci-workflow-audit.md#first-party-analysis-timing).
+
 The first contract configure fetches GoogleTest 1.17.0. Analysis also needs
 Google Benchmark 1.9.4 for its headers. For offline CMake configuration,
 set `OPENTLV_GOOGLETEST_URL` and, for analysis, `OPENTLV_GOOGLE_BENCHMARK_URL`
