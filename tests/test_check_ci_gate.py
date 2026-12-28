@@ -7,6 +7,7 @@ from check_ci_gate import check_results
 
 def qualification_results(windows_package):
     return {
+        "classify": {"result": "success", "outputs": {"mode": "native"}},
         "fixed-tlv": {"result": "success"},
         "linux-coverage": {"result": "success"},
         "linux-package": {"result": "success"},
@@ -47,7 +48,33 @@ class QualityGate(unittest.TestCase):
                         continue
                     with self.subTest(event=event, job=job, result=result):
                         with self.assertRaisesRegex(SystemExit, job):
-                            check_results(event, {**passing, job: {"result": result}}, profile)
+                            check_results(event, {**passing, job: {**details, "result": result}}, profile)
+
+    def test_exact_prose_pr_results(self):
+        needs = job_results("pr")
+        needs["classify"]["outputs"]["mode"] = "prose"
+        for job in needs:
+            if job not in ("classify", "workflow-analyzers"):
+                needs[job]["result"] = "skipped"
+        check_results("pull_request", needs, "pr")
+        for job, details in needs.items():
+            for result in {"success", "skipped", "failure", "cancelled"} - {details["result"]}:
+                with self.subTest(job=job, result=result), self.assertRaisesRegex(SystemExit, job):
+                    check_results("pull_request", {**needs, job: {**details, "result": result}}, "pr")
+
+    def test_classifier_must_report_an_explicit_mode_and_full_requires_native(self):
+        for event, profile in TRIGGERS:
+            if profile == "main":
+                continue
+            needs = job_results(profile)
+            for outputs in (None, {}, {"mode": ""}, {"mode": "unknown"}):
+                needs["classify"]["outputs"] = outputs
+                with self.subTest(profile=profile, outputs=outputs), self.assertRaisesRegex(SystemExit, "classify"):
+                    check_results(event, needs, profile)
+            if profile == "full":
+                needs["classify"]["outputs"] = {"mode": "prose"}
+                with self.assertRaisesRegex(SystemExit, "classify"):
+                    check_results(event, needs, profile)
 
     def test_each_trigger_requires_its_profile(self):
         for event, profile in TRIGGERS:

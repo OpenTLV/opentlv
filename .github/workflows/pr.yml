@@ -25,7 +25,27 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  classify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.select.outputs.mode }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+          persist-credentials: false
+      - name: Select verification for the complete change set
+        id: select
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 -B tests/classify_pr.py
+
   fixed-tlv:
+    needs: classify
+    if: needs.classify.outputs.mode == 'native'
     name: fixed-tlv
     runs-on: ubuntu-24.04
     # Memcheck consumes the GCC Debug executables built by the contract step.
@@ -108,6 +128,8 @@ jobs:
           if-no-files-found: error
 
   linux-coverage:
+    needs: classify
+    if: needs.classify.outputs.mode == 'native'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -147,6 +169,8 @@ jobs:
           if-no-files-found: error
 
   linux-package:
+    needs: classify
+    if: needs.classify.outputs.mode == 'native'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
@@ -182,6 +206,8 @@ jobs:
           compression-level: 0
 
   linux-fuzz:
+    needs: classify
+    if: needs.classify.outputs.mode == 'native'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -212,6 +238,8 @@ jobs:
           if-no-files-found: warn
 
   resource-usage:
+    needs: classify
+    if: needs.classify.outputs.mode == 'native'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
@@ -268,6 +296,8 @@ jobs:
           if-no-files-found: error
 
   callgrind:
+    needs: classify
+    if: needs.classify.outputs.mode == 'native'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -352,6 +382,8 @@ jobs:
           if-no-files-found: error
 
   windows-contracts:
+    needs: classify
+    if: needs.classify.outputs.mode == 'native'
     name: windows-${{ matrix.arch }}
     strategy:
       fail-fast: false
@@ -380,6 +412,8 @@ jobs:
       arch: ${{ matrix.arch }}
 
   first-party-analysis:
+    needs: classify
+    if: needs.classify.outputs.mode == 'native'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -406,6 +440,7 @@ jobs:
     name: fixed-tlv-quality
     if: ${{ always() }}
     needs:
+      - classify
       - fixed-tlv
       - linux-coverage
       - linux-package

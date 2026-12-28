@@ -13,7 +13,7 @@ EVENTS = {
     "schedule": "full",
 }
 
-QUALIFICATION = (
+NATIVE_JOBS = (
     "fixed-tlv",
     "linux-coverage",
     "linux-package",
@@ -22,13 +22,13 @@ QUALIFICATION = (
     "callgrind",
     "windows-contracts",
     "first-party-analysis",
-    "workflow-analyzers",
 )
 
 # The required conclusion of every direct dependency of each gate.
+QUALIFICATION = dict.fromkeys((*NATIVE_JOBS, "classify", "workflow-analyzers"), "success")
 PROFILES = {
-    "pr": {**dict.fromkeys(QUALIFICATION, "success"), "windows-package": "skipped"},
-    "full": {**dict.fromkeys(QUALIFICATION, "success"), "windows-package": "success"},
+    "pr": {**QUALIFICATION, "windows-package": "skipped"},
+    "full": {**QUALIFICATION, "windows-package": "success"},
     "main": {"package": "success", "workflow-analyzers": "success"},
 }
 
@@ -47,6 +47,15 @@ def check_results(event, needs, profile):
         unexpected = sorted(needs.keys() - expected.keys())
         raise SystemExit(f"{profile} dependencies: missing {missing}, unexpected {unexpected}")
 
+    if "classify" in expected:
+        classifier = needs["classify"]
+        outputs = classifier.get("outputs") if isinstance(classifier, dict) else None
+        mode = outputs.get("mode") if isinstance(outputs, dict) else None
+        if profile == "pr" and mode == "prose":
+            expected = {**expected, **dict.fromkeys(NATIVE_JOBS, "skipped")}
+        elif mode != "native":
+            raise SystemExit(f"classify: invalid verification mode {mode!r} for {profile}")
+
     failures = []
     for job, required in expected.items():
         details = needs[job]
@@ -55,6 +64,7 @@ def check_results(event, needs, profile):
             failures.append(f"{job}: expected {required}, got {actual!r}")
     if failures:
         raise SystemExit("\n".join(failures))
+    return [job for job, result in expected.items() if result == "skipped"]
 
 
 if __name__ == "__main__":
@@ -64,5 +74,6 @@ if __name__ == "__main__":
         needs = json.loads(os.environ.get("JOB_RESULTS", ""))
     except json.JSONDecodeError as error:
         raise SystemExit(f"Invalid JOB_RESULTS: {error}") from None
-    check_results(event, needs, profile)
+    for job in check_results(event, needs, profile):
+        print(f"{job}: permitted skip")
     print(f"All required job results match the {profile} policy for {event}")
