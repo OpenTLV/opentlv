@@ -10,4 +10,6 @@ add_subdirectory("${OPENTLV_SOURCE}" library)
 set(OpenTLV_SOURCE_DIR "${OPENTLV_SOURCE}")
 set(OPENTLV_BUILD_BENCHMARKS ON)
 set(OPENTLV_BUILD_CALLGRIND ON)
+# The Document and structural IO comparison also runs against revisions without BER.
+set(opentlv_document_comparison ON)
 add_subdirectory(.. benchmarks)
