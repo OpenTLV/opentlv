@@ -277,14 +277,16 @@ TEST(BerStream, DistinguishesCountExtentAndConfiguredLimits)
     ASSERT_EQ(result::ok, descriptor.init_ber(limits));
     decoded item;
     format_diagnostic diag;
+    read_frame scratch;
     const std::uint8_t huge[] = {4, 0x88, 255, 255, 255, 255, 255, 255, 255, 255};
     EXPECT_EQ(result::overflow, descriptor.decode({huge, sizeof huge}, item, &diag));
+    EXPECT_EQ(result::overflow, descriptor.decode({huge, sizeof huge}, item, &scratch, 1, &diag));
     EXPECT_EQ(10u, diag.offset);
     const std::uint8_t over[] = {4, 3};
     EXPECT_EQ(result::limit, descriptor.decode({over, sizeof over}, item, &diag));
+    EXPECT_EQ(result::limit, descriptor.decode({over, sizeof over}, item, &scratch, 1, &diag));
     EXPECT_FALSE(diag.has_required);
     const std::uint8_t child[] = {0x30, 0x80, 4, 1, 1, 0, 0};
-    read_frame scratch;
     EXPECT_EQ(result::limit, descriptor.decode({child, sizeof child}, item, &scratch, 1));
     measurement sizes{};
     EXPECT_EQ(result::limit, descriptor.measure({over, 1}, 3, sizes));
@@ -295,6 +297,7 @@ TEST(BerStream, DistinguishesCountExtentAndConfiguredLimits)
         const std::uint8_t count[] = {4, 0x85, 1, 0, 0, 0, 0};
         ASSERT_EQ(result::ok, descriptor.init_ber());
         EXPECT_EQ(result::native_size, descriptor.decode({count, sizeof count}, item));
+        EXPECT_EQ(result::native_size, descriptor.decode({count, sizeof count}, item, &scratch, 1));
     }
 }
 
@@ -409,6 +412,48 @@ TEST(BerStream, CursorsRejectMissingStorageAndDecreasingPrefixes)
     EXPECT_EQ(OPENTLV_ERR_DEPTH, opentlv_format_tree_reader_skip(&tree));
 }
 
+TEST(BerStream, CompleteDefiniteReadMatchesWorkspaceAtEveryPrefix)
+{
+    // Constructed high tag, padded count, two opaque content bytes, then an adjacent root.
+    const std::uint8_t wire[] = {0xbf, 0x81, 0, 0x82, 0, 2, 0xff, 0xff, 5, 0};
+    format descriptor;
+    ASSERT_EQ(result::ok, descriptor.init_ber());
+    const auto &native = descriptor.native();
+    read_frame scratch;
+    for (std::size_t n = 0; n <= sizeof wire; ++n) {
+        SCOPED_TRACE(n);
+        opentlv_decoded_t direct{}, scanned{};
+        direct.framing.extent = 99;
+        opentlv_format_diagnostic_t diag{}, reference{};
+        const auto expected = opentlv_format_decode_with_workspace(&native, wire, n, &scratch, 1,
+                                                                   &scanned, &reference);
+        ASSERT_EQ(expected, opentlv_format_decode(&native, wire, n, &direct, &diag));
+        EXPECT_EQ(reference.result, diag.result);
+        EXPECT_EQ(reference.field, diag.field);
+        EXPECT_EQ(reference.has_offset, diag.has_offset);
+        EXPECT_EQ(reference.offset, diag.offset);
+        EXPECT_EQ(reference.has_required, diag.has_required);
+        EXPECT_EQ(reference.required, diag.required);
+        EXPECT_EQ(reference.has_available, diag.has_available);
+        EXPECT_EQ(reference.available, diag.available);
+        if (n < 8) {
+            EXPECT_EQ(n ? OPENTLV_ERR_TRUNCATED : OPENTLV_END, expected);
+            EXPECT_EQ(99u, direct.framing.extent);
+        } else {
+            ASSERT_EQ(OPENTLV_OK, expected);
+            EXPECT_EQ(8u, direct.framing.extent);
+            EXPECT_EQ(OPENTLV_KIND_CONSTRUCTED, direct.framing.kind);
+            EXPECT_EQ(OPENTLV_FORM_DEFINITE, direct.form);
+            EXPECT_EQ(wire, direct.element.tag.data);
+            EXPECT_EQ(3u, direct.element.tag.size);
+            EXPECT_EQ(wire + 3, direct.length.data);
+            EXPECT_EQ(3u, direct.length.size);
+            EXPECT_EQ(wire + 6, direct.element.value.data);
+            EXPECT_EQ(2u, direct.element.value.size);
+        }
+    }
+}
+
 TEST(BerStream, DescriptorCallbacksUseOwnedLimits)
 {
     format descriptor;
@@ -422,6 +467,10 @@ TEST(BerStream, DescriptorCallbacksUseOwnedLimits)
     EXPECT_EQ(1u, diag.required);
     EXPECT_EQ(0u, diag.available);
     EXPECT_EQ(OPENTLV_ERR_NULL_ARG, f.ops->decode(nullptr, wire, 2, &out, nullptr));
+    EXPECT_EQ(OPENTLV_ERR_NULL_ARG, f.ops->decode(&f.limits, nullptr, 2, &out, nullptr));
+    auto invalid_limits = f.limits;
+    invalid_limits.max_tag_octets = 0;
+    EXPECT_EQ(OPENTLV_ERR_INVALID_ARG, f.ops->decode(&invalid_limits, wire, 2, &out, nullptr));
     EXPECT_EQ(OPENTLV_OK, f.ops->decode(&f.limits, wire, 2, &out, nullptr));
     EXPECT_EQ(OPENTLV_ERR_TRUNCATED, f.ops->decode(&f.limits, wire, 1, &out, nullptr));
     format_writer writer;

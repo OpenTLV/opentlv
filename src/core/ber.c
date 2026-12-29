@@ -277,21 +277,45 @@ static opentlv_result_t ber_trailer(const uint8_t *input, size_t size, size_t *w
 static opentlv_result_t ber_decode(const void *context, const uint8_t *input, size_t size,
                                    opentlv_framing_t *framing, opentlv_format_diagnostic_t *diag)
 {
-    opentlv_format_t format;
-    const opentlv_result_t code = opentlv_format_init_ber(&format, context);
+    const opentlv_read_limits_t *limits = context;
+    if (!limits || (!input && size)) {
+        return status(diag, OPENTLV_ERR_NULL_ARG);
+    }
+    if (!limits->max_tag_octets) {
+        return status(diag, OPENTLV_ERR_INVALID_ARG);
+    }
+    opentlv_header_t header = {0};
+    const opentlv_result_t code = ber_header(limits, input, size, &header, diag);
     if (code != OPENTLV_OK) {
-        return status(diag, code);
+        return code;
     }
-    if (!size) {
-        return report(diag, OPENTLV_ERR_TRUNCATED, OPENTLV_DIAGNOSTIC_FIELD_TAG, 0, 1, 0);
+    if (header.form == OPENTLV_FORM_INDEFINITE) {
+        return status(diag, OPENTLV_ERR_DEPTH);
     }
-    opentlv_decoded_t item;
-    const opentlv_result_t result =
-        opentlv_format_decode_with_workspace(&format, input, size, NULL, 0, &item, diag);
-    if (result == OPENTLV_OK) {
-        *framing = item.framing;
+    const size_t prefix = header.tag_size + header.length_size;
+    const size_t available = size - prefix;
+    if (header.count > UINT64_MAX - prefix) {
+        return report(diag, OPENTLV_ERR_OVERFLOW, OPENTLV_DIAGNOSTIC_FIELD_VALUE, prefix, 0,
+                      available);
     }
-    return result;
+    if (header.count > limits->max_value_octets) {
+        return report(diag, OPENTLV_ERR_LIMIT, OPENTLV_DIAGNOSTIC_FIELD_VALUE, prefix, 0,
+                      available);
+    }
+#if SIZE_MAX < UINT64_MAX
+    if (header.count > SIZE_MAX - prefix) {
+        return report(diag, OPENTLV_ERR_NATIVE_SIZE, OPENTLV_DIAGNOSTIC_FIELD_VALUE, prefix, 0,
+                      available);
+    }
+#endif
+    if (header.count > available) {
+        return report(diag, OPENTLV_ERR_TRUNCATED, OPENTLV_DIAGNOSTIC_FIELD_VALUE, prefix,
+                      (size_t)header.count, available);
+    }
+    const size_t end = prefix + (size_t)header.count;
+    *framing = (opentlv_framing_t){
+        end, prefix, end, 0, header.tag_size, header.tag_size, header.length_size, 1, header.kind};
+    return status(diag, OPENTLV_OK);
 }
 
 static opentlv_result_t ber_sizes(const opentlv_read_limits_t *limits, size_t tag_width,
