@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-#include "opentlv.hpp"
+#include <opentlv/tlv.hpp>
 
 opentlv::result init_descriptor(opentlv::format &format) noexcept;
 

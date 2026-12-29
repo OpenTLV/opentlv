@@ -48,17 +48,15 @@ def check_pair(cmake, manifest_path, work, options):
         cases.append("package/format_io.c")
     if {"ber", "document"} <= exposed:
         cases.append("integration/ber_document.c")
-    for case in cases:
+    sources = [*cases, "composition/wrappers.cpp", "composition/wrapper_peer.cpp",
+               "composition/cursor_address.c"]
+    if "document" in exposed:
+        sources.append("package/document.cpp")
+    for case in sources:
         source = (TESTS / case).read_text(encoding="utf-8")
         (stage / Path(case).name).write_text(
-            re.sub(r'#include <opentlv/[^>]+>', '#include "opentlv.h"', source), encoding="utf-8")
-
-    for filename in ("wrappers.cpp", "wrapper_peer.cpp", "cursor_address.c"):
-        shutil.copyfile(TESTS / "composition" / filename, stage / filename)
-    if "document" in exposed:
-        document = (TESTS / "package/document.cpp").read_text(encoding="utf-8")
-        (stage / "document.cpp").write_text(
-            document.replace("<opentlv/document/document.hpp>", '"opentlv.hpp"'), encoding="utf-8")
+            re.sub(r'#include <opentlv/[^>]+(\.hpp|\.h)>', r'#include "opentlv\1"', source),
+            encoding="utf-8")
 
     shutil.copyfile(TESTS / "strict_compile_options.cmake", stage / "strict_compile_options.cmake")
     shutil.copyfile(TESTS / "composition/consumer.cmake", stage / "CMakeLists.txt")

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-#include "opentlv.h"
+#include <opentlv/io/format_io.h>
 
 typedef opentlv_result_t (*reader_next_fn)(opentlv_format_reader_t *, opentlv_decoded_t *,
                                            opentlv_format_diagnostic_t *);
