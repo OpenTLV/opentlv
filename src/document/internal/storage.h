@@ -9,6 +9,15 @@
 #include "opentlv/core/value.h"
 #include <string.h>
 
+/* The writer's classifier: the kind stored with the node being written. */
+static inline opentlv_result_t opentlv_document_stored_kind(void *context, const opentlv_tag_t *tag,
+                                                            opentlv_kind_t *kind)
+{
+    (void)tag;
+    *kind = *(const opentlv_kind_t *)context;
+    return OPENTLV_OK;
+}
+
 /*
  * A node occupies one block: this record, then its tag, then a primitive's
  * payload. In a document that records source locations, an

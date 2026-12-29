@@ -39,7 +39,7 @@ static opentlv_result_t report(opentlv_format_diagnostic_t *diag, opentlv_result
     return result;
 }
 
-static opentlv_result_t status(opentlv_format_diagnostic_t *diag, opentlv_result_t result)
+static opentlv_result_t ber_status(opentlv_format_diagnostic_t *diag, opentlv_result_t result)
 {
     return report(diag, result, OPENTLV_DIAGNOSTIC_FIELD_NONE, 0, 0, 0);
 }
@@ -56,10 +56,10 @@ opentlv_result_t opentlv_ber_identifier_read(const opentlv_ber_limits_t *limits,
 {
     const opentlv_diagnostic_field_t field = OPENTLV_DIAGNOSTIC_FIELD_TAG;
     if (!limits || !out || (!input && size)) {
-        return status(diag, OPENTLV_ERR_NULL_ARG);
+        return ber_status(diag, OPENTLV_ERR_NULL_ARG);
     }
     if (!limits->max_tag_octets) {
-        return status(diag, OPENTLV_ERR_INVALID_ARG);
+        return ber_status(diag, OPENTLV_ERR_INVALID_ARG);
     }
     size_t width;
     const opentlv_result_t code = identifier_width(input, size, limits->max_tag_octets, &width);
@@ -68,7 +68,7 @@ opentlv_result_t opentlv_ber_identifier_read(const opentlv_ber_limits_t *limits,
     }
     *out = (opentlv_ber_identifier_t){
         {input, width}, (opentlv_ber_class_t)(input[0] >> 6), intrinsic_kind(input[0])};
-    return status(diag, OPENTLV_OK);
+    return ber_status(diag, OPENTLV_OK);
 }
 
 opentlv_result_t opentlv_ber_identifier_number(const opentlv_ber_limits_t *limits,
@@ -76,7 +76,7 @@ opentlv_result_t opentlv_ber_identifier_number(const opentlv_ber_limits_t *limit
                                                opentlv_format_diagnostic_t *diag)
 {
     if (!number) {
-        return status(diag, OPENTLV_ERR_NULL_ARG);
+        return ber_status(diag, OPENTLV_ERR_NULL_ARG);
     }
     opentlv_ber_identifier_t id;
     const opentlv_result_t result =
@@ -135,13 +135,13 @@ opentlv_result_t opentlv_ber_identifier_encode(const opentlv_ber_limits_t *limit
                                                size_t *written, opentlv_format_diagnostic_t *diag)
 {
     if (!written || (!output && capacity)) {
-        return status(diag, OPENTLV_ERR_NULL_ARG);
+        return ber_status(diag, OPENTLV_ERR_NULL_ARG);
     }
     size_t width;
     const opentlv_result_t result =
         opentlv_ber_identifier_measure(limits, tag_class, kind, number, &width);
     if (result != OPENTLV_OK) {
-        return status(diag, result);
+        return ber_status(diag, result);
     }
     if (!output || capacity < width) {
         return short_output(width, capacity, written, diag);
@@ -152,7 +152,7 @@ opentlv_result_t opentlv_ber_identifier_encode(const opentlv_ber_limits_t *limit
     opentlv_variable_write_groups(number, output + 1, width - 1, tag_wire.digit_bits,
                                   tag_wire.continuation);
     *written = width;
-    return status(diag, OPENTLV_OK);
+    return ber_status(diag, OPENTLV_OK);
 }
 
 opentlv_result_t opentlv_ber_length_read(const uint8_t *input, size_t size, uint64_t *count,
@@ -160,7 +160,7 @@ opentlv_result_t opentlv_ber_length_read(const uint8_t *input, size_t size, uint
 {
     const opentlv_diagnostic_field_t field = OPENTLV_DIAGNOSTIC_FIELD_LENGTH;
     if (!count || !consumed || (!input && size)) {
-        return status(diag, OPENTLV_ERR_NULL_ARG);
+        return ber_status(diag, OPENTLV_ERR_NULL_ARG);
     }
     size_t width;
     const opentlv_result_t code =
@@ -169,7 +169,7 @@ opentlv_result_t opentlv_ber_length_read(const uint8_t *input, size_t size, uint
         return report(diag, code, field, 0, code == OPENTLV_ERR_TRUNCATED ? width : 0, size);
     }
     *consumed = width;
-    return status(diag, OPENTLV_OK);
+    return ber_status(diag, OPENTLV_OK);
 }
 
 static size_t length_width(uint64_t count)
@@ -190,7 +190,7 @@ opentlv_result_t opentlv_ber_length_encode(uint64_t count, uint8_t *output, size
                                            size_t *written, opentlv_format_diagnostic_t *diag)
 {
     if (!written || (!output && capacity)) {
-        return status(diag, OPENTLV_ERR_NULL_ARG);
+        return ber_status(diag, OPENTLV_ERR_NULL_ARG);
     }
     const size_t width = length_width(count);
     if (!output || capacity < width) {
@@ -198,7 +198,7 @@ opentlv_result_t opentlv_ber_length_encode(uint64_t count, uint8_t *output, size
     }
     opentlv_variable_length_emit(&definite_wire, count, output, width);
     *written = width;
-    return status(diag, OPENTLV_OK);
+    return ber_status(diag, OPENTLV_OK);
 }
 
 static opentlv_result_t ber_classify(const void *context, const opentlv_tag_t *tag,
@@ -279,10 +279,10 @@ static opentlv_result_t ber_decode(const void *context, const uint8_t *input, si
 {
     const opentlv_read_limits_t *limits = context;
     if (!limits || (!input && size)) {
-        return status(diag, OPENTLV_ERR_NULL_ARG);
+        return ber_status(diag, OPENTLV_ERR_NULL_ARG);
     }
     if (!limits->max_tag_octets) {
-        return status(diag, OPENTLV_ERR_INVALID_ARG);
+        return ber_status(diag, OPENTLV_ERR_INVALID_ARG);
     }
     opentlv_header_t header = {0};
     const opentlv_result_t code = ber_header(limits, input, size, &header, diag);
@@ -290,7 +290,7 @@ static opentlv_result_t ber_decode(const void *context, const uint8_t *input, si
         return code;
     }
     if (header.form == OPENTLV_FORM_INDEFINITE) {
-        return status(diag, OPENTLV_ERR_DEPTH);
+        return ber_status(diag, OPENTLV_ERR_DEPTH);
     }
     const size_t prefix = header.tag_size + header.length_size;
     const size_t available = size - prefix;
@@ -315,7 +315,7 @@ static opentlv_result_t ber_decode(const void *context, const uint8_t *input, si
     const size_t end = prefix + (size_t)header.count;
     *framing = (opentlv_framing_t){
         end, prefix, end, 0, header.tag_size, header.tag_size, header.length_size, 1, header.kind};
-    return status(diag, OPENTLV_OK);
+    return ber_status(diag, OPENTLV_OK);
 }
 
 static opentlv_result_t ber_sizes(const opentlv_read_limits_t *limits, size_t tag_width,

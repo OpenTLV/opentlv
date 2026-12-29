@@ -16,6 +16,7 @@ and this project adheres to Semantic Versioning.
 
 ### Added
 
+- The amalgamation target generates `opentlv.h` and `opentlv.c` for the full library or a selected set of modules. Copy both files into a C99 project and compile `opentlv.c` once. [Standalone build instructions](docs/architecture.md#compile-the-standalone-c99-pair) (#271)
 - Generate a reproducible [composition manifest](docs/architecture.md#generate-and-verify-a-composition-manifest) for selected modules with the `opentlv_amalgamation` CMake target. (#270)
 - Added mixed BER Document import, per-node form edits, normalized forest and subtree encoding, and source spans through the matching EOC. (#258)
 - Added checked BER sizing, flat append and nested writing with per-container definite or indefinite form, exact child budgets and caller-owned workspace. (#257)

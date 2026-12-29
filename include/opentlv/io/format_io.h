@@ -163,7 +163,7 @@ opentlv_format_tree_writer_finish(const opentlv_format_tree_writer_t *writer);
 }
 #endif
 
-#if !defined(OPENTLV_LINKED_FORMAT_IO) || defined(OPENTLV_DEFINE_FORMAT_IO)
+#ifndef OPENTLV_LINKED_FORMAT_IO
 #include "opentlv/io/detail/format_io.h"
 #endif
 
