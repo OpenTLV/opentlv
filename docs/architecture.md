@@ -119,6 +119,46 @@ implementation. Preserve that scope when composing C sources. The modular
 headers also support inline cursor use. A standalone C++ wrapper calls the
 same compiled C entry points as a C caller.
 
+### Generate and verify a composition manifest
+
+Configure a separate build directory with CMake 3.15 or later. An empty
+`OPENTLV_AMALGAMATION_TARGETS` selects all modules. For a smaller selection,
+pass a semicolon-separated list of exported names. Both `ber` and
+`OpenTLV::ber` select the BER target.
+
+```sh
+cmake -S . -B ../opentlv-composition -DCMAKE_BUILD_TYPE=Release "-DOPENTLV_AMALGAMATION_TARGETS=ber;format_io"
+cmake --build ../opentlv-composition --config Release --target opentlv_amalgamation
+```
+
+The explicit target writes `amalgamation/Release/opentlv-amalgamation.json`
+under the build directory. The subdirectory follows the selected configuration.
+A single-configuration build with an empty build type writes directly under
+`amalgamation/`. Generation uses CMake and reads the checkout's full Git
+commit at build time. For an extracted source tree, supply its full commit
+with `-DOPENTLV_AMALGAMATION_REVISION=<commit>`. The input digests identify
+the files used, including local edits.
+
+Manifest schema version 1 records the library version, revision, build
+configuration and shared-library option. The `requested` names are unique
+and sorted. In `resolved`, each dependency precedes its consumer. Each
+`modules` entry records its direct public and private edges, compile
+definitions and whether the selection exposes its public API. The `inputs`
+array follows module order, then public headers, detail headers, private
+headers and C sources in target order.
+
+To verify an input, resolve its relative `path` against the source or build
+directory named by `origin`, replace each CRLF pair with LF and compute
+SHA-256 over those bytes, preserving the final newline if present. Compare
+the lowercase hexadecimal digest with `sha256`. To verify the graph, walk
+both dependency arrays from every requested module and compare the visited
+set with `resolved`.
+
+The target checks literal project includes in conditional branches and the
+declared visibility of cross-module dependencies. It replaces the manifest
+only after validation succeeds. The standard build and installation do not
+invoke this target.
+
 ## Public and private interfaces
 
 C99 is the implementation baseline. C++17 callers can include the same C

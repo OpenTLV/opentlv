@@ -88,3 +88,19 @@ foreach(target IN ITEMS composition_core_c composition_core_cpp)
     add_test(NAME ${target} COMMAND ${target})
     set_tests_properties(${target} PROPERTIES LABELS core)
 endforeach()
+
+# The generator itself needs only CMake. Use an independent JSON reader when
+# running the integration check on development and CI hosts with Python.
+find_package(Python3 QUIET COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+    set(generator_args -G "${CMAKE_GENERATOR}")
+    if(CMAKE_GENERATOR_PLATFORM)
+        list(APPEND generator_args -A "${CMAKE_GENERATOR_PLATFORM}")
+    endif()
+    if(CMAKE_GENERATOR_TOOLSET)
+        list(APPEND generator_args -T "${CMAKE_GENERATOR_TOOLSET}")
+    endif()
+    add_test(NAME Amalgamation.Manifest COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/check_manifest.py" "${CMAKE_COMMAND}"
+        "${CMAKE_CURRENT_BINARY_DIR}" ${generator_args})
+endif()
