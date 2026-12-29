@@ -17,9 +17,6 @@ extern "C" {
 
 OPENTLV_DETAIL_IO_INLINE const void *opentlv_detail_format_context(const opentlv_format_t *format)
 {
-    if (format->stream) {
-        return &format->limits;
-    }
     return (format->capabilities & OPENTLV_FORMAT_CAPABILITY_UNMEASURED_BEGIN) ? &format->fixed
                                                                                : format->context;
 }

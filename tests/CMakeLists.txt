@@ -110,6 +110,7 @@ add_executable(opentlv_io_tests
     io/diagnostic_test.cpp
     io/format_io_test.cpp
     io/ber_stream_test.cpp
+    io/ber_write_test.cpp
     io/reader_test.cpp
     io/tree_reader_test.cpp
     io/tree_writer_test.cpp
@@ -118,7 +119,7 @@ add_executable(opentlv_io_tests
 
 target_link_libraries(opentlv_io_tests PRIVATE OpenTLV::format_io OpenTLV::ber)
 
-add_executable(opentlv_header_cursor_tests io/format_io_test.cpp io/ber_stream_test.cpp)
+add_executable(opentlv_header_cursor_tests io/format_io_test.cpp io/ber_stream_test.cpp io/ber_write_test.cpp)
 target_link_libraries(opentlv_header_cursor_tests PRIVATE OpenTLV::io OpenTLV::ber GTest::gtest_main)
 set_target_properties(opentlv_header_cursor_tests PROPERTIES UNITY_BUILD ON CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO
     RUNTIME_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:opentlv_io>")

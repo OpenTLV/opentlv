@@ -294,18 +294,55 @@ static opentlv_result_t ber_decode(const void *context, const uint8_t *input, si
     return result;
 }
 
+static opentlv_result_t ber_sizes(const opentlv_read_limits_t *limits, size_t tag_width,
+                                  size_t length_width, opentlv_size_t value, size_t trailer,
+                                  opentlv_measurement_t *out)
+{
+    const size_t overhead = length_width + trailer;
+    if (value > UINT64_MAX - overhead || tag_width > UINT64_MAX - overhead - value) {
+        return OPENTLV_ERR_OVERFLOW;
+    }
+    if (value > limits->max_value_octets) {
+        return OPENTLV_ERR_LIMIT;
+    }
+    *out = (opentlv_measurement_t){(opentlv_size_t)tag_width + length_width, value, trailer};
+    return OPENTLV_OK;
+}
+
 static opentlv_result_t ber_measure(const void *context, const opentlv_tag_t *tag,
                                     opentlv_size_t value, const opentlv_kind_t *kind,
                                     opentlv_measurement_t *out)
 {
-    const opentlv_read_limits_t *limits = context;
     (void)kind;
-    if (value > limits->max_value_octets) {
-        return OPENTLV_ERR_LIMIT;
+    return ber_sizes(context, tag->size, length_width(value), value, 0, out);
+}
+
+static opentlv_result_t ber_measure_indefinite(const void *context, const opentlv_tag_t *tag,
+                                               opentlv_size_t value, const opentlv_kind_t *kind,
+                                               opentlv_measurement_t *out)
+{
+    if (*kind != OPENTLV_KIND_CONSTRUCTED) {
+        return OPENTLV_ERR_INVALID_ARG;
     }
-    const size_t length = opentlv_variable_width(value, definite_wire.long_form, 8);
-    *out = (opentlv_measurement_t){(opentlv_size_t)tag->size + length, value, 0};
-    return OPENTLV_OK;
+    return ber_sizes(context, tag->size, 1, value, 2, out);
+}
+
+static void ber_write_prefix(const opentlv_tag_t *tag, const opentlv_measurement_t *sizes,
+                             uint8_t *prefix)
+{
+    memcpy(prefix, tag->data, tag->size);
+    if (sizes->trailer) {
+        prefix[tag->size] = 0x80;
+    } else {
+        opentlv_variable_length_emit(&definite_wire, sizes->value, prefix + tag->size,
+                                     (size_t)sizes->prefix - tag->size);
+    }
+}
+
+static void ber_write_trailer(uint8_t *trailer)
+{
+    trailer[0] = 0;
+    trailer[1] = 0;
 }
 
 static opentlv_result_t ber_emit(const void *context, const opentlv_tag_t *tag,
@@ -316,13 +353,12 @@ static opentlv_result_t ber_emit(const void *context, const opentlv_tag_t *tag,
 {
     (void)context;
     (void)kind;
-    (void)trailer;
-    (void)trailer_size;
-    memcpy(prefix, tag->data, tag->size);
+    ber_write_prefix(tag, sizes, prefix);
+    if (trailer_size) {
+        ber_write_trailer(trailer);
+    }
     *prefix_written = prefix_size;
-    *trailer_written = 0;
-    opentlv_variable_length_emit(&definite_wire, sizes->value, prefix + tag->size,
-                                 prefix_size - tag->size);
+    *trailer_written = trailer_size;
     return OPENTLV_OK;
 }
 
@@ -334,7 +370,8 @@ opentlv_result_t opentlv_format_init_ber(opentlv_format_t *format,
                            OPENTLV_FORMAT_CAPABILITY_MEASURE | OPENTLV_FORMAT_CAPABILITY_EMIT |
                            OPENTLV_FORMAT_CAPABILITY_STRUCTURAL_READ |
                            OPENTLV_FORMAT_CAPABILITY_MEASURED_BEGIN;
-    static const opentlv_stream_ops_t stream = {ber_header, ber_trailer};
+    static const opentlv_stream_ops_t stream = {ber_header, ber_trailer, ber_measure_indefinite,
+                                                ber_write_prefix, ber_write_trailer};
     if (!format || !limits) {
         return OPENTLV_ERR_NULL_ARG;
     }

@@ -66,6 +66,29 @@ public:
             opentlv_format_writer_init(&cursor_, output.data, output.size, &settings.native()));
     }
 
+    OPENTLV_NODISCARD result init(const format &settings, mutable_byte_view output,
+                                  read_frame *scratch, std::size_t capacity) noexcept
+    {
+        return from_c(opentlv_format_writer_init_workspace(&cursor_, output.data, output.size,
+                                                           &settings.native(), scratch, capacity));
+    }
+
+    OPENTLV_NODISCARD result extend(std::size_t capacity) noexcept
+    {
+        return from_c(opentlv_format_writer_extend(&cursor_, capacity));
+    }
+
+    OPENTLV_NODISCARD result write(const element_view &element, form framing_form,
+                                   format_diagnostic *diagnostic = nullptr) noexcept
+    {
+        if (!detail::valid_form(framing_form)) {
+            return detail::invalid_format_argument(diagnostic);
+        }
+        const auto native = to_c(element);
+        const auto option = static_cast<opentlv_form_t>(framing_form);
+        return from_c(opentlv_format_writer_write_form(&cursor_, &native, &option, diagnostic));
+    }
+
     OPENTLV_NODISCARD result write(const element_view &element,
                                    format_diagnostic *diagnostic = nullptr) noexcept
     {
@@ -170,6 +193,26 @@ public:
         const auto native = to_c(item);
         return from_c(opentlv_format_tree_writer_write(
             &cursor_, &native, value_size ? &*value_size : nullptr, diagnostic));
+    }
+
+    OPENTLV_NODISCARD result write(const event &item, form framing_form,
+                                   std::optional<logical_size> value_size = std::nullopt,
+                                   format_diagnostic *diagnostic = nullptr) noexcept
+    {
+        if (!detail::valid_form(framing_form) ||
+            (item.kind != event_kind::begin && item.kind != event_kind::element &&
+             item.kind != event_kind::end)) {
+            return detail::invalid_format_argument(diagnostic);
+        }
+        const auto native = to_c(item);
+        const auto option = static_cast<opentlv_form_t>(framing_form);
+        return from_c(opentlv_format_tree_writer_write_form(
+            &cursor_, &native, &option, value_size ? &*value_size : nullptr, diagnostic));
+    }
+
+    OPENTLV_NODISCARD result extend(std::size_t capacity) noexcept
+    {
+        return from_c(opentlv_format_tree_writer_extend(&cursor_, capacity));
     }
 
     OPENTLV_NODISCARD result finish() const noexcept

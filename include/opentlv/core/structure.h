@@ -87,6 +87,9 @@ typedef struct opentlv_write_frame {
     size_t limit;
     size_t end;
     int measured;
+    size_t trailer;               /**< Bytes to emit when this container closes. */
+    size_t reserved;              /**< Total outstanding trailers through this container. */
+    opentlv_result_t limit_error; /**< Reason a child cannot cross limit. */
 } opentlv_write_frame_t;
 
 #ifdef __cplusplus

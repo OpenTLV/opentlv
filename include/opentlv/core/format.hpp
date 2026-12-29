@@ -53,6 +53,20 @@ OPENTLV_NODISCARD constexpr bool valid_format_kind(kind role) noexcept
     return role == kind::primitive || role == kind::constructed;
 }
 
+OPENTLV_NODISCARD constexpr bool valid_form(form value) noexcept
+{
+    return value == form::definite || value == form::indefinite;
+}
+
+OPENTLV_NODISCARD inline result invalid_format_argument(format_diagnostic *diagnostic) noexcept
+{
+    if (diagnostic) {
+        *diagnostic = {};
+        diagnostic->result = OPENTLV_ERR_INVALID_ARG;
+    }
+    return result::invalid_arg;
+}
+
 OPENTLV_NODISCARD inline std::optional<kind> optional_kind(const opentlv_kind_t *role) noexcept
 {
     return role ? std::optional<kind>{from_c(*role)} : std::nullopt;
@@ -206,6 +220,59 @@ public:
         const auto native_role = to_c(requested);
         return from_c(
             opentlv_format_measure(&native_, &source, value, role ? &native_role : nullptr, &out));
+    }
+
+    OPENTLV_NODISCARD result measure(tag_view tag, logical_size value, measurement &out,
+                                     form framing_form,
+                                     std::optional<kind> role = std::nullopt) const noexcept
+    {
+        if (!detail::valid_form(framing_form) ||
+            !detail::valid_format_kind(role.value_or(kind::primitive))) {
+            return result::invalid_arg;
+        }
+        const auto raw = to_c(tag);
+        const auto native_role = to_c(role.value_or(kind::primitive));
+        const auto option = static_cast<opentlv_form_t>(framing_form);
+        return from_c(opentlv_format_measure_form(&native_, &raw, value,
+                                                  role ? &native_role : nullptr, &option, &out));
+    }
+
+    OPENTLV_NODISCARD result measure_checked(const element_view &element, logical_size &total,
+                                             form framing_form = form::definite,
+                                             opentlv_read_frame_t *scratch = nullptr,
+                                             std::size_t capacity = 0,
+                                             std::optional<kind> role = std::nullopt,
+                                             format_diagnostic *diagnostic = nullptr) const noexcept
+    {
+        if (!detail::valid_form(framing_form) ||
+            !detail::valid_format_kind(role.value_or(kind::primitive))) {
+            return detail::invalid_format_argument(diagnostic);
+        }
+        const auto source = to_c(element);
+        const auto native_role = to_c(role.value_or(kind::primitive));
+        const auto option = static_cast<opentlv_form_t>(framing_form);
+        return from_c(opentlv_format_measure_checked(&native_, &source,
+                                                     role ? &native_role : nullptr, &option,
+                                                     scratch, capacity, &total, diagnostic));
+    }
+
+    OPENTLV_NODISCARD result encode(const element_view &element, mutable_byte_view output,
+                                    std::size_t &written, form framing_form,
+                                    opentlv_read_frame_t *scratch = nullptr,
+                                    std::size_t capacity = 0,
+                                    std::optional<kind> role = std::nullopt,
+                                    format_diagnostic *diagnostic = nullptr) const noexcept
+    {
+        if (!detail::valid_form(framing_form) ||
+            !detail::valid_format_kind(role.value_or(kind::primitive))) {
+            return detail::invalid_format_argument(diagnostic);
+        }
+        const auto source = to_c(element);
+        const auto native_role = to_c(role.value_or(kind::primitive));
+        const auto option = static_cast<opentlv_form_t>(framing_form);
+        return from_c(opentlv_format_encode_form(&native_, &source, role ? &native_role : nullptr,
+                                                 &option, scratch, capacity, output.data,
+                                                 output.size, &written, diagnostic));
     }
 
     OPENTLV_NODISCARD result encode(const element_view &element, mutable_byte_view output,
