@@ -34,11 +34,11 @@ OpenTLV supports Fixed TLV and BER. Link `OpenTLV::ber` for
 elements and indefinite constructed values with generic flat or tree cursors. The descriptor owns the caller's limits.
 The reader borrows the input and uses caller-supplied traversal frames.
 [Document import](docs/document-import.md#ber-container-forms-and-source-spans)
-owns the tree and preserves each container?s form for editing and serialization.
+owns the tree and preserves each container form for editing and serialization.
 
-The [v0.4.0 BER contract proposal](docs/ber-v0.4.md) specifies mixed
+The [v0.4.0 BER contract](docs/ber-v0.4.md) specifies mixed
 definite and indefinite framing. The [migration guide](docs/ber-migration.md)
-covers the planned source, ABI and encoding changes.
+covers source, ABI and encoding changes. See the [candidate verification report](docs/release-verification-v0.4.0.md) for tested framing rules and limits.
 
 The [generic format contract](docs/generic-format-contract.md) defines the
 format operations used by Core, IO and Document. A custom format can supply
@@ -46,9 +46,8 @@ variable-width identifiers, measured framing and intrinsic classification.
 
 ## Build and install
 
-Build Core, IO and Document from the source checkout or extract
-`opentlv-0.3.0-source.tar.gz` and run the commands from `opentlv-0.3.0/`. The [release artifact guide](docs/release-artifacts.md)
-lists the archive contents and explains how to reproduce it from a commit.
+Run these commands from the v0.4.0 candidate checkout. For the released v0.3.0
+archive and its matching instructions, see the [release artifact guide](docs/release-artifacts.md).
 
 Build the libraries with CMake 3.15 or newer and a C99 compiler. Replace
 `/path/to/opentlv` with the absolute path where you want to install the package.
@@ -136,14 +135,14 @@ for serialization from the same directory. C++17 callers include
 cmake_minimum_required(VERSION 3.15)
 project(example LANGUAGES C)
 
-find_package(OpenTLV 0.3.0 EXACT CONFIG REQUIRED)
+find_package(OpenTLV 0.4.0 EXACT CONFIG REQUIRED)
 add_executable(example write.c)
 set_target_properties(example PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED YES C_EXTENSIONS OFF)
 target_link_libraries(example PRIVATE OpenTLV::io)
 ```
 
-The archive installs the `0.3.0` CMake package. Point `CMAKE_PREFIX_PATH`
-at the installation built from the stable archive. Omit `0.3.0 EXACT` to
+The candidate installs the `0.4.0` CMake package. Point `CMAKE_PREFIX_PATH`
+at the installation built from the same checkout. Omit `0.4.0 EXACT` to
 accept the package at the selected prefix regardless of version.
 
 From the consumer directory, configure with the installation prefix and build
@@ -179,7 +178,7 @@ dependencies for both static and shared builds.
 cmake_minimum_required(VERSION 3.15)
 project(document_example LANGUAGES CXX)
 
-find_package(OpenTLV 0.3.0 EXACT CONFIG REQUIRED)
+find_package(OpenTLV 0.4.0 EXACT CONFIG REQUIRED)
 add_executable(document-example document.cpp)
 set_target_properties(document-example PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(document-example PRIVATE OpenTLV::document)
@@ -237,7 +236,7 @@ FetchContent_MakeAvailable(opentlv)
 ```
 
 To build from a source archive, replace `SOURCE_DIR` and its path with
-`URL "/absolute/path/to/opentlv-0.3.0-source.tar.gz"`. For a remote archive,
+`URL "/absolute/path/to/opentlv-0.4.0-rc.1-source.tar.gz"`. For a remote archive,
 supply its URL and expected `URL_HASH SHA256=<digest>`.
 
 Configure and build the consumer from its directory.

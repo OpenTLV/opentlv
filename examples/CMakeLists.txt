@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.15)
 project(OpenTLVExamples LANGUAGES C CXX)
 
-find_package(OpenTLV 0.3.0 EXACT CONFIG REQUIRED)
+find_package(OpenTLV 0.4.0 EXACT CONFIG REQUIRED)
 
 add_executable(opentlv-write write.c)
 target_link_libraries(opentlv-write PRIVATE OpenTLV::io)

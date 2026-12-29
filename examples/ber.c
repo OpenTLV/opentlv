@@ -7,8 +7,9 @@
 
 int main(void)
 {
-    const uint8_t input[] = {0x42, 0x00, 0xdf, 0x81, 0x00, 0x01, 0xaa};
-    uint8_t output[sizeof input];
+    const uint8_t input[] = {0x42, 0x81, 0x00, 0xdf, 0x81, 0x00, 0x01, 0xaa};
+    const uint8_t expected[] = {0x42, 0x00, 0xdf, 0x81, 0x00, 0x01, 0xaa};
+    uint8_t output[sizeof expected];
     const opentlv_ber_limits_t limits = opentlv_ber_default_limits();
     opentlv_format_t ber;
     opentlv_format_reader_t reader;
@@ -25,5 +26,6 @@ int main(void)
             return 1;
         }
     }
-    return code != OPENTLV_END || writer.pos != sizeof input || memcmp(input, output, sizeof input);
+    return code != OPENTLV_END || writer.pos != sizeof expected ||
+           memcmp(expected, output, sizeof expected);
 }

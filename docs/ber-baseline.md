@@ -78,7 +78,7 @@ PR review should record reviewer, revision, disputed rows and disposition.
 These parser observations cover decoding only. Record writer, retry,
 Document and unsupported Probe/TestLab operations separately. Keep
 [Corpus #40](https://github.com/OpenTLV/opentlv-corpus/issues/40) evidence
-scoped to the bounded profile. Human sign-off and candidate results are pending.
+scoped to the bounded profile. See the [candidate verification report](release-verification-v0.4.0.md) for executable comparisons and measured results.
 
 ## Repeatable performance comparison
 
@@ -111,5 +111,4 @@ as well as per-operation totals. Check linear growth in encoded bytes for
 structural traversal, bounded per-byte resume work, O(depth) frame storage,
 zero subtree copies on END and zero Core/IO heap calls. Measure read-only
 Document allocation windows separately from import and mutation. Review
-regressions individually alongside the existing Fixed TLV gate. Performance
-numbers for the v0.4.0 implementation are due with the implementation phases.
+regressions individually alongside the existing Fixed TLV gate. The [candidate report](release-verification-v0.4.0.md) records measured scope and limitations.

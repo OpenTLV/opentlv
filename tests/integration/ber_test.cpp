@@ -331,6 +331,73 @@ TEST(Ber, DocumentPreservesFormsAndHistoricalSpans)
     EXPECT_EQ(allocations, heap.requests);
 }
 
+// The prefix and suffix for each state are independent wire expectations.
+TEST(Ber, CombinedEditsCrossLengthBoundaryAndPreserveImportSpans)
+{
+    auto wire = [](bytes prefix, std::size_t count, bytes suffix) {
+        prefix.insert(prefix.end(), count, 0xaa);
+        prefix.insert(prefix.end(), suffix.begin(), suffix.end());
+        return prefix;
+    };
+    const auto source = wire({0x30, 0x80, 0x30, 0x81, 0x80, 4, 0x81, 125}, 125, {0, 0});
+    format ber;
+    ASSERT_EQ(result::ok, ber.init_ber());
+    const opentlv_document_format_options_t options{
+        ber.native(), {}, nullptr, 4, 4, 137, OPENTLV_DOCUMENT_FLAG_SOURCE_LOCATIONS};
+    document tree;
+    read_frame reads[2];
+    ASSERT_EQ(result::ok, document::parse(options, {source.data(), source.size()}, reads, 2, tree));
+    document_node outer, inner, leaf, added;
+    ASSERT_EQ(result::ok, tree.first_child({}, outer));
+    ASSERT_EQ(result::ok, tree.first_child(outer, inner));
+    ASSERT_EQ(result::ok, tree.first_child(inner, leaf));
+    write_frame writes[2];
+    const opentlv_document_workspace_t work{nullptr, 0, nullptr, 0, writes, 2};
+    auto check = [&](uint64_t revision, const bytes &expected, std::size_t inner_size) {
+        SCOPED_TRACE(revision);
+        uint64_t actual_revision;
+        ASSERT_EQ(result::ok, tree.revision(actual_revision));
+        EXPECT_EQ(revision, actual_revision);
+        std::size_t size;
+        ASSERT_EQ(result::ok, tree.measure(inner, nullptr, nullptr, size));
+        EXPECT_EQ(inner_size, size);
+        ASSERT_EQ(result::ok, tree.measure({}, nullptr, nullptr, size));
+        ASSERT_EQ(expected.size(), size);
+        bytes output(size, 0xcc);
+        ASSERT_EQ(result::ok, tree.encode({}, nullptr, {output.data(), size}, &work, size));
+        EXPECT_EQ(expected.size(), size);
+        EXPECT_EQ(expected, output);
+        opentlv_document_source_span_t span{};
+        ASSERT_EQ(result::ok, tree.source_span(inner, span));
+        ASSERT_TRUE(span.present);
+        EXPECT_EQ(2u, span.location.offset);
+        EXPECT_EQ(131u, span.location.size);
+        ASSERT_EQ(result::ok, tree.source_span(outer, span));
+        ASSERT_TRUE(span.present);
+        EXPECT_EQ(0u, span.location.offset);
+        EXPECT_EQ(source.size(), span.location.size);
+    };
+    check(0, wire({0x30, 0x80, 0x30, 127, 4, 125}, 125, {0, 0}), 129);
+    const uint8_t tag = 4;
+    const bytes payload(126, 0xaa);
+    ASSERT_EQ(result::ok, tree.replace(leaf, {{&tag, 1}, {payload.data(), payload.size()}}));
+    check(1, wire({0x30, 0x80, 0x30, 0x81, 128, 4, 126}, 126, {0, 0}), 131);
+    const uint8_t null_tag = 5;
+    ASSERT_EQ(result::ok, tree.insert(inner, {}, {{&null_tag, 1}, {}}, &added));
+    const auto full = wire({0x30, 0x80, 0x30, 0x81, 130, 4, 126}, 126, {5, 0, 0, 0});
+    check(2, full, 133);
+    ASSERT_EQ(result::limit, tree.set_form(inner, form::indefinite));
+    check(2, full, 133);
+    ASSERT_EQ(result::ok, tree.erase(added));
+    check(3, wire({0x30, 0x80, 0x30, 0x81, 128, 4, 126}, 126, {0, 0}), 131);
+    ASSERT_EQ(result::ok, tree.set_form(inner, form::indefinite));
+    check(4, wire({0x30, 0x80, 0x30, 0x80, 4, 126}, 126, {0, 0, 0, 0}), 132);
+    ASSERT_EQ(result::ok, tree.set_form(outer, form::definite));
+    check(5, wire({0x30, 0x81, 132, 0x30, 0x80, 4, 126}, 126, {0, 0}), 132);
+    ASSERT_EQ(result::ok, tree.set_form(inner, form::definite));
+    check(6, wire({0x30, 0x81, 131, 0x30, 0x81, 128, 4, 126}, 126, {}), 131);
+}
+
 TEST(Ber, DestinationLimitsPreflightBeforeWritingEarlierRoots)
 {
     const bytes wire{5, 0, 0x30, 0x80, 0x30, 2, 5, 0, 0, 0};

@@ -7,6 +7,12 @@ and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.4.0-rc.1] - 2026-12-29
+
+### Changed
+
+- BER consumers must rebuild against the 0.4.0 package. Padded definite lengths normalize on output. See the [migration guide](docs/ber-migration.md) and [candidate verification](docs/release-verification-v0.4.0.md). (#259)
+
 ### Added
 
 - Added mixed BER Document import, per-node form edits, normalized forest and subtree encoding, and source spans through the matching EOC. (#258)
@@ -171,7 +177,8 @@ and this project adheres to Semantic Versioning.
 - Added the public `<opentlv/tlv.h>` header and documented the C99 and C++11 API conventions for the Fixed TLV Foundation. (#4)
 - Documented how to contribute, report vulnerabilities privately, and merge changes under the repository's branch protections. (#1)
 
-[Unreleased]: https://github.com/OpenTLV/opentlv/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/OpenTLV/opentlv/compare/v0.4.0-rc.1...HEAD
+[0.4.0-rc.1]: https://github.com/OpenTLV/opentlv/compare/v0.3.0...v0.4.0-rc.1
 [0.3.0]: https://github.com/OpenTLV/opentlv/compare/v0.3.0-rc.1...v0.3.0
 [0.3.0-rc.1]: https://github.com/OpenTLV/opentlv/compare/v0.2.0...v0.3.0-rc.1
 [0.2.0]: https://github.com/OpenTLV/opentlv/compare/v0.1.0...v0.2.0

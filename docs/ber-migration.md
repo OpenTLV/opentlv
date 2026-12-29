@@ -1,6 +1,6 @@
 # Migrating BER callers to v0.4.0
 
-This checklist targets the [proposed contract](ber-v0.4.md). The single
+This checklist covers the [v0.4.0 contract](ber-v0.4.md). The single
 v0.4.0 BER descriptor replaces the v0.3.0 bounded profile, its initializer
 signature and its round-trip guarantees. There is no bounded preset or
 compatibility alias. Link `OpenTLV::ber` and the IO or Document target you
@@ -17,7 +17,7 @@ symbol name matches. Use package version selection and the target's
 transitive dependencies for both static and shared builds.
 
 Replace `opentlv_format_init_ber(&format)` with explicit settings. This
-proposed C99 example accepts raw identifiers up to 24 octets, caps each
+C99 example accepts raw identifiers up to 24 octets, caps each
 value at one MiB and retains the default nesting limit.
 
 ```c
@@ -28,7 +28,8 @@ limits.max_value_octets = 1048576;
 opentlv_result_t status = opentlv_format_init_ber(&format, &limits);
 ```
 
-In C++17, replace `format.init_ber()` with `format.init_ber(limits)`. The
+In C++17, `format.init_ber()` selects the new defaults. Call
+`format.init_ber(limits)` to specify resource budgets. The
 standalone field API can read a tag without reading a length or a value.
 The byte array must outlive the borrowed identifier.
 

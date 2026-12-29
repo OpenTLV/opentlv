@@ -90,6 +90,12 @@ opentlv_strict_compile_options(opentlv_ber_fields_c_test C)
 add_test(NAME BerFields.C99 COMMAND opentlv_ber_fields_c_test)
 set_tests_properties(BerFields.C99 PROPERTIES LABELS core)
 
+# Manual observer for the independent X.690/OpenSSL comparison.
+add_executable(opentlv_ber_observe integration/ber_observe.c)
+target_link_libraries(opentlv_ber_observe PRIVATE OpenTLV::ber)
+set_target_properties(opentlv_ber_observe PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+opentlv_strict_compile_options(opentlv_ber_observe C)
+
 add_executable(opentlv_ber_document_c_test integration/ber_document.c)
 target_link_libraries(opentlv_ber_document_c_test PRIVATE OpenTLV::document OpenTLV::ber)
 set_target_properties(opentlv_ber_document_c_test PROPERTIES
