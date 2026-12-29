@@ -256,7 +256,7 @@ TEST(BerStream, DistinguishesCountExtentAndConfiguredLimits)
     const std::uint8_t id[] = {0x9f, 0x1f};
     kind role;
     EXPECT_EQ(result::limit, descriptor.classify({id, sizeof id}, role));
-    if (sizeof(std::size_t) < sizeof(std::uint64_t)) {
+    if constexpr (sizeof(std::size_t) < sizeof(std::uint64_t)) {
         const std::uint8_t count[] = {4, 0x85, 1, 0, 0, 0, 0};
         ASSERT_EQ(result::ok, descriptor.init_ber());
         EXPECT_EQ(result::native_size, descriptor.decode({count, sizeof count}, item));
