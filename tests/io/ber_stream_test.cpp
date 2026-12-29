@@ -412,6 +412,19 @@ TEST(BerStream, CursorsRejectMissingStorageAndDecreasingPrefixes)
     EXPECT_EQ(OPENTLV_ERR_DEPTH, opentlv_format_tree_reader_skip(&tree));
 }
 
+void expect_same_diagnostic(const opentlv_format_diagnostic_t &reference,
+                            const opentlv_format_diagnostic_t &diag)
+{
+    EXPECT_EQ(reference.result, diag.result);
+    EXPECT_EQ(reference.field, diag.field);
+    EXPECT_EQ(reference.has_offset, diag.has_offset);
+    EXPECT_EQ(reference.offset, diag.offset);
+    EXPECT_EQ(reference.has_required, diag.has_required);
+    EXPECT_EQ(reference.required, diag.required);
+    EXPECT_EQ(reference.has_available, diag.has_available);
+    EXPECT_EQ(reference.available, diag.available);
+}
+
 TEST(BerStream, CompleteDefiniteReadMatchesWorkspaceAtEveryPrefix)
 {
     // Constructed high tag, padded count, two opaque content bytes, then an adjacent root.
@@ -428,14 +441,7 @@ TEST(BerStream, CompleteDefiniteReadMatchesWorkspaceAtEveryPrefix)
         const auto expected = opentlv_format_decode_with_workspace(&native, wire, n, &scratch, 1,
                                                                    &scanned, &reference);
         ASSERT_EQ(expected, opentlv_format_decode(&native, wire, n, &direct, &diag));
-        EXPECT_EQ(reference.result, diag.result);
-        EXPECT_EQ(reference.field, diag.field);
-        EXPECT_EQ(reference.has_offset, diag.has_offset);
-        EXPECT_EQ(reference.offset, diag.offset);
-        EXPECT_EQ(reference.has_required, diag.has_required);
-        EXPECT_EQ(reference.required, diag.required);
-        EXPECT_EQ(reference.has_available, diag.has_available);
-        EXPECT_EQ(reference.available, diag.available);
+        expect_same_diagnostic(reference, diag);
         if (n < 8) {
             EXPECT_EQ(n ? OPENTLV_ERR_TRUNCATED : OPENTLV_END, expected);
             EXPECT_EQ(99u, direct.framing.extent);
@@ -450,6 +456,60 @@ TEST(BerStream, CompleteDefiniteReadMatchesWorkspaceAtEveryPrefix)
             EXPECT_EQ(3u, direct.length.size);
             EXPECT_EQ(wire + 6, direct.element.value.data);
             EXPECT_EQ(2u, direct.element.value.size);
+        }
+    }
+}
+
+TEST(BerStream, DefiniteReadMatchesWorkspaceAtLengthLimits)
+{
+    // Six header bytes leave room for at most 0xfffffff9 value bytes on Win32.
+    const auto native_extent_error =
+        SIZE_MAX == UINT32_MAX ? OPENTLV_ERR_NATIVE_SIZE : OPENTLV_ERR_TRUNCATED;
+    struct Case {
+        std::vector<std::uint8_t> header;
+        std::size_t payload;
+        std::uint64_t limit;
+        opentlv_result_t expected;
+    };
+    const Case cases[] = {
+        {{4, 127}, 127, 127, OPENTLV_OK},
+        {{4, 0x81, 128}, 128, 128, OPENTLV_OK},
+        {{4, 0x81, 128}, 128, 127, OPENTLV_ERR_LIMIT},
+        {{4, 0x84, 0xff, 0xff, 0xff, 0xf9}, 0, UINT64_MAX, OPENTLV_ERR_TRUNCATED},
+        {{4, 0x84, 0xff, 0xff, 0xff, 0xfa}, 0, UINT64_MAX, native_extent_error},
+        {{4, 0x85, 1, 0, 0, 0, 0}, 0, UINT64_MAX, native_extent_error},
+        {{4, 0x85, 1, 0, 0, 0, 0}, 0, UINT32_MAX, OPENTLV_ERR_LIMIT},
+    };
+    for (const auto &test : cases) {
+        SCOPED_TRACE(::testing::PrintToString(test.header));
+        SCOPED_TRACE(test.limit);
+        auto limits = opentlv_ber_default_limits();
+        limits.max_value_octets = test.limit;
+        format descriptor;
+        ASSERT_EQ(result::ok, descriptor.init_ber(limits));
+        const auto &native = descriptor.native();
+        auto wire = test.header;
+        wire.resize(wire.size() + test.payload);
+        for (std::size_t n = 0; n <= wire.size(); ++n) {
+            SCOPED_TRACE(n);
+            opentlv_result_t expected = OPENTLV_ERR_TRUNCATED;
+            if (n == 0) {
+                expected = OPENTLV_END;
+            } else if (n == wire.size() ||
+                       (n >= test.header.size() && test.expected == OPENTLV_ERR_LIMIT)) {
+                expected = test.expected;
+            }
+            opentlv_decoded_t direct{}, scanned{};
+            direct.framing.extent = scanned.framing.extent = 99;
+            opentlv_format_diagnostic_t diag{}, reference{};
+            read_frame scratch{};
+            ASSERT_EQ(expected, opentlv_format_decode_with_workspace(
+                                    &native, wire.data(), n, &scratch, 1, &scanned, &reference));
+            ASSERT_EQ(expected, opentlv_format_decode(&native, wire.data(), n, &direct, &diag));
+            expect_same_diagnostic(reference, diag);
+            const auto extent = expected == OPENTLV_OK ? wire.size() : 99u;
+            EXPECT_EQ(extent, direct.framing.extent);
+            EXPECT_EQ(extent, scanned.framing.extent);
         }
     }
 }
