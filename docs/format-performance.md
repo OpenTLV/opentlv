@@ -1,9 +1,28 @@
 # Fixed TLV and generic Core performance
 
-## BER reader baseline
+## BER writer baseline
 
 The [performance baseline](../benchmarks/performance-baseline.txt) is
-`b5f2067`. This revision adds the iterative scanner, workspace decode and
+`a198b65`, which adds form-aware measurement, checked sizing and encoding
+to Core. The [CI comparison](https://github.com/OpenTLV/opentlv/actions/runs/52508227870/job/162447107245)
+measured the same Git tree against the BER reader baseline on Ubuntu 24.04 x86-64.
+All 56 Fixed TLV instruction counts and 175 of 190 footprint measurements
+matched. All 15 increases were in Core. The per-metric zero-growth rule
+continues to apply at the writer baseline.
+
+| Core Release artifact | Reader baseline (bytes) | Writer baseline (bytes) | Increase (bytes) |
+| --- | ---: | ---: | ---: |
+| Static archive | 25,356 | 27,502 | 2,146 |
+| Static `.text` | 9,356 | 10,651 | 1,295 |
+| Shared library | 25,264 | 25,456 | 192 |
+| Shared `.text` | 9,590 | 10,886 | 1,296 |
+
+The [BER writer measurements](ber-writing.md#copy-traversal-and-storage-measurements)
+cover traversal, copies and storage for the added operations.
+
+## BER reader baseline
+
+The BER reader baseline was `b5f2067`. This revision adds the iterative scanner, workspace decode and
 structural event entry points to Core. The [CI comparison](https://github.com/OpenTLV/opentlv/actions/runs/52502190946/job/162426754871)
 measured the same Git tree against `5762912` on Ubuntu 24.04 x86-64.
 
