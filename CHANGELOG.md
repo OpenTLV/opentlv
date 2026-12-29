@@ -9,6 +9,7 @@ and this project adheres to Semantic Versioning.
 
 ### Added
 
+- Added mixed BER Document import, per-node form edits, normalized forest and subtree encoding, and source spans through the matching EOC. (#258)
 - Added checked BER sizing, flat append and nested writing with per-container definite or indefinite form, exact child budgets and caller-owned workspace. (#257)
 - Added iterative BER flat and tree reading for definite and indefinite constructed values, with scoped end-of-contents, caller-supplied frames, transactional skip, prefix extension and source ranges. The C descriptor initializer now takes limits by pointer and copies them. (#256)
 - Added allocation-free C99 and C++17 BER field operations for borrowed identifiers, checked 64-bit tag numbers and definite lengths with up to 126 count octets. (#255)

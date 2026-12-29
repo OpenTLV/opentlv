@@ -312,3 +312,26 @@ The [allocation probe](testing.md#heap-allocation-and-binary-size) checks
 that encoding every [Document workload](testing.md#document-workloads) never
 reaches the C allocators, and the Document benchmark records its time per
 node.
+
+## Mixed BER encoding
+
+Use `opentlv_document_node_form` and `opentlv_document_set_form`, or
+`document::node_form` and `document::set_form` in C++17. New containers
+start definite. Primitive nodes always use definite form. A form change
+preserves the node handle and increments the revision once. Setting the
+existing form leaves the revision unchanged. On failure, the revision, forms
+and cached sizes remain available for retry.
+
+Measurement and serialization use the stored forms for either a forest or a
+selected subtree. For example, importing `30 80 04 81 01 AA 00 00` and
+encoding the forest produces `30 80 04 01 AA 00 00`. Encoding only its
+primitive child yields `04 01 AA`. Changing the container to definite
+produces `30 03 04 01 AA`. Each edit propagates the child's complete
+encoded extent, including any EOC, through every ancestor before commit.
+
+Use `opentlv_document_requirements` to size the caller-owned workspace.
+Home measurement reads cached sizes. Encoding with a destination descriptor
+that has different limits preflights the complete selection against those
+limits before writing. Measurement and encoding allocate no heap storage.
+See [BER import and source spans](document-import.md#ber-container-forms-and-source-spans)
+for byte-exact copies.

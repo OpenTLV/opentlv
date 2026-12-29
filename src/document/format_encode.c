@@ -56,6 +56,11 @@ static int is_home(const opentlv_format_t *home, const opentlv_format_t *dest)
                home->fixed.length.size == dest->fixed.length.size &&
                home->fixed.length.byte_order == dest->fixed.length.byte_order;
     }
+    if (home->stream) {
+        return home->limits.max_depth == dest->limits.max_depth &&
+               home->limits.max_tag_octets == dest->limits.max_tag_octets &&
+               home->limits.max_value_octets == dest->limits.max_value_octets;
+    }
     return home->context == dest->context;
 }
 
@@ -154,7 +159,7 @@ static opentlv_result_t plan(const opentlv_document_t *document,
         const opentlv_tag_t tag = {opentlv_document_node_bytes(node), node->tag_size};
         size_t extent;
         const opentlv_result_t result =
-            opentlv_document_extent(dest, &tag, value, node->kind, &extent);
+            opentlv_document_extent(dest, &tag, value, node->kind, node->form, &extent);
         if (result != OPENTLV_OK) {
             return result;
         }
@@ -193,6 +198,10 @@ static opentlv_result_t prepare(const opentlv_document_t *document,
     const int home = is_home(&document->home, format);
     if (encode || !home) {
         const opentlv_document_requirements_t counts = count_selection(document, node, home);
+        const opentlv_format_t *destination = format ? format : &document->home;
+        if (destination->stream && counts.write_frames > destination->limits.max_depth) {
+            return OPENTLV_ERR_DEPTH;
+        }
         if (available.measure_frames < counts.measure_frames ||
             (encode && (available.write_frames < counts.write_frames ||
                         available.constructed_sizes < counts.constructed_sizes))) {
@@ -270,8 +279,9 @@ opentlv_result_t opentlv_document_encode_format(const opentlv_document_t *docume
                 event.element.value.size = node->value_size;
             }
         }
-        result = opentlv_format_tree_writer_write(
-            &writer, &event, event.kind == OPENTLV_EVENT_KIND_BEGIN ? &value : NULL, NULL);
+        result = opentlv_format_tree_writer_write_form(
+            &writer, &event, walk.closing ? NULL : &node->form,
+            event.kind == OPENTLV_EVENT_KIND_BEGIN ? &value : NULL, NULL);
     }
     if (result == OPENTLV_OK) {
         *written = writer.output.pos;

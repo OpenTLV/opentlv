@@ -34,3 +34,10 @@ OPENTLV_ABI_FUNCTION(opentlv_result_t, opentlv_document_encode_format,
 OPENTLV_ABI_FUNCTION(opentlv_result_t, opentlv_document_source_span,
                      (const opentlv_document_t *, const opentlv_document_node_t *,
                       opentlv_document_source_span_t *))
+OPENTLV_ABI_FUNCTION(opentlv_result_t, opentlv_document_node_form,
+                     (const opentlv_document_t *, const opentlv_document_node_t *, opentlv_form_t *))
+OPENTLV_ABI_FUNCTION(opentlv_result_t, opentlv_document_set_form,
+                     (opentlv_document_t *, const opentlv_document_node_t *, opentlv_form_t))
+OPENTLV_ABI_FUNCTION(opentlv_result_t, opentlv_document_builder_add_form,
+                     (opentlv_document_builder_t *, const opentlv_event_t *, const opentlv_form_t *,
+                      const opentlv_document_source_location_t *))

@@ -227,6 +227,9 @@ and no offset or counts.
 
 ## Document representation
 
+See [Document import](document-import.md#ber-container-forms-and-source-spans)
+and [mixed BER encoding](document-encode.md#mixed-ber-encoding) for the implemented interfaces.
+
 Import validates the complete forest, owns raw identifiers and primitive
 payloads, and records the form of each constructed node. A new container
 defaults to definite. A per-node form edit is transactional and participates

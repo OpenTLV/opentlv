@@ -681,3 +681,24 @@ cancelled after every event leave no block. Truncated, extended and
 length-damaged spans and constructed values must fail with the documented
 result. Every input is overwritten when its call returns, and no call may
 write past the workspace capacity.
+
+## BER container forms and source spans
+
+Link `OpenTLV::document` and `OpenTLV::ber`. Set the home descriptor with
+`opentlv_format_init_ber` and import using `opentlv_document_parse_format`,
+or use the corresponding `document::parse` overload in C++17. Provide one
+read frame per open container. Both the Document and descriptor depth limits
+apply. Import validates all descendants, owns each raw tag and primitive
+payload, and records the framing form of each container.
+
+With `OPENTLV_DOCUMENT_FLAG_SOURCE_LOCATIONS`, a node's source span covers
+its entire original encoding. For an indefinite element the range ends after
+its matching EOC. A builder can pass the form on BEGIN to
+`opentlv_document_builder_add_form` and supply the complete source location
+on END. A semantic node can omit the location entirely.
+
+To copy an untouched revision-zero forest exactly, retain its immutable
+input. For one subtree, copy the range returned by
+`opentlv_document_source_span` from that input. Later edits preserve the
+historical locations of surviving nodes. A wire subtree inserted by an edit
+has offsets relative to the buffer supplied for that insertion.

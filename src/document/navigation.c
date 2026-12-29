@@ -156,3 +156,14 @@ opentlv_result_t opentlv_document_find_child(const opentlv_document_t *document,
     *match = child;
     return OPENTLV_OK;
 }
+
+opentlv_result_t opentlv_document_node_form(const opentlv_document_t *document,
+                                            const opentlv_document_node_t *node,
+                                            opentlv_form_t *form)
+{
+    const opentlv_result_t result = check_node(document, node, form);
+    if (result == OPENTLV_OK) {
+        *form = node->form;
+    }
+    return result;
+}

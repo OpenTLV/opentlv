@@ -58,9 +58,9 @@ required 2, available 1. A definite parent ending at offset 7 gives
 
 BER accepts padded definite counts. Definite emission uses the shortest
 length, so callers needing the original octets should retain the source span.
-For indefinite emission, see [Writing BER elements](ber-writing.md). Document
-form storage is tracked in the [v0.4.0 contract](ber-v0.4.md). Document
-import returns `UNSUPPORTED` for an indefinite BEGIN.
+For indefinite emission, see [Writing BER elements](ber-writing.md).
+[Document import](document-import.md#ber-container-forms-and-source-spans)
+retains each container form and can record its complete source span.
 
 ## Scan measurements
 
