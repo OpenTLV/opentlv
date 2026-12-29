@@ -26,6 +26,7 @@ struct opentlv_document_node {
     size_t tag_size;
     size_t framing_size; /* Home prefix and trailer, excluding the value. */
     opentlv_kind_t kind;
+    opentlv_form_t form;
 };
 
 struct opentlv_document {
@@ -191,6 +192,7 @@ opentlv_document_node_create(opentlv_document_t *document, const opentlv_element
     created->last_child = NULL;
     created->value_size = payload;
     created->kind = kind;
+    created->form = OPENTLV_FORM_DEFINITE;
     created->tag_size = tag_size;
     created->framing_size = extent - payload;
     *node = created;
@@ -200,10 +202,12 @@ opentlv_document_node_create(opentlv_document_t *document, const opentlv_element
 /* Core checks the logical sum. Narrow only the complete extent. */
 OPENTLV_NODISCARD static inline opentlv_result_t
 opentlv_document_extent(const opentlv_format_t *format, const opentlv_tag_t *tag,
-                        opentlv_size_t value, opentlv_kind_t kind, size_t *extent)
+                        opentlv_size_t value, opentlv_kind_t kind, opentlv_form_t form,
+                        size_t *extent)
 {
     opentlv_measurement_t sizes;
-    const opentlv_result_t result = opentlv_format_measure(format, tag, value, &kind, &sizes);
+    const opentlv_result_t result =
+        opentlv_format_measure_form(format, tag, value, &kind, &form, &sizes);
     if (result != OPENTLV_OK) {
         return result;
     }
@@ -277,8 +281,8 @@ static inline opentlv_result_t opentlv_document_resize(opentlv_document_t *docum
             const size_t value = retained + added;
             const opentlv_tag_t tag = {opentlv_document_node_bytes(parent), parent->tag_size};
             size_t extent;
-            const opentlv_result_t result =
-                opentlv_document_extent(&document->home, &tag, value, parent->kind, &extent);
+            const opentlv_result_t result = opentlv_document_extent(
+                &document->home, &tag, value, parent->kind, parent->form, &extent);
             if (result != OPENTLV_OK) {
                 return result;
             }

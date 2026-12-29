@@ -247,6 +247,14 @@ OPENTLV_NODISCARD OPENTLV_DOCUMENT_API opentlv_result_t opentlv_document_builder
     opentlv_document_builder_t *builder, const opentlv_event_t *event,
     const opentlv_document_source_location_t *source);
 
+/** Select the form on BEGIN. For an indefinite BEGIN, pass a null source;
+ * supply its complete original span, including EOC, on END. Pass a null form
+ * on ELEMENT and END. A null form on BEGIN selects definite. Omitting the span records no new location.
+ * Fixed builders use the source supplied on BEGIN. */
+OPENTLV_NODISCARD OPENTLV_DOCUMENT_API opentlv_result_t opentlv_document_builder_add_form(
+    opentlv_document_builder_t *builder, const opentlv_event_t *event, const opentlv_form_t *form,
+    const opentlv_document_source_location_t *source);
+
 #ifdef __cplusplus
 }
 #endif

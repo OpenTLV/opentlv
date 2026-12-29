@@ -206,6 +206,24 @@ public:
         return status;
     }
 
+    OPENTLV_NODISCARD result node_form(const_document_node node, form &out) const noexcept
+    {
+        opentlv_form_t native;
+        const auto status = call(opentlv_document_node_form, node.node_, &native);
+        if (status == result::ok) {
+            out = static_cast<form>(native);
+        }
+        return status;
+    }
+
+    OPENTLV_NODISCARD result set_form(document_node node, form value) noexcept
+    {
+        if (!detail::valid_form(value)) {
+            return result::invalid_arg;
+        }
+        return call(opentlv_document_set_form, node.node_, static_cast<opentlv_form_t>(value));
+    }
+
     /** Borrow the node's tag and primitive payload until the node is invalidated. */
     OPENTLV_NODISCARD result element(const_document_node node, element_view &out) const noexcept
     {

@@ -40,7 +40,7 @@ create_checked(opentlv_document_t *document, const opentlv_document_node_t *pare
     }
     if (!document->header_size) {
         result = opentlv_document_extent(&document->home, &element->tag, element->value.size, kind,
-                                         &added);
+                                         OPENTLV_FORM_DEFINITE, &added);
         if (result != OPENTLV_OK) {
             return result;
         }
@@ -137,5 +137,40 @@ opentlv_result_t opentlv_document_replace(opentlv_document_t *document,
     if (replacement) {
         *replacement = created;
     }
+    return OPENTLV_OK;
+}
+
+opentlv_result_t opentlv_document_set_form(opentlv_document_t *document,
+                                           const opentlv_document_node_t *node, opentlv_form_t form)
+{
+    if (!document || !node) {
+        return OPENTLV_ERR_NULL_ARG;
+    }
+    if (opentlv_document_node_foreign(document, node)) {
+        return OPENTLV_ERR_INVALID_ARG;
+    }
+    if (form == node->form) {
+        return OPENTLV_OK;
+    }
+    if (node->kind != OPENTLV_KIND_CONSTRUCTED) {
+        return OPENTLV_ERR_INVALID_ARG;
+    }
+    const opentlv_tag_t tag = {opentlv_document_node_bytes(node), node->tag_size};
+    size_t extent;
+    opentlv_result_t result =
+        opentlv_document_extent(&document->home, &tag, node->value_size, node->kind, form, &extent);
+    if (result != OPENTLV_OK) {
+        return result;
+    }
+    const size_t old = opentlv_document_node_encoded_size(node);
+    result = opentlv_document_resize(document, node->parent, extent, old, 0);
+    if (result != OPENTLV_OK) {
+        return result;
+    }
+    (void)opentlv_document_resize(document, node->parent, extent, old, 1);
+    opentlv_document_node_t *target = (opentlv_document_node_t *)node;
+    target->form = form;
+    target->framing_size = extent - target->value_size;
+    ++document->revision;
     return OPENTLV_OK;
 }

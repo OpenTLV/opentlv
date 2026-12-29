@@ -227,6 +227,15 @@ OPENTLV_NODISCARD OPENTLV_DOCUMENT_API opentlv_result_t opentlv_document_replace
     opentlv_document_t *document, const opentlv_document_node_t *node,
     const opentlv_element_t *element, const opentlv_document_node_t **replacement);
 
+/** Query the stored framing form. A primitive always has definite form. */
+OPENTLV_NODISCARD OPENTLV_DOCUMENT_API opentlv_result_t opentlv_document_node_form(
+    const opentlv_document_t *document, const opentlv_document_node_t *node, opentlv_form_t *form);
+
+/** Change form in place after measuring all affected ancestors. Setting the current
+ * form succeeds without changing the revision. Failure preserves the entire tree. */
+OPENTLV_NODISCARD OPENTLV_DOCUMENT_API opentlv_result_t opentlv_document_set_form(
+    opentlv_document_t *document, const opentlv_document_node_t *node, opentlv_form_t form);
+
 #ifdef __cplusplus
 }
 #endif

@@ -163,6 +163,9 @@ asserts its expected behavior.
 | `opentlv_document_builder_create_format` | `DocumentFormat.BuilderChecksSourceAndKindBeforePublishingAnEvent` |
 | `opentlv_document_builder_add_source` | `DocumentFormat.RetriesClosingAnIncompleteContainerAndRejectsAnUnrepresentableErase` |
 | `opentlv_document_source_span` | `DocumentFormat.NormalizesImportedSizesAndPropagatesHeaderTransitions` |
+| `opentlv_document_node_form` | `Ber.DocumentPreservesFormsAndHistoricalSpans` |
+| `opentlv_document_set_form` | `Ber.DocumentPreservesFormsAndHistoricalSpans` |
+| `opentlv_document_builder_add_form` | `Ber.DocumentBuilderFormAndCloseSpan` |
 | `opentlv_document_requirements` | `DocumentFormat.PlansEachDestinationNodeOnceAndPreflightsTheEntireSelection` |
 | `opentlv_document_measure_format` | `DocumentFormat.PlansEachDestinationNodeOnceAndPreflightsTheEntireSelection` |
 | `opentlv_document_encode_format` | `DocumentFormat.PlansEachDestinationNodeOnceAndPreflightsTheEntireSelection` |

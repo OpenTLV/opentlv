@@ -78,7 +78,9 @@ opentlv_result_t opentlv_document_create_format(const opentlv_document_format_op
         options->format,
         options->classifier,
         allocator ? *allocator : default_allocator,
-        options->max_depth,
+        options->format.stream && options->format.limits.max_depth < options->max_depth
+            ? options->format.limits.max_depth
+            : options->max_depth,
         options->max_nodes,
         options->max_size,
         header_size,

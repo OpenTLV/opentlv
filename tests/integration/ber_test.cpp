@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Marek Cingel
 
+#include "../document/heap.hpp"
 #include <opentlv/document/document.hpp>
 #include <opentlv/io/format_io.hpp>
 #include <gtest/gtest.h>
+#include <algorithm>
 #include <array>
 #include <vector>
 
@@ -202,7 +204,7 @@ TEST(Ber, RelaysMeasuredContainersAndResumesAfterSkip)
     EXPECT_EQ(1u, reader.depth());
 }
 
-TEST(Ber, DocumentRejectsAnIndefiniteSourceUntilFormsCanBeStored)
+TEST(Ber, DocumentImportsAnIndefiniteSourceAndRejectsAnIncompleteSibling)
 {
     const std::uint8_t wire[] = {0x30, 0x80, 0, 0};
     format descriptor;
@@ -211,7 +213,7 @@ TEST(Ber, DocumentRejectsAnIndefiniteSourceUntilFormsCanBeStored)
         descriptor.native(), {}, nullptr, 1, 2, 20, OPENTLV_DOCUMENT_FLAG_SOURCE_LOCATIONS};
     read_frame frame;
     document tree;
-    EXPECT_EQ(result::unsupported, document::parse(options, {wire, sizeof wire}, &frame, 1, tree));
+    ASSERT_EQ(result::ok, document::parse(options, {wire, sizeof wire}, &frame, 1, tree));
     const std::uint8_t incomplete[] = {0x30, 2, 4};
     EXPECT_EQ(result::truncated,
               document::parse(options, {incomplete, sizeof incomplete}, &frame, 1, tree));
@@ -261,5 +263,158 @@ TEST(Ber, DocumentEditGrowsParentLengthAndPreservesSourceSpan)
     bytes expected{0x30, 0x81, 0x80, 0x04, 0x7e};
     expected.resize(131, 0xbb);
     EXPECT_EQ(expected, output);
+}
+
+TEST(Ber, DocumentPreservesFormsAndHistoricalSpans)
+{
+    const bytes original{5, 0, 0x30, 0x80, 0x30, 4, 4, 0x81, 1, 0xaa, 0, 0, 5, 0};
+    bytes input = original;
+    document_test::heap heap;
+    const auto allocator = heap.allocator();
+    format ber;
+    ASSERT_EQ(result::ok, ber.init_ber());
+    const opentlv_document_format_options_t options{
+        ber.native(), {}, &allocator, 4, 8, 14, OPENTLV_DOCUMENT_FLAG_SOURCE_LOCATIONS};
+    read_frame frames[2];
+    document tree;
+    ASSERT_EQ(result::ok, document::parse(options, {input.data(), input.size()}, frames, 2, tree));
+    std::fill(input.begin(), input.end(), 0xcc);
+    const auto allocations = heap.requests;
+    const std::uint8_t seq = 0x30;
+    document_node outer, inner, primitive;
+    ASSERT_EQ(result::ok, tree.find_child({}, {}, {&seq, 1}, outer));
+    ASSERT_EQ(result::ok, tree.first_child(outer, inner));
+    ASSERT_EQ(result::ok, tree.first_child(inner, primitive));
+    form framing = form::definite;
+    ASSERT_EQ(result::ok, tree.node_form(outer, framing));
+    EXPECT_EQ(form::indefinite, framing);
+    ASSERT_EQ(result::ok, tree.node_form(primitive, framing));
+    EXPECT_EQ(form::definite, framing);
+    opentlv_document_source_span_t span;
+    ASSERT_EQ(result::ok, tree.source_span(outer, span));
+    ASSERT_TRUE(span.present);
+    EXPECT_EQ(2u, span.location.offset);
+    EXPECT_EQ(10u, span.location.size);
+    ASSERT_EQ(result::ok, tree.source_span(primitive, span));
+    EXPECT_EQ((bytes{4, 0x81, 1, 0xaa}),
+              bytes(original.begin() + span.location.offset,
+                    original.begin() + span.location.offset + span.location.size));
+    write_frame writes[2];
+    opentlv_document_workspace_t work{nullptr, 0, nullptr, 0, writes, 2};
+    std::size_t written = 77;
+    bytes output(14, 0xcc);
+    ASSERT_EQ(result::ok,
+              tree.encode(primitive, nullptr, {output.data(), output.size()}, &work, written));
+    EXPECT_EQ((bytes{4, 1, 0xaa}), bytes(output.begin(), output.begin() + written));
+    ASSERT_EQ(result::ok, tree.encode({}, nullptr, {output.data(), output.size()}, &work, written));
+    EXPECT_EQ((bytes{5, 0, 0x30, 0x80, 0x30, 3, 4, 1, 0xaa, 0, 0, 5, 0}),
+              bytes(output.begin(), output.begin() + written));
+    EXPECT_EQ(result::limit, tree.set_form(inner, form::indefinite));
+    EXPECT_EQ(result::ok, tree.set_form(outer, form::indefinite));
+    EXPECT_EQ(result::invalid_arg, tree.set_form(primitive, form::indefinite));
+    EXPECT_EQ(result::invalid_arg, tree.set_form(inner, static_cast<form>(3)));
+    uint64_t revision;
+    ASSERT_EQ(result::ok, tree.revision(revision));
+    EXPECT_EQ(0u, revision);
+    ASSERT_EQ(result::ok, tree.set_form(outer, form::definite));
+    ASSERT_EQ(result::ok, tree.set_form(inner, form::indefinite));
+    ASSERT_EQ(result::ok, tree.revision(revision));
+    EXPECT_EQ(2u, revision);
+    ASSERT_EQ(result::ok, tree.measure(outer, nullptr, nullptr, written));
+    EXPECT_EQ(9u, written);
+    ASSERT_EQ(result::ok, tree.encode(outer, &ber, {output.data(), output.size()}, &work, written));
+    EXPECT_EQ((bytes{0x30, 7, 0x30, 0x80, 4, 1, 0xaa, 0, 0}),
+              bytes(output.begin(), output.begin() + written));
+    ASSERT_EQ(result::ok, tree.source_span(outer, span));
+    EXPECT_EQ(2u, span.location.offset);
+    EXPECT_EQ(10u, span.location.size);
+    EXPECT_EQ(allocations, heap.requests);
+}
+
+TEST(Ber, DestinationLimitsPreflightBeforeWritingEarlierRoots)
+{
+    const bytes wire{5, 0, 0x30, 0x80, 0x30, 2, 5, 0, 0, 0};
+    auto limits = opentlv_ber_default_limits();
+    limits.max_depth = 2;
+    format home, destination;
+    ASSERT_EQ(result::ok, home.init_ber(limits));
+    const opentlv_document_format_options_t options{home.native(), {}, nullptr, 8, 8, 32, 0};
+    read_frame reads[3];
+    document tree;
+    ASSERT_EQ(result::ok, document::parse(options, {wire.data(), wire.size()}, reads, 3, tree));
+    document_node outer, inner;
+    const std::uint8_t seq = 0x30;
+    ASSERT_EQ(result::ok, tree.find_child({}, {}, {&seq, 1}, outer));
+    ASSERT_EQ(result::ok, tree.first_child(outer, inner));
+    EXPECT_EQ(result::depth, tree.insert(inner, {}, {{&seq, 1}, {}}));
+    opentlv_document_measure_frame_t measurements[2];
+    write_frame writes[2];
+    std::size_t sizes[2], written = 31;
+    const opentlv_document_workspace_t work{measurements, 2, sizes, 2, writes, 2};
+    bytes output(wire.size(), 0xda);
+    const auto before = output;
+    limits.max_depth = 1;
+    ASSERT_EQ(result::ok, destination.init_ber(limits));
+    EXPECT_EQ(result::depth,
+              tree.encode({}, &destination, {output.data(), output.size()}, &work, written));
+    limits.max_depth = 2;
+    limits.max_value_octets = 3;
+    ASSERT_EQ(result::ok, destination.init_ber(limits));
+    EXPECT_EQ(result::limit,
+              tree.encode({}, &destination, {output.data(), output.size()}, &work, written));
+    EXPECT_EQ(before, output);
+    EXPECT_EQ(31u, written);
+    limits.max_value_octets = UINT64_MAX;
+    limits.max_tag_octets = 1;
+    ASSERT_EQ(result::ok, destination.init_ber(limits));
+    ASSERT_EQ(result::ok,
+              tree.encode({}, &destination, {output.data(), output.size()}, &work, written));
+    EXPECT_EQ(wire, output);
+}
+
+TEST(Ber, InsertSubtreeChecksTheEntireEncodingBeforeGrowingAncestors)
+{
+    bytes wire{0x30, 0x7f, 0x30, 0x80, 4, 0x79};
+    wire.resize(127, 0xab);
+    wire.insert(wire.end(), {0, 0});
+    format home;
+    ASSERT_EQ(result::ok, home.init_ber());
+    const opentlv_document_format_options_t options{
+        home.native(), {}, nullptr, 3, 7, 136, OPENTLV_DOCUMENT_FLAG_SOURCE_LOCATIONS};
+    read_frame frames[3];
+    document tree;
+    ASSERT_EQ(result::ok, document::parse(options, {wire.data(), wire.size()}, frames, 3, tree));
+    document_node outer, inner, added;
+    ASSERT_EQ(result::ok, tree.first_child({}, outer));
+    ASSERT_EQ(result::ok, tree.first_child(outer, inner));
+    const bytes two_roots{0x30, 0x80, 0, 0, 5, 0};
+    EXPECT_EQ(
+        result::invalid_arg,
+        tree.insert_subtree(inner, {}, {two_roots.data(), two_roots.size()}, frames, 3, &added));
+    EXPECT_EQ(result::truncated,
+              tree.insert_subtree(inner, {}, {two_roots.data(), 3}, frames, 3, &added));
+    EXPECT_FALSE(added);
+    uint64_t revision;
+    ASSERT_EQ(result::ok, tree.revision(revision));
+    EXPECT_EQ(0u, revision);
+    ASSERT_EQ(result::ok, tree.insert_subtree(inner, {}, {two_roots.data(), 4}, frames, 3, &added));
+    opentlv_document_source_span_t span;
+    ASSERT_EQ(result::ok, tree.source_span(added, span));
+    EXPECT_TRUE(span.present);
+    EXPECT_EQ(0u, span.location.offset);
+    EXPECT_EQ(4u, span.location.size);
+    bytes expected{0x30, 0x81, 0x83, 0x30, 0x80, 4, 0x79};
+    expected.resize(128, 0xab);
+    expected.insert(expected.end(), {0x30, 0x80, 0, 0, 0, 0});
+    write_frame writes[3];
+    const opentlv_document_workspace_t work{nullptr, 0, nullptr, 0, writes, 3};
+    bytes output(expected.size());
+    size_t written;
+    ASSERT_EQ(result::ok, tree.encode({}, nullptr, {output.data(), output.size()}, &work, written));
+    EXPECT_EQ(expected, output);
+    ASSERT_EQ(result::ok, tree.erase(added));
+    ASSERT_EQ(result::ok,
+              tree.encode(outer, nullptr, {output.data(), output.size()}, &work, written));
+    EXPECT_EQ(wire, bytes(output.begin(), output.begin() + written));
 }
 } // namespace

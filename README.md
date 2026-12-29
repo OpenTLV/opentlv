@@ -33,6 +33,8 @@ OpenTLV supports Fixed TLV and BER. Link `OpenTLV::ber` for
 [reading](docs/ber-reading.md) and [writing](docs/ber-writing.md) definite
 elements and indefinite constructed values with generic flat or tree cursors. The descriptor owns the caller's limits.
 The reader borrows the input and uses caller-supplied traversal frames.
+[Document import](docs/document-import.md#ber-container-forms-and-source-spans)
+owns the tree and preserves each container?s form for editing and serialization.
 
 The [v0.4.0 BER contract proposal](docs/ber-v0.4.md) specifies mixed
 definite and indefinite framing. The [migration guide](docs/ber-migration.md)
