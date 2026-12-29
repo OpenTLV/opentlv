@@ -8,29 +8,34 @@
 int main()
 {
     using namespace opentlv;
-    constexpr std::uint8_t unbind[]{0x30, 0x05, 0x02, 0x01, 0x01, 0x42, 0x00};
-    std::uint8_t output[sizeof unbind]{};
+    constexpr std::uint8_t wire[]{0x30, 0x80, 0x30, 0x02, 0x05, 0x00, 0x00, 0x00};
+    std::uint8_t output[sizeof wire]{};
     format ber;
     format_tree_reader reader;
     format_tree_writer writer;
-    read_frame input_frame;
-    write_frame output_frame;
+    read_frame input_frames[2];
+    write_frame output_frames[2];
     if (ber.init_ber() != result::ok ||
-        reader.init(ber, {unbind, sizeof unbind}, &input_frame, 1) != result::ok ||
-        writer.init(ber, {output, sizeof output}, &output_frame, 1) != result::ok) {
+        reader.init(ber, {wire, sizeof wire}, input_frames, 2) != result::ok ||
+        writer.init(ber, {output, sizeof output}, output_frames, 2) != result::ok) {
         return 1;
     }
     event item;
     result code;
     while ((code = reader.next(item)) == result::ok) {
-        std::optional<logical_size> content_size;
         if (item.kind == event_kind::begin) {
-            content_size = item.element.value.size;
+            const auto framing = reader.observation().form;
+            // The definite inner container contains one shortest-form NULL (05 00).
+            const auto budget =
+                framing == form::definite ? std::optional<logical_size>{2} : std::nullopt;
+            code = writer.write(item, framing, budget);
+        } else {
+            code = writer.write(item);
         }
-        if (writer.write(item, content_size) != result::ok) {
+        if (code != result::ok) {
             return 1;
         }
     }
     return code != result::end || writer.finish() != result::ok ||
-           !std::equal(std::begin(output), std::end(output), unbind);
+           !std::equal(std::begin(output), std::end(output), wire);
 }

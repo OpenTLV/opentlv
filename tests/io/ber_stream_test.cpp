@@ -50,6 +50,41 @@ TEST(BerStream, FlatResumesAtEveryByteAndPublishesExactRanges)
     EXPECT_EQ(result::depth, descriptor.decode({wire, sizeof wire}, item));
 }
 
+TEST(BerStream, RestartsDeepIndefiniteScanAfterDepthFailure)
+{
+    constexpr std::size_t depth = 4096;
+    std::vector<uint8_t> wire(depth * 4, 0);
+    for (std::size_t i = 0; i < depth; ++i) {
+        wire[2 * i] = 0x30;
+        wire[2 * i + 1] = 0x80;
+    }
+    std::vector<read_frame> frames(depth);
+    auto limits = opentlv_ber_default_limits();
+    format descriptor;
+    format_reader reader;
+    decoded item{};
+    item.framing.extent = 99;
+    for (const bool limit_policy : {true, false}) {
+        limits.max_depth = limit_policy ? depth - 1 : depth;
+        ASSERT_EQ(result::ok, descriptor.init_ber(limits));
+        ASSERT_EQ(result::ok, reader.init(descriptor, {wire.data(), wire.size()}, frames.data(),
+                                          limit_policy ? depth : depth - 1));
+        for (int attempt = 0; attempt < 2; ++attempt) {
+            ASSERT_EQ(result::depth, reader.next(item));
+            EXPECT_EQ(0u, reader.position());
+            EXPECT_EQ(99u, item.framing.extent);
+        }
+    }
+    ASSERT_EQ(result::ok,
+              reader.init(descriptor, {wire.data(), wire.size() - 1}, frames.data(), depth));
+    ASSERT_EQ(result::truncated, reader.next(item));
+    EXPECT_EQ(0u, reader.position());
+    ASSERT_EQ(result::ok, reader.extend(wire.size()));
+    ASSERT_EQ(result::ok, reader.next(item));
+    EXPECT_EQ(wire.size(), item.framing.extent);
+    EXPECT_EQ(result::end, reader.next(item));
+}
+
 TEST(BerStream, SkipValidatesMixedDescendantsBeforeCommitting)
 {
     const std::uint8_t wire[] = {0x30, 8, 0x30, 0x80, 0x30, 0, 4, 0, 0, 0, 5, 0};

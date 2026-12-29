@@ -9,6 +9,10 @@
 
 /* Input and workspace construction are outside the timed section. Every call
  * traverses exactly one root and checks the published extent. */
+#ifdef OPENTLV_BENCH_TRACE_LOADS
+#include "ber_scan_trace.h"
+#endif
+
 enum layout { definite, indefinite, alternating };
 enum traversal { flat, tree, skip };
 
@@ -19,7 +23,10 @@ static int is_indefinite(enum layout layout, size_t level)
 
 static size_t make_input(uint8_t *wire, size_t children, size_t depth, enum layout layout)
 {
-    size_t sizes[128];
+    size_t *sizes = calloc(depth, sizeof(*sizes));
+    if (!sizes) {
+        abort();
+    }
     size_t extent = children * 2;
     for (size_t i = depth; i; --i) {
         sizes[i - 1] = extent;
@@ -50,6 +57,7 @@ static size_t make_input(uint8_t *wire, size_t children, size_t depth, enum layo
     while (pos < extent) {
         wire[pos++] = 0;
     }
+    free(sizes);
     return extent;
 }
 
@@ -132,11 +140,22 @@ static void run(size_t children, size_t depth, enum layout layout)
     if (opentlv_format_init_ber(&format, &limits) != OPENTLV_OK) {
         abort();
     }
+#ifndef OPENTLV_BENCH_TRACE_LOADS
     const size_t repeats = 100000 / size + 1;
+#endif
     for (int op = flat; op <= skip; ++op) {
         for (size_t f = 0; f < 3; ++f) {
             size_t calls = 0;
             const size_t fragment = fragments[f] < size ? fragments[f] : size;
+#ifdef OPENTLV_BENCH_TRACE_LOADS
+            stack_anchor = (uintptr_t)&calls;
+            ber_trace_start(wire, size);
+            calls = traverse(&format, wire, size, depth, fragment, (enum traversal)op, frames,
+                             scratch, children);
+            printf("%s,%s,%zu,%zu,%zu,%zu,%zu,", layouts[layout], operations[op], size, depth,
+                   fragment, calls, depth * sizeof(*scratch) * (op == skip ? 2 : 1));
+            ber_trace_finish();
+#else
             const clock_t start = clock();
             for (size_t r = 0; r < repeats; ++r) {
                 calls = traverse(&format, wire, size, depth, fragment, (enum traversal)op, frames,
@@ -148,6 +167,7 @@ static void run(size_t children, size_t depth, enum layout layout)
             const size_t workspace = depth * sizeof(*scratch) * (op == skip ? 2 : 1);
             printf("%s,%s,%zu,%zu,%zu,%zu,%zu,%zu,%.2f\n", layouts[layout], operations[op], size,
                    depth, fragment, calls, cursor, workspace, ns / repeats / size);
+#endif
         }
     }
     free(scratch);
@@ -158,8 +178,14 @@ static void run(size_t children, size_t depth, enum layout layout)
 int main(void)
 {
     const size_t widths[] = {1, 256, 4096};
+#ifdef OPENTLV_BENCH_TRACE_LOADS
+    const size_t depths[] = {1, 8, 128, 4096};
+    puts("form,operation,bytes,depth,fragment,calls,workspace_bytes,distinct_bytes,reread_bytes,"
+         "stack_sample_bytes");
+#else
     const size_t depths[] = {1, 8, 32, 128};
     puts("form,operation,bytes,depth,fragment,calls,cursor_bytes,workspace_bytes,ns_per_byte");
+#endif
     for (size_t w = 0; w < 3; ++w) {
         for (size_t d = 0; d < 4; ++d) {
             for (int layout = definite; layout <= alternating; ++layout) {

@@ -1,7 +1,7 @@
 # Bounded definite-length BER
 
 This page describes the released v0.3.0 implementation. For current headers, see [BER reading](ber-reading.md). The
-[v0.4.0 contract proposal](ber-v0.4.md) defines its replacement.
+[v0.4.0 contract](ber-v0.4.md) defines its replacement.
 
 Link `OpenTLV::ber` and initialize an `opentlv_format_t` with
 `opentlv_format_init_ber(&format)` from `<opentlv/core/formats/ber.h>`.
@@ -24,11 +24,10 @@ LDAP protocol validation are outside the profile.
 
 ## Reading and writing
 
-The C99 example reads two adjacent roots, including private tag 128
-(`DF 81 00 01 AA`), and copies their bytes through flat IO. The C++17
-example traverses the LDAP Unbind envelope `30 05 02 01 01 42 00` and
-relays both children through a measured Tree Writer. [C99 example](../examples/ber.c),
-[C++17 example](../examples/ber.cpp).
+The released examples exercise definite flat IO and a measured tree relay.
+See the [C99 example](https://github.com/OpenTLV/opentlv/blob/v0.3.0/examples/ber.c)
+and [C++17 example](https://github.com/OpenTLV/opentlv/blob/v0.3.0/examples/ber.cpp)
+at the matching release tag.
 
 Tree Reader validates a complete parent's own framing before publishing
 BEGIN. Descending validates its children. Skip proceeds directly to END.

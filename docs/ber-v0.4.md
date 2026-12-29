@@ -1,9 +1,8 @@
 # BER-TLV v0.4.0 public contract
 
-**Status: proposed for review in [#254](https://github.com/OpenTLV/opentlv/issues/254).**
-This is the implementation target for Core, IO and Document. The installed
+This reference describes Core, IO and Document in the v0.4.0 candidate. The released
 v0.3.0 package implements the [bounded BER profile](ber.md). See the
-[migration guide](ber-migration.md) and [validation baseline](ber-baseline.md).
+[migration guide](ber-migration.md) and [candidate verification report](release-verification-v0.4.0.md).
 
 ## Fields
 
@@ -117,12 +116,12 @@ only format selection step in either interface.
 
 | C99 entry point / C++17 operation | v0.4.0 inputs and outputs |
 | --- | --- |
-| `opentlv_format_decode` / `format::decode`; `opentlv_format_reader_next` / `format_reader::next` | One-shot decode takes input and scan workspace. Cursor init binds that workspace and input. Both publish a complete decoded item and optional diagnostic. |
-| `opentlv_format_tree_reader_next`, `opentlv_format_tree_reader_skip` / `format_tree_reader::next`, `skip` | Bind traversal frames and separate continuation storage at init. Next publishes one event. Skip accepts an optional diagnostic. |
+| `opentlv_format_decode_with_workspace` / `format::decode`; `opentlv_format_reader_next` / `format_reader::next` | One-shot decode takes input and scan workspace. Cursor init binds that workspace and input. Both publish a complete decoded item and optional diagnostic. |
+| `opentlv_format_tree_reader_next`, `opentlv_format_tree_reader_skip_diagnostic` / `format_tree_reader::next`, `skip` | Bind traversal frames and separate continuation storage at init. Next publishes one event. Skip accepts an optional diagnostic. |
 | `opentlv_format_reader_extend`, `opentlv_format_tree_reader_extend` / reader `extend` | Take a new readable byte count at the bound base, including the complete old prefix. A decrease is invalid. Retry the pending `next` or `skip` after extension. |
-| `opentlv_format_measure` / `format::measure` | Add the per-element form to the tag, kind and logical content count. Return prefix/value/trailer measurement. |
-| `opentlv_format_measure_checked`, `opentlv_format_encode` / `format::measure_checked`, `encode` | Take element, optional kind, form and scan workspace. Checked measure returns total logical extent. Encode adds a mutable destination and native written count. Both accept a diagnostic. |
-| `opentlv_format_writer_write`, `opentlv_format_tree_writer_write` / writer `write` | Flat write takes element and form with scan workspace bound at init. Tree write takes event, form and optional content budget on BEGIN. For END, use the saved form. Writer `extend` operations take the new capacity at the bound base. |
+| `opentlv_format_measure_form` / `format::measure` | Add the per-element form to the tag, kind and logical content count. Return prefix/value/trailer measurement. |
+| `opentlv_format_measure_checked`, `opentlv_format_encode_form` / `format::measure_checked`, `encode` | Take element, optional kind, form and scan workspace. Checked measure returns total logical extent. Encode adds a mutable destination and native written count. Both accept a diagnostic. |
+| `opentlv_format_writer_write_form`, `opentlv_format_tree_writer_write_form` / writer `write` | Flat write takes element and form with scan workspace bound at init. Tree write takes event, form and optional content budget on BEGIN. For END, use the saved form. Writer `extend` operations take the new capacity at the bound base. |
 | `opentlv_document_node_form`, `opentlv_document_set_form` / `document::node_form`, `set_form` | Query the node's form or set a constructed node's form. Primitive nodes always report definite. A request to set indefinite on a primitive returns INVALID_ARG. Generic parse, measure and encode use this metadata for either a forest or a subtree. |
 
 Use the C form values `OPENTLV_FORM_DEFINITE` and `OPENTLV_FORM_INDEFINITE`

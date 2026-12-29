@@ -17,7 +17,7 @@ The optional `OpenTLV::ber` library links Core and exports
 The [BER signature inventory](../tests/abi/ber-functions.inc) covers the initializer,
 default limits and seven field operations. Its descriptor uses the existing Format record.
 The installed C99 and C++17 examples exercise the static and shared targets.
-[BER profile](ber.md)
+[BER framing](ber-v0.4.md)
 
 Generic Document adds eleven exported C functions in the existing Document
 headers. Its new options, source observation and scratch records have their
@@ -218,7 +218,7 @@ their normal packing and calling conventions. C++17 checks cover source
 compatibility when consumers recompile the inline wrappers. Review additions
 inside existing headers separately, since the listed signatures can still
 compile alongside a new declaration. The package consumers request version
-`0.3.0 EXACT`. Testing a later package version
+`0.4.0 EXACT`. Testing a later package version
 requires selecting that version in the consumer harness. The symbol audit
 covers ELF and PE/COFF. The wire vectors cover both byte orders on the
 tested hosts.
