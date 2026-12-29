@@ -7,6 +7,19 @@ and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-29
+
+### Added
+
+- C99 and C++17 callers can use a custom wire format for flat and nested IO and for Document import, editing, measurement and encoding. The existing Fixed TLV entry points remain available. (#205)
+- The new `OpenTLV::ber` target supports a [bounded definite-length BER profile](docs/ber.md) with tag numbers up to 16383 and value lengths up to 65535 octets. Link `OpenTLV::format_io` for the compiled generic cursors. (#210)
+
+### Changed
+
+- Promote `0.3.0-rc.1` to stable with the same library sources and public headers. (#251)
+- Shared-library deployments that use Document must also install the compiled format IO library. Existing v0.2.0 shared-library consumers passed the [binary compatibility checks](docs/release-verification-v0.3.0.md#released-binaries-against-the-implementation). (#212)
+- Document retains wire-format identifiers and framing. In the measured Fixed TLV workload that parses 64 flat roots, instructions increased by 8.6% and peak requested storage by 23.0%. Allocation requests stayed at 65. [Performance comparison](docs/release-verification-v0.3.0.md#performance-and-interoperability) (#212)
+
 ## [0.3.0-rc.1] - 2026-12-28
 
 ### Fixed
@@ -148,7 +161,8 @@ and this project adheres to Semantic Versioning.
 - Added the public `<opentlv/tlv.h>` header and documented the C99 and C++11 API conventions for the Fixed TLV Foundation. (#4)
 - Documented how to contribute, report vulnerabilities privately, and merge changes under the repository's branch protections. (#1)
 
-[Unreleased]: https://github.com/OpenTLV/opentlv/compare/v0.3.0-rc.1...HEAD
+[Unreleased]: https://github.com/OpenTLV/opentlv/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/OpenTLV/opentlv/compare/v0.3.0-rc.1...v0.3.0
 [0.3.0-rc.1]: https://github.com/OpenTLV/opentlv/compare/v0.2.0...v0.3.0-rc.1
 [0.2.0]: https://github.com/OpenTLV/opentlv/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/OpenTLV/opentlv/compare/v0.1.0-rc.1...v0.1.0

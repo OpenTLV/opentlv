@@ -1,10 +1,10 @@
 # OpenTLV release artifacts
 
-## Artifact matrix for v0.3.0-rc.1
+## Artifact matrix for v0.3.0
 
 | Distribution | Filename | Contents | Target |
 | --- | --- | --- | --- |
-| Source | `opentlv-0.3.0-rc.1-source.tar.gz` | Core, IO, generic Format IO, Document and bounded BER source, public C99 and C++17 headers, CMake project, examples, tests, documentation and MIT license | One archive for all [tested compiler and architecture combinations](testing.md#compiler-and-architecture-matrix) |
+| Source | `opentlv-0.3.0-source.tar.gz` | Core, IO, generic Format IO, Document and bounded BER source, public C99 and C++17 headers, CMake project, examples, tests, documentation and MIT license | One archive for all [tested compiler and architecture combinations](testing.md#compiler-and-architecture-matrix) |
 
 Each GitHub Release also carries `SHA256SUMS`, which lists the archive's
 SHA-256 digest in `sha256sum` format, and has a build provenance
@@ -12,9 +12,9 @@ attestation for the archive. [Verify a downloaded release](#verify-a-downloaded-
 before building it. The **Source code** archives that GitHub adds to every
 Release are not release artifacts and are not covered by these checks.
 
-The candidate uses a single source distribution. Build static or shared libraries using CMake
+OpenTLV uses a single source distribution. Build static or shared libraries using CMake
 3.15 or newer and a C99 compiler. The default build works offline. Extract
-the archive, change to `opentlv-0.3.0-rc.1/` and follow the
+the archive, change to `opentlv-0.3.0/` and follow the
 [build and install instructions](../README.md#build-and-install).
 
 The archive contains the commit's tracked files, including `include/opentlv/`,
@@ -27,12 +27,12 @@ package exports `OpenTLV::core`, `OpenTLV::io`, `OpenTLV::format_io`,
 ## Build the archive
 
 In a clean checkout of the candidate, use Git and Python 3.8 or newer to package
-the reviewed commit. The following Bash commands build the RC archive,
+the reviewed commit. The following Bash commands build the source archive,
 list its contents and print the commit ID stored in its tar header.
 
 ```bash
 candidate=$(git rev-parse HEAD)
-version=0.3.0-rc.1
+version=0.3.0
 output=build/release/dist
 python3 -B scripts/package_source.py --ref "$candidate" --version "$version" --output-dir "$output"
 archive="$output/opentlv-$version-source.tar.gz"
@@ -41,7 +41,7 @@ gzip -dc "$archive" | git get-tar-commit-id
 ```
 
 The default version comes from the candidate's CMake project. Pass the full
-prerelease version when building or checking the RC. Its numeric version
+prerelease version when building or checking a release candidate. Its numeric version
 must match CMake. The filename and root preserve any
 SemVer prerelease or build identifiers. Compare the printed commit ID with
 the full candidate SHA recorded for the [Full CI run](quality.md#full-ci-and-release-evidence).
@@ -120,7 +120,7 @@ this and the later blocks in one Bash session.
 
 ```bash
 set -o pipefail
-version=0.3.0-rc.1
+version=0.3.0
 archive="opentlv-$version-source.tar.gz"
 sha256sum --check --strict SHA256SUMS
 export GNUPGHOME="$(mktemp -d)"
