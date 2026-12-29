@@ -1,5 +1,8 @@
 # Bounded definite-length BER
 
+This page describes the v0.3.0 implementation. The
+[v0.4.0 contract proposal](ber-v0.4.md) defines its replacement.
+
 Link `OpenTLV::ber` and initialize an `opentlv_format_t` with
 `opentlv_format_init_ber(&format)` from `<opentlv/core/formats/ber.h>`.
 In C++17, include `<opentlv/core/format.hpp>` and call
