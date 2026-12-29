@@ -1,43 +1,51 @@
 # Library architecture and public C API
 
-The [Fixed TLV Foundation](https://github.com/OpenTLV/opentlv/issues/3)
-defines a C99 interface for C and C++17 callers. Include `<opentlv/tlv.h>`
-to use the fixed TLV data model, reader, writer, and public compiler macros.
-The [C++ API conventions](cpp-api.md) define the C++17 header layout and
-the contracts for wrappers around Core and IO.
+OpenTLV provides C99 interfaces and [C++17 wrappers](cpp-api.md) for Fixed TLV,
+BER-TLV and custom wire formats. Include `<opentlv/tlv.h>` or
+`<opentlv/tlv.hpp>` for Core and IO. Include the
+[Document headers](document.md) when you need an owned, editable tree.
 
 ## Modules and dependencies
 
-Core owns format-independent representations, wire-format rules and shared
-result codes. IO depends on Core. Core can be used on its own. The fixed
-format defines how to encode an element and determine its extent in a
-buffer. The reader and writer use those rules and manage their own cursors.
-Protocol-specific interpretation stays outside both modules.
-The [generic format API](format-core.md) validates bounded framing and measured emission in Core. A caller can use it without linking IO or Document.
+**Core** defines borrowed byte views, framing operations and shared result
+codes. A [format descriptor](format-core.md) tells Core how to decode one
+element, classify its identifier, measure its size or emit its framing,
+according to the capabilities the format declares.
 
-The [BER adapter](ber-v0.4.md#fields) uses a private Variable field layer for
-escaped identifiers and definite counts. Variable scans raw widths, checks
-integer conversion and emits measured groups. BER supplies the wire settings,
-class and kind interpretation, reserved identifiers and diagnostics. The
-standalone reader accepts padded counts with up to 126 count octets. The
-bounded element descriptor selects shortest form and at most two count octets.
+- [Fixed TLV](fixed-tlv.md) uses configured tag and length widths. A caller
+  supplies a classifier for structural traversal.
+- The [BER adapter](ber-v0.4.md#fields) in `OpenTLV::ber` reads the kind
+  from the identifier. Private field helpers handle variable-width identifiers
+  and definite counts. The descriptor copies the caller's inclusive limits
+  on identifier octets, content octets per element and nesting depth.
+  The released [v0.3.0 profile](ber.md) required shortest definite lengths
+  with at most two count octets. In the v0.4.0 candidate, the
+  [reader](ber-reading.md) accepts padded definite counts of up to 126 octets
+  when their value fits in 64 bits and meets the configured content limit.
+  The [writer](ber-writing.md) emits the shortest definite length.
+  Each constructed element can use a definite length or an indefinite length
+  closed by an end-of-contents marker. Primitive elements require definite
+  lengths. See the [migration guide](ber-migration.md) for caller changes.
+- A [custom descriptor](format-core.md#custom-operations) borrows its
+  operation table and context. Keep both alive at stable addresses through
+  the last use by a cursor or Document.
 
-Core also defines the tag classification, structural events and traversal
-frames that nested readers and writers share. See the
-[structural contracts](structural-io.md). The IO Tree Reader frames nested
-elements with the flat reader and adds only classification and a
-caller-owned workspace. The IO Tree Writer appends with the flat writer and
-adds classification, length backpatching and the same kind of workspace.
+**IO** uses the descriptor to advance a flat cursor by one complete element
+or to read and write [structural events](structural-io.md#generic-format-cursors)
+with caller-owned frames. A flat BER reader can skip a definite value by its
+length and needs scan frames to find the end of an indefinite value. A tree
+reader enters each container. For BER, the tree writer takes an exact content
+size when opening a definite container and can open an indefinite container
+before its size is known.
 
-Document is a separate module for owned, editable trees of nodes. Its
-headers live under `opentlv/document/` and its functions use
-`OPENTLV_DOCUMENT_API`. Document depends on Core. Its
-[wire import](document-import.md) reads with the IO Tree Reader, and its
-[encoding](document-encode.md) writes with the IO Tree Writer, so the
-Document library also links IO. Generic import and encoding use the compiled
-cursors in `OpenTLV::format_io`, which depends on Core. Core and IO never depend on Document, and
-the C umbrella header does not include it.
-See the [Document contracts](document.md).
+**Document** owns the identifiers, primitive payloads and tree structure. It
+uses its [home format](document.md#home-format-and-editing) to track the
+encoded size as nodes change.
+[Import](document-import.md) reads structural events through IO and retains
+the form of each BER container. [Encoding](document-encode.md) uses a tree
+writer for the home format or a supported destination format. The
+`OpenTLV::document` target links Core, IO and the compiled generic cursors
+in `OpenTLV::format_io`. Core can also be used on its own.
 
 Core defines the result codes, their categories and messages, and the
 `opentlv_diagnostic_t` record. Validators can report a result without IO.
@@ -127,7 +135,7 @@ callers is separate from the C storage contract and is documented in
   empty value. Keep the input alive, unchanged and at the same address while
   using any reader or returned view. Each reader stores its format and position
   by value. A view stays valid after the reader advances or goes out of scope.
-  Copied readers advance independently. Reinitializing one binds it to a new
+  Copied Fixed readers advance independently. Reinitializing one binds it to a new
   stream while its copies and earlier views still refer to the original input.
 - **Writers.** A writer stores its format by value and borrows a fixed-capacity
   buffer. Keep the buffer at the same address and writable through the last
