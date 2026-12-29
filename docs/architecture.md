@@ -131,8 +131,9 @@ cmake -S . -B ../opentlv-composition -DCMAKE_BUILD_TYPE=Release "-DOPENTLV_AMALG
 cmake --build ../opentlv-composition --config Release --target opentlv_amalgamation
 ```
 
-The explicit target writes `amalgamation/Release/opentlv-amalgamation.json`
-under the build directory. The subdirectory follows the selected configuration.
+The target writes `opentlv.h`, `opentlv.c` and `opentlv-amalgamation.json`
+under `amalgamation/Release/` in the build directory. The subdirectory follows
+the selected configuration.
 A single-configuration build with an empty build type writes directly under
 `amalgamation/`. Generation uses CMake and reads the checkout's full Git
 commit at build time. For an extracted source tree, supply its full commit
@@ -155,9 +156,25 @@ both dependency arrays from every requested module and compare the visited
 set with `resolved`.
 
 The target checks literal project includes in conditional branches and the
-declared visibility of cross-module dependencies. It replaces the manifest
-only after validation succeeds. The standard build and installation do not
+declared visibility of cross-module dependencies. It publishes the C pair
+and manifest after validation succeeds. The standard build and installation do not
 invoke this target.
+
+### Compile the standalone C99 pair
+
+Copy the C pair beside the application. Include `"opentlv.h"` in each
+consumer and compile `opentlv.c` once. For example, with the default static
+configuration, a C99 compiler can build a single-file application with
+`cc -std=c99 app.c opentlv.c -o app`.
+
+The header exposes the requested modules and their public dependencies.
+The implementation includes the private dependencies needed to link them.
+For example, selecting `document` compiles the IO cursors used to import and
+encode a tree. Add `io` or `format_io` to the selection to call those cursors
+directly. The generator expands project includes at their use sites, keeps
+standard includes and source notices, and embeds the MIT license in both
+files. The pair carries the selected targets' build and interface definitions,
+including their visibility annotations for a configured shared build.
 
 ## Public and private interfaces
 

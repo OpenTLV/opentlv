@@ -12,7 +12,7 @@
 #define OPENTLV_DETAIL_IO_INLINE inline
 extern "C" {
 #else
-#define OPENTLV_DETAIL_IO_INLINE static inline
+#define OPENTLV_DETAIL_IO_INLINE OPENTLV_MAYBE_UNUSED static inline
 #endif
 
 OPENTLV_DETAIL_IO_INLINE const void *opentlv_detail_format_context(const opentlv_format_t *format)

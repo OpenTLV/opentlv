@@ -8,6 +8,8 @@ import subprocess
 import sys
 import tempfile
 
+from check_pair import check_pair
+
 
 ROOT = Path(__file__).resolve().parents[2]
 REVISION = "1234567890abcdef" * 2 + "12345678"
@@ -31,6 +33,7 @@ def run(args, error=None):
 def copy_sources(dest, newline):
     for directory in ("src", "include", "cmake"):
         shutil.copytree(ROOT / directory, dest / directory)
+    shutil.copyfile(ROOT / "LICENSE", dest / "LICENSE")
     shutil.copyfile(ROOT / "CMakeLists.txt", dest / "CMakeLists.txt")
     for path in dest.rglob("*"):
         if path.is_file():
@@ -94,22 +97,31 @@ def check(cmake, options, work):
         configure(cmake, source, build, selection, options)
         path = generate(cmake, build)
         requested = ({s.split("::")[-1] for s in selection.split(";")} if selection else set(MODULES))
+        check_pair(cmake, path, work, options)
+        expected_pair = [path.with_name(f).read_bytes() for f in ("opentlv.h", "opentlv.c")]
         expected_bytes = verify(path, source, build, requested, resolved)
 
     other, second = work / "CRLF source", work / "second build"
     copy_sources(other, b"\r\n")
     configure(cmake, other, second, "ber;format_io", options)
-    assert generate(cmake, second).read_bytes() == expected_bytes
+    second_path = generate(cmake, second)
+    assert second_path.read_bytes() == expected_bytes
+    assert [second_path.with_name(f).read_bytes() for f in ("opentlv.h", "opentlv.c")] == expected_pair
+
+    configure(cmake, other, second, "", [*options, "-DBUILD_SHARED_LIBS=ON"])
+    check_pair(cmake, generate(cmake, second), work, options)
 
     header = source / "include/opentlv/core/format.h"
     saved = header.read_bytes()
     for directive, diagnostic in [
+        (b'#include <external.h>', "not a standard C99 header"),
         (b'#include <opentlv/absent.h>', "unresolved project include"),
         (b'// /*\n#include <opentlv/absent.h>\n// */', "unresolved project include"),
         (b'#include "opentlv/core/formats/ber.h"', "undeclared dependency"),
     ]:
         header.write_bytes(saved + b"\n" + directive + b"\n")
         generate(cmake, build, diagnostic)
+        assert [path.with_name(f).read_bytes() for f in ("opentlv.h", "opentlv.c")] == expected_pair
         assert path.read_bytes() == expected_bytes
     header.unlink()
     generate(cmake, build, "Missing or out-of-tree input")
@@ -134,6 +146,7 @@ add_custom_command(OUTPUT "${header}"
     COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_CURRENT_SOURCE_DIR}/seed.h" "${header}"
     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/seed.h" VERBATIM)
 set_property(TARGET opentlv_core APPEND PROPERTY OPENTLV_PUBLIC_HEADERS "${header}")
+target_compile_definitions(opentlv_core PUBLIC TEST_COMPOSITION_VALUE=17)
 ''')
     (source / "seed.h").write_bytes(b'''/* configured header */
 #ifdef __cplusplus
@@ -142,10 +155,22 @@ static const char message[] = R"example(
 )example";
 #endif
 ''')
+    # Exercise logical directive offsets after a raw literal. Both the
+    # continuation in ordinary C text and the trailing comment must survive.
+    continuation = b"\\\n"
+    with (source / "seed.h").open("ab") as seed:
+        seed.write(b"#define TEST_SUM (1 + " + continuation + b"2)\n")
+        seed.write(b'#inc' + continuation + b'lude /* split */ "opentlv/core/size.h" /* after */\n')
     configure(cmake, source, build, "core", [*options, "-DBUILD_SHARED_LIBS=ON"])
     manifest_path = generate(cmake, build)
     verify(manifest_path, source, build, {"core"}, ["core"])
     manifest = json.loads(manifest_path.read_bytes())
+    header = manifest_path.with_name("opentlv.h").read_bytes()
+    assert b"#define TEST_SUM (1 + " + continuation + b"2)" in header
+    assert b"/* after */" in header and b"/* split */" not in header
+    assert b'#include <opentlv/literal.h>\n)example"' in header
+    for name in ("opentlv.h", "opentlv.c"):
+        assert b"#define TEST_COMPOSITION_VALUE 17" in manifest_path.with_name(name).read_bytes()
     assert manifest["options"]["build_shared_libs"]
     assert any(i["path"] == "include/generated.h" and i["origin"] == "build" for i in manifest["inputs"])
 

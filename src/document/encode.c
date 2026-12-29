@@ -24,14 +24,6 @@ typedef struct walk {
     opentlv_kind_t kind;           /* The stored kind of the node being written. */
 } walk_t;
 
-/* The writer's classifier: the kind stored with the node being written. */
-static opentlv_result_t stored_kind(void *context, const opentlv_tag_t *tag, opentlv_kind_t *kind)
-{
-    (void)tag;
-    *kind = *(const opentlv_kind_t *)context;
-    return OPENTLV_OK;
-}
-
 OPENTLV_NODISCARD static opentlv_event_kind_t opening(const opentlv_document_node_t *node)
 {
     return node->kind == OPENTLV_KIND_CONSTRUCTED ? OPENTLV_EVENT_KIND_BEGIN
@@ -220,7 +212,7 @@ opentlv_result_t opentlv_document_encode(const opentlv_document_t *document,
     const opentlv_document_node_t *root = node ? node : document->first;
     const int all = !node;
     walk_t walk = {NULL, frame_capacity, 0, OPENTLV_KIND_PRIMITIVE};
-    const opentlv_classifier_t classifier = {stored_kind, &walk.kind};
+    const opentlv_classifier_t classifier = {opentlv_document_stored_kind, &walk.kind};
     opentlv_tree_writer_t writer;
     /* Every argument that initialization checks has been validated. */
     result = opentlv_tree_writer_init(&writer, data, capacity, format, &classifier, frames,

@@ -368,7 +368,7 @@ opentlv_format_writer_write_form(opentlv_format_writer_t *writer, const opentlv_
     if (writer->pos > writer->capacity) {
         return opentlv_detail_report(diag, OPENTLV_ERR_INVALID_ARG);
     }
-    size_t written;
+    size_t written = 0;
     uint8_t *dest = writer->data ? writer->data + writer->pos : NULL;
     const opentlv_result_t code = opentlv_format_encode_form(
         &writer->format, element, NULL, form, writer->scratch, writer->scratch_capacity, dest,

@@ -227,13 +227,6 @@ opentlv_result_t opentlv_document_measure_format(const opentlv_document_t *docum
     return prepare(document, node, format, workspace ? workspace : &empty_workspace, 0, size);
 }
 
-static opentlv_result_t stored_kind(void *context, const opentlv_tag_t *tag, opentlv_kind_t *kind)
-{
-    (void)tag;
-    *kind = *(const opentlv_kind_t *)context;
-    return OPENTLV_OK;
-}
-
 opentlv_result_t opentlv_document_encode_format(const opentlv_document_t *document,
                                                 const opentlv_document_node_t *selected,
                                                 const opentlv_format_t *format,
@@ -256,7 +249,7 @@ opentlv_result_t opentlv_document_encode_format(const opentlv_document_t *docume
     const int home = is_home(&document->home, format);
     opentlv_format_tree_writer_t writer;
     opentlv_kind_t role;
-    const opentlv_classifier_t policy = {stored_kind, &role};
+    const opentlv_classifier_t policy = {opentlv_document_stored_kind, &role};
     result =
         opentlv_format_tree_writer_init(&writer, data, capacity, format ? format : &document->home,
                                         &policy, work->write_frames, work->write_capacity);
