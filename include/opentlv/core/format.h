@@ -130,6 +130,9 @@ typedef struct opentlv_stream_ops {
     opentlv_result_t (*header)(const opentlv_read_limits_t *, const uint8_t *, size_t,
                                opentlv_header_t *, opentlv_format_diagnostic_t *);
     opentlv_result_t (*trailer)(const uint8_t *, size_t, size_t *, opentlv_format_diagnostic_t *);
+    opentlv_format_measure_fn_t measure_indefinite;
+    void (*write_prefix)(const opentlv_tag_t *, const opentlv_measurement_t *, uint8_t *);
+    void (*write_trailer)(uint8_t *);
 } opentlv_stream_ops_t;
 
 typedef struct opentlv_scan {
@@ -187,6 +190,23 @@ OPENTLV_NODISCARD OPENTLV_CORE_API opentlv_result_t opentlv_format_classify(
 OPENTLV_NODISCARD OPENTLV_CORE_API opentlv_result_t opentlv_format_measure(
     const opentlv_format_t *format, const opentlv_tag_t *tag, opentlv_size_t value,
     const opentlv_kind_t *kind, opentlv_measurement_t *measurement);
+
+/** A null form selects definite. Logical measurement needs no payload storage. */
+OPENTLV_NODISCARD OPENTLV_CORE_API opentlv_result_t opentlv_format_measure_form(
+    const opentlv_format_t *format, const opentlv_tag_t *tag, opentlv_size_t value,
+    const opentlv_kind_t *kind, const opentlv_form_t *form, opentlv_measurement_t *measurement);
+
+/** Validate encoded constructed children before publishing the total. Scratch
+ * holds one frame per nested child container. Only scratch may change on error. */
+OPENTLV_NODISCARD OPENTLV_CORE_API opentlv_result_t opentlv_format_measure_checked(
+    const opentlv_format_t *format, const opentlv_element_t *element, const opentlv_kind_t *kind,
+    const opentlv_form_t *form, opentlv_read_frame_t *scratch, size_t capacity,
+    opentlv_size_t *total, opentlv_format_diagnostic_t *diag);
+
+OPENTLV_NODISCARD OPENTLV_CORE_API opentlv_result_t opentlv_format_encode_form(
+    const opentlv_format_t *format, const opentlv_element_t *element, const opentlv_kind_t *kind,
+    const opentlv_form_t *form, opentlv_read_frame_t *scratch, size_t scratch_capacity,
+    uint8_t *output, size_t capacity, size_t *written, opentlv_format_diagnostic_t *diag);
 
 /** Measure, emit framing and copy the payload once. Source, destination,
  * outputs and context must be disjoint. Short output publishes the required

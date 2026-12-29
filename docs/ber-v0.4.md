@@ -158,6 +158,9 @@ partial primitive delivery.
 
 ## Writing and preflight
 
+See [Writing BER elements](ber-writing.md) for the implemented C99 and C++17
+entry points, workspace requirements and measured copy counts.
+
 Generic write options select `definite` (default) or `indefinite` per
 constructed element. A separate optional child-byte budget on BEGIN gives
 an exact encoded content size. C passes a form enum and a nullable pointer

@@ -13,6 +13,11 @@
 #endif
 /* The compiled entry points have distinct C symbols so header-defined C++
  * functions in another translation unit cannot interpose on these calls. */
+#define opentlv_format_writer_init_workspace opentlv_linked_format_writer_init_workspace
+#define opentlv_format_writer_write_form opentlv_linked_format_writer_write_form
+#define opentlv_format_tree_writer_write_form opentlv_linked_format_tree_writer_write_form
+#define opentlv_format_writer_extend opentlv_linked_format_writer_extend
+#define opentlv_format_tree_writer_extend opentlv_linked_format_tree_writer_extend
 #define opentlv_format_reader_init_workspace opentlv_linked_format_reader_init_workspace
 #define opentlv_format_tree_reader_init_workspace opentlv_linked_format_tree_reader_init_workspace
 #define opentlv_format_reader_extend opentlv_linked_format_reader_extend
@@ -59,6 +64,8 @@ typedef struct opentlv_format_writer {
     size_t capacity;
     size_t pos;
     opentlv_format_t format;
+    opentlv_read_frame_t *scratch;
+    size_t scratch_capacity;
 } opentlv_format_writer_t;
 
 typedef struct opentlv_format_tree_reader {
@@ -79,6 +86,20 @@ typedef struct opentlv_format_tree_writer {
     size_t capacity;
     size_t depth;
 } opentlv_format_tree_writer_t;
+
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t opentlv_format_writer_init_workspace(
+    opentlv_format_writer_t *writer, uint8_t *data, size_t capacity, const opentlv_format_t *format,
+    opentlv_read_frame_t *scratch, size_t scratch_capacity);
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t
+opentlv_format_writer_write_form(opentlv_format_writer_t *writer, const opentlv_element_t *element,
+                                 const opentlv_form_t *form, opentlv_format_diagnostic_t *diag);
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t opentlv_format_tree_writer_write_form(
+    opentlv_format_tree_writer_t *writer, const opentlv_event_t *event, const opentlv_form_t *form,
+    const opentlv_size_t *value_size, opentlv_format_diagnostic_t *diag);
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t
+opentlv_format_writer_extend(opentlv_format_writer_t *writer, size_t capacity);
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t
+opentlv_format_tree_writer_extend(opentlv_format_tree_writer_t *writer, size_t capacity);
 
 /** Scratch is exclusive through reset. Use a separate array for each live cursor. */
 OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t opentlv_format_reader_init_workspace(

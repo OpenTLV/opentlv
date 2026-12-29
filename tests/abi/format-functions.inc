@@ -21,3 +21,14 @@ OPENTLV_ABI_FUNCTION(opentlv_result_t, opentlv_format_scan_event,
                      (const opentlv_format_t *, const uint8_t *, size_t, opentlv_scan_t *,
                       const opentlv_classifier_t *, int, opentlv_event_t *, opentlv_decoded_t *,
                       opentlv_format_diagnostic_t *))
+OPENTLV_ABI_FUNCTION(opentlv_result_t, opentlv_format_measure_form,
+                     (const opentlv_format_t *, const opentlv_tag_t *, opentlv_size_t,
+                      const opentlv_kind_t *, const opentlv_form_t *, opentlv_measurement_t *))
+OPENTLV_ABI_FUNCTION(opentlv_result_t, opentlv_format_measure_checked,
+                     (const opentlv_format_t *, const opentlv_element_t *, const opentlv_kind_t *,
+                      const opentlv_form_t *, opentlv_read_frame_t *, size_t, opentlv_size_t *,
+                      opentlv_format_diagnostic_t *))
+OPENTLV_ABI_FUNCTION(opentlv_result_t, opentlv_format_encode_form,
+                     (const opentlv_format_t *, const opentlv_element_t *, const opentlv_kind_t *,
+                      const opentlv_form_t *, opentlv_read_frame_t *, size_t, uint8_t *, size_t,
+                      size_t *, opentlv_format_diagnostic_t *))

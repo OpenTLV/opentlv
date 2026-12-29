@@ -341,24 +341,26 @@ opentlv_format_tree_reader_extend(opentlv_format_tree_reader_t *reader, size_t s
     return opentlv_format_reader_extend(reader ? &reader->input : NULL, size);
 }
 
-OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t opentlv_format_writer_init(
-    opentlv_format_writer_t *writer, uint8_t *data, size_t capacity, const opentlv_format_t *format)
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t opentlv_format_writer_init_workspace(
+    opentlv_format_writer_t *writer, uint8_t *data, size_t capacity, const opentlv_format_t *format,
+    opentlv_read_frame_t *scratch, size_t scratch_capacity)
 {
-    if (!writer || (!data && capacity)) {
+    if (!writer || (!data && capacity) || (!scratch && scratch_capacity)) {
         return OPENTLV_ERR_NULL_ARG;
     }
     const opentlv_result_t code =
         opentlv_detail_require_capability(format, OPENTLV_FORMAT_CAPABILITY_EMIT);
     if (code == OPENTLV_OK) {
-        const opentlv_format_writer_t next = {data, capacity, 0, *format};
+        const opentlv_format_writer_t next = {data,    capacity, 0,
+                                              *format, scratch,  scratch_capacity};
         *writer = next;
     }
     return code;
 }
 
 OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t
-opentlv_format_writer_write(opentlv_format_writer_t *writer, const opentlv_element_t *element,
-                            opentlv_format_diagnostic_t *diag)
+opentlv_format_writer_write_form(opentlv_format_writer_t *writer, const opentlv_element_t *element,
+                                 const opentlv_form_t *form, opentlv_format_diagnostic_t *diag)
 {
     if (!writer) {
         return opentlv_detail_report(diag, OPENTLV_ERR_NULL_ARG);
@@ -368,14 +370,47 @@ opentlv_format_writer_write(opentlv_format_writer_t *writer, const opentlv_eleme
     }
     size_t written;
     uint8_t *dest = writer->data ? writer->data + writer->pos : NULL;
-    const opentlv_result_t code = opentlv_format_encode(
-        &writer->format, element, NULL, dest, writer->capacity - writer->pos, &written, diag);
+    const opentlv_result_t code = opentlv_format_encode_form(
+        &writer->format, element, NULL, form, writer->scratch, writer->scratch_capacity, dest,
+        writer->capacity - writer->pos, &written, diag);
     if (code == OPENTLV_OK) {
         writer->pos += written;
     } else if (diag && diag->has_offset) {
         diag->offset += writer->pos;
     }
     return code;
+}
+
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t opentlv_format_writer_init(
+    opentlv_format_writer_t *writer, uint8_t *data, size_t capacity, const opentlv_format_t *format)
+{
+    return opentlv_format_writer_init_workspace(writer, data, capacity, format, NULL, 0);
+}
+
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t
+opentlv_format_writer_write(opentlv_format_writer_t *writer, const opentlv_element_t *element,
+                            opentlv_format_diagnostic_t *diag)
+{
+    return opentlv_format_writer_write_form(writer, element, NULL, diag);
+}
+
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t
+opentlv_format_writer_extend(opentlv_format_writer_t *writer, size_t capacity)
+{
+    if (!writer || (!writer->data && capacity)) {
+        return OPENTLV_ERR_NULL_ARG;
+    }
+    if (capacity < writer->capacity) {
+        return OPENTLV_ERR_INVALID_ARG;
+    }
+    writer->capacity = capacity;
+    return OPENTLV_OK;
+}
+
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t
+opentlv_format_tree_writer_extend(opentlv_format_tree_writer_t *writer, size_t capacity)
+{
+    return opentlv_format_writer_extend(writer ? &writer->output : NULL, capacity);
 }
 
 OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t opentlv_format_tree_writer_init(
@@ -390,7 +425,7 @@ OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t opentlv_format_tree
         format, OPENTLV_FORMAT_CAPABILITY_MEASURED_BEGIN, classifier);
     if (code == OPENTLV_OK) {
         const opentlv_classifier_t empty = {NULL, NULL};
-        const opentlv_format_tree_writer_t next = {{data, capacity, 0, *format},
+        const opentlv_format_tree_writer_t next = {{data, capacity, 0, *format, NULL, 0},
                                                    classifier ? *classifier : empty,
                                                    frames,
                                                    frame_capacity,
@@ -417,11 +452,22 @@ opentlv_detail_writer_state(const opentlv_format_tree_writer_t *writer)
 OPENTLV_NODISCARD OPENTLV_DETAIL_IO_INLINE opentlv_result_t
 opentlv_detail_close_frame(opentlv_format_tree_writer_t *writer)
 {
+    opentlv_format_writer_t *output = &writer->output;
     if (!writer->depth) {
-        return OPENTLV_ERR_INVALID_ARG;
+        return output->format.stream ? OPENTLV_ERR_NESTING : OPENTLV_ERR_INVALID_ARG;
     }
     const opentlv_write_frame_t *frame = &writer->frames[writer->depth - 1];
-    opentlv_format_writer_t *output = &writer->output;
+    if (output->format.stream) {
+        if (frame->measured && output->pos != frame->limit) {
+            return OPENTLV_ERR_NESTING;
+        }
+        if (frame->trailer) {
+            output->format.stream->write_trailer(output->data + output->pos);
+            output->pos += frame->trailer;
+        }
+        --writer->depth;
+        return OPENTLV_OK;
+    }
     if (frame->measured) {
         if (output->pos != frame->limit) {
             return OPENTLV_ERR_INVALID_LENGTH;
@@ -438,8 +484,8 @@ opentlv_detail_close_frame(opentlv_format_tree_writer_t *writer)
     return OPENTLV_OK;
 }
 
-OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t opentlv_format_tree_writer_write(
-    opentlv_format_tree_writer_t *writer, const opentlv_event_t *event,
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t opentlv_format_tree_writer_write_form(
+    opentlv_format_tree_writer_t *writer, const opentlv_event_t *event, const opentlv_form_t *form,
     const opentlv_size_t *value_size, opentlv_format_diagnostic_t *diag)
 {
     if (!event) {
@@ -450,7 +496,7 @@ OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t opentlv_format_tree
         return opentlv_detail_report(diag, code);
     }
     const int begin = event->kind == OPENTLV_EVENT_KIND_BEGIN;
-    if (!begin && value_size) {
+    if ((!begin && value_size) || (event->kind == OPENTLV_EVENT_KIND_END && form)) {
         return opentlv_detail_report(diag, OPENTLV_ERR_INVALID_ARG);
     }
     if (event->kind == OPENTLV_EVENT_KIND_END) {
@@ -460,7 +506,7 @@ OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t opentlv_format_tree
         return opentlv_detail_report(diag, OPENTLV_ERR_INVALID_ARG);
     }
     opentlv_format_writer_t *output = &writer->output;
-    if (begin && !value_size &&
+    if (begin && !value_size && (!form || *form == OPENTLV_FORM_DEFINITE) &&
         !(output->format.capabilities & OPENTLV_FORMAT_CAPABILITY_UNMEASURED_BEGIN)) {
         return opentlv_detail_report(diag, OPENTLV_ERR_UNSUPPORTED);
     }
@@ -468,15 +514,12 @@ OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t opentlv_format_tree
     const opentlv_kind_t role = begin ? OPENTLV_KIND_CONSTRUCTED : OPENTLV_KIND_PRIMITIVE;
     const opentlv_size_t value = begin ? (value_size ? *value_size : 0) : event->element.value.size;
     opentlv_measurement_t sizes;
-    code = opentlv_format_measure(&output->format, tag, value, &role, &sizes);
+    if (!begin && !event->element.value.data && value) {
+        return opentlv_detail_report(diag, OPENTLV_ERR_NULL_ARG);
+    }
+    code = opentlv_format_measure_form(&output->format, tag, value, &role, form, &sizes);
     if (code != OPENTLV_OK) {
         return opentlv_detail_report(diag, code);
-    }
-    if (!begin) {
-        code = opentlv_value_validate(&event->element.value);
-        if (code != OPENTLV_OK) {
-            return opentlv_detail_report(diag, code);
-        }
     }
     if (writer->classifier.classify) {
         opentlv_kind_t kind;
@@ -485,52 +528,73 @@ OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t opentlv_format_tree
             return opentlv_detail_report(diag, code != OPENTLV_OK ? code : OPENTLV_ERR_INVALID_ARG);
         }
     }
-    if (begin && writer->depth == writer->capacity) {
+    if (begin && (writer->depth == writer->capacity ||
+                  (output->format.stream && writer->depth >= output->format.limits.max_depth))) {
         return opentlv_detail_report(diag, OPENTLV_ERR_DEPTH);
     }
     const opentlv_size_t logical = sizes.prefix + value + sizes.trailer;
-#if SIZE_MAX < OPENTLV_SIZE_MAX
-    if (logical > SIZE_MAX) {
-        return opentlv_detail_report(diag, OPENTLV_ERR_NATIVE_SIZE);
-    }
-#endif
-    const size_t total = (size_t)logical;
     const size_t pos = output->pos;
     size_t limit = SIZE_MAX;
+    size_t reserved = 0;
+    opentlv_result_t limit_error = OPENTLV_ERR_NATIVE_SIZE;
     if (writer->depth) {
-        limit = writer->frames[writer->depth - 1].limit;
-        if (pos > limit || total > limit - pos) {
-            return opentlv_detail_report(diag, OPENTLV_ERR_INVALID_LENGTH);
-        }
+        const opentlv_write_frame_t *parent = &writer->frames[writer->depth - 1];
+        limit = parent->limit;
+        reserved = parent->reserved;
+        limit_error = parent->limit_error;
     }
-    if (total > output->capacity - pos) {
+    if (pos > limit || logical > limit - pos) {
+        return opentlv_detail_report(diag, limit_error);
+    }
+    /* Every outstanding ancestor trailer is outside this event's extent. */
+    const size_t total = (size_t)logical;
+    const size_t required = total + reserved;
+    if (required > output->capacity - pos) {
         if (diag) {
-            const opentlv_format_diagnostic_t next = {
-                OPENTLV_ERR_BUFFER_TOO_SHORT, OPENTLV_DIAGNOSTIC_FIELD_ELEMENT, 1, 1, 1, pos, total,
-                output->capacity - pos};
+            const opentlv_format_diagnostic_t next = {OPENTLV_ERR_BUFFER_TOO_SHORT,
+                                                      OPENTLV_DIAGNOSTIC_FIELD_ELEMENT,
+                                                      1,
+                                                      1,
+                                                      1,
+                                                      pos,
+                                                      required,
+                                                      output->capacity - pos};
             *diag = next;
         }
         return OPENTLV_ERR_BUFFER_TOO_SHORT;
     }
     uint8_t *dest = output->data + pos;
-    code =
-        opentlv_detail_emit_checked(&output->format, opentlv_detail_format_context(&output->format),
-                                    tag, &role, &sizes, dest, total);
-    if (code != OPENTLV_OK) {
-        return opentlv_detail_report(diag, code);
+    if (output->format.stream) {
+        output->format.stream->write_prefix(tag, &sizes, dest);
+    } else {
+        code = opentlv_detail_emit_checked(&output->format,
+                                           opentlv_detail_format_context(&output->format), tag,
+                                           &role, &sizes, dest, total);
+        if (code != OPENTLV_OK) {
+            return opentlv_detail_report(diag, code);
+        }
     }
     const size_t prefix = (size_t)sizes.prefix;
     if (begin) {
         const size_t first = pos + prefix;
+        const size_t trailer = output->format.stream ? (size_t)sizes.trailer : 0;
+        limit -= trailer;
         if (value_size) {
             limit = first + (size_t)value;
+            limit_error = output->format.stream ? OPENTLV_ERR_NESTING : OPENTLV_ERR_INVALID_LENGTH;
         } else {
-            const opentlv_size_t maximum = opentlv_detail_reservation_limit(&output->format);
+            const opentlv_size_t maximum = output->format.stream
+                                               ? output->format.limits.max_value_octets
+                                               : opentlv_detail_reservation_limit(&output->format);
             if (maximum < limit - first) {
                 limit = first + (size_t)maximum;
+                limit_error =
+                    output->format.stream ? OPENTLV_ERR_LIMIT : OPENTLV_ERR_INVALID_LENGTH;
             }
         }
-        const opentlv_write_frame_t next = {pos, first, limit, pos + total, value_size != NULL};
+        const opentlv_write_frame_t next = {
+            pos,        first, limit, pos + total, value_size != NULL, trailer, reserved + trailer,
+            limit_error};
         writer->frames[writer->depth++] = next;
         output->pos = first;
     } else {
@@ -540,6 +604,13 @@ OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t opentlv_format_tree
         output->pos += total;
     }
     return opentlv_detail_report(diag, OPENTLV_OK);
+}
+
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t opentlv_format_tree_writer_write(
+    opentlv_format_tree_writer_t *writer, const opentlv_event_t *event,
+    const opentlv_size_t *value_size, opentlv_format_diagnostic_t *diag)
+{
+    return opentlv_format_tree_writer_write_form(writer, event, NULL, value_size, diag);
 }
 
 OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t

@@ -87,6 +87,14 @@ asserts its expected behavior.
 | `opentlv_format_tree_reader_init_workspace` | `BerStream.SkipValidatesMixedDescendantsBeforeCommitting` |
 | `opentlv_format_tree_reader_extend` | `BerStream.SkipValidatesMixedDescendantsBeforeCommitting` |
 | `opentlv_format_tree_reader_skip_diagnostic` | `BerStream.SkipValidatesMixedDescendantsBeforeCommitting` |
+| `opentlv_format_measure_form` | `BerWrite.CheckedSizesDistinguishFormDepthAndOverflow` |
+| `opentlv_format_measure_checked` | `BerWrite.MalformedDescendantsTakePrecedenceOverCapacity` |
+| `opentlv_format_encode_form` | `BerWrite.FlatPreflightPreservesChildrenAndAppendsOneTrailer` |
+| `opentlv_format_writer_init_workspace` | `BerWrite.FlatPreflightPreservesChildrenAndAppendsOneTrailer` |
+| `opentlv_format_writer_write_form` | `BerWrite.FlatPreflightPreservesChildrenAndAppendsOneTrailer` |
+| `opentlv_format_writer_extend` | `BerWrite.FlatPreflightPreservesChildrenAndAppendsOneTrailer` |
+| `opentlv_format_tree_writer_write_form` | `BerWrite.TreeReservesTrailersAndRetriesWithoutRewriting` |
+| `opentlv_format_tree_writer_extend` | `BerWrite.TreeReservesTrailersAndRetriesWithoutRewriting` |
 | `opentlv_format_decode` | `GenericFormat.BoundsTagLengthValueAndTrailerBeforePublication` |
 | `opentlv_format_classify` | `GenericFormat.BoundsTagLengthValueAndTrailerBeforePublication` |
 | `opentlv_format_measure` | `GenericFormat.FixedLogicalAndNativeLimitsPreserveOutputs` |

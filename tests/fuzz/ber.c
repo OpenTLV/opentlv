@@ -24,15 +24,25 @@ int LLVMFuzzerTestOneInput(const uint8_t *input, size_t size)
     size_t start = 0;
     while ((code = opentlv_format_reader_next(&flat, &item, &diag)) == OPENTLV_OK) {
         size_t written;
-        CHECK(opentlv_format_encode(&ber, &item.element, &item.framing.kind, output, sizeof output,
-                                    &written, NULL) == OPENTLV_OK);
+        opentlv_read_frame_t scratch[8];
+        opentlv_size_t total = 0;
+        const opentlv_result_t checked = opentlv_format_measure_checked(
+            &ber, &item.element, &item.framing.kind, NULL, scratch, 8, &total, NULL);
+        const opentlv_result_t encoded =
+            opentlv_format_encode_form(&ber, &item.element, &item.framing.kind, NULL, scratch, 8,
+                                       output, sizeof output, &written, NULL);
+        CHECK(encoded == checked);
         CHECK(flat.pos > start && flat.pos <= size && flat.pos - start == item.framing.extent);
+        start = flat.pos;
+        if (checked != OPENTLV_OK) {
+            continue;
+        }
+        CHECK(total == written);
         opentlv_decoded_t normalized;
         CHECK(opentlv_format_decode(&ber, output, written, &normalized, NULL) == OPENTLV_OK);
         CHECK(normalized.element.value.size == item.element.value.size);
         CHECK(memcmp(normalized.element.value.data, item.element.value.data,
                      (size_t)item.element.value.size) == 0);
-        start = flat.pos;
     }
     CHECK(flat.pos == start && diag.result == code);
 

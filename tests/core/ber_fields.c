@@ -84,5 +84,14 @@ int main(void)
     CHECK(opentlv_ber_length_read(large_count, sizeof large_count, &count, &width, &diag) ==
           OPENTLV_OK);
     CHECK(count == (UINT64_C(1) << 32) && width == sizeof large_count);
+    opentlv_format_t ber;
+    CHECK(opentlv_format_init_ber(&ber, &limits) == OPENTLV_OK);
+    const opentlv_form_t bad_form = (opentlv_form_t)2;
+    opentlv_measurement_t sizes;
+    const opentlv_element_t empty = {{bytes, 3}, {NULL, 0}};
+    CHECK(opentlv_format_measure_form(&ber, &empty.tag, 0, NULL, &bad_form, &sizes) ==
+          OPENTLV_ERR_INVALID_ARG);
+    CHECK(opentlv_format_measure_checked(&ber, &empty, NULL, &bad_form, NULL, 0, &count, &diag) ==
+          OPENTLV_ERR_INVALID_ARG);
     return EXIT_SUCCESS;
 }

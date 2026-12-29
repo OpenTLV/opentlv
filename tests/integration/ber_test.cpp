@@ -39,6 +39,19 @@ TEST(Ber, IdentifierAndLengthBoundaries)
         wire.insert(wire.end(), s.length.begin(), s.length.end());
         const auto prefix = wire.size();
         wire.insert(wire.end(), s.count, 0xaa);
+        if (s.role == kind::constructed) {
+            // One primitive child fills the complete outer content interval.
+            const bool long_length = s.count > 128;
+            const std::size_t child_size = s.count - (long_length ? 4 : 2);
+            wire[prefix] = 4;
+            if (long_length) {
+                wire[prefix + 1] = 0x82;
+                wire[prefix + 2] = static_cast<uint8_t>(child_size >> 8);
+                wire[prefix + 3] = static_cast<uint8_t>(child_size);
+            } else {
+                wire[prefix + 1] = static_cast<uint8_t>(child_size);
+            }
+        }
         decoded item;
         ASSERT_EQ(result::ok, ber.decode({wire.data(), wire.size()}, item));
         EXPECT_EQ(wire.data(), item.element.tag.data);
