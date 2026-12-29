@@ -1,10 +1,9 @@
 # BER-TLV v0.4.0 candidate verification
 
-The candidate implements the [BER framing contract](ber-v0.4.md). The
-library sources tested here are at `3da0b19495d00ad730fd7e4eada1d2a63a5ecb34`.
-The verification branch adds the observers, regression tests and 0.4.0
-package selection. The release preview requires the reviewed merge commit
-on protected `main`.
+The v0.4.0 development sources implement the [BER framing contract](ber-v0.4.md).
+The scan and writer measurements were taken at `3da0b19495d00ad730fd7e4eada1d2a63a5ecb34`.
+The [one-shot comparison](#common-definite-read-compared-with-v030) measures the
+direct definite reader alongside v0.3.0 and the unoptimized candidate.
 
 ## Independent structural observations
 
@@ -106,30 +105,39 @@ on the candidate repeated 24 cases. At depth 128, tree writing copied its
 4096-byte payload once, copied zero bytes on END and used 8192 caller frame
 bytes. Checked flat append copied 4608 encoded child bytes once and used
 11,176 frame bytes. Both emitted 4612 bytes. The GCC 15.2 Release BER library
-file sizes were 10,056 bytes static and 20,696 bytes shared on Linux x86-64.
-The shared ELF had 7623 text, 728 data and 8 BSS bytes under GNU `size`.
+file sizes on Linux x86-64 changed from 10,056 to 11,064 bytes static and
+from 20,696 to 20,624 bytes shared with the direct definite reader. GNU
+`size` reported 8453 text, 696 data and 8 BSS bytes in the updated shared ELF.
 Core is a separate dependency. The [Fixed TLV gate](performance-baseline.md)
 checks 56 instruction and 190 footprint metrics against the pinned budgets.
 
 ### Common definite read compared with v0.3.0
 
-One successful public C99 `opentlv_format_decode` of `04 03 00 01 02`
-increased from 295 guest instructions at the released v0.3.0 commit
-`26ab8fd149981d3e056b34cd24dcefc5c6d76721` to 426 on the candidate
-(**+44.4%**). Two Callgrind runs gave the same count for each binary.
-Seven samples of one million calls gave median CPU times of 18.62 and
-33.34 ns per call, respectively. Maintainer approval of the BER cost
-remains a release gate. The Fixed TLV budget covers different operations.
+One-shot decoding of a definite element calls the descriptor's complete-element
+decoder. It reads the same BER header as the tree reader, checks the declared
+count against the logical, configured and native limits, and returns borrowed
+spans. Indefinite content requires a workspace-backed scan to locate its EOC.
 
-Both static builds used Linux x86-64, GCC 15.2, C99, `-O2 -DNDEBUG`.
+| Five-byte definite read | Callgrind instructions | Median CPU time (ns/call) |
+| --- | ---: | ---: |
+| v0.3.0 (`26ab8fd`) | 295 | 19.37 |
+| v0.4.0 before optimization (`4fbcada`) | 426 | 34.41 |
+| Direct definite read | 209 | 15.53 |
+
+These measurements use the public C99 `opentlv_format_decode` on
+`04 03 00 01 02`. Two Callgrind runs gave the same instruction count per build.
+The nine timing samples per build each contain one million calls. The three
+binaries ran in rotating order on one logical CPU after one warm-up round.
+On this fixture the optimized operation used 29.2% fewer instructions than
+v0.3.0. The comparison covers complete one-shot reads of this input.
+
+All three static builds used Linux x86-64, GCC 15.2, C99, `-O2 -DNDEBUG`.
 Initialize the descriptor once with the defaults for each version, then
-call `opentlv_format_decode(&ber, wire, sizeof wire, &item, NULL)` with
-the five-octet fixture. Verify extent 5, a three-octet value and borrowed
-pointers to the tag and payload. For instruction counts, warm up once and
-bracket a single call with the same Callgrind collection macros as the
-[format probe](../benchmarks/format_callgrind.c). Exclude initialization
-and output checks from the instruction window. The linked drivers' GNU
-`size` text/data/BSS totals were 10,478 and 20,367 bytes, respectively.
+call `opentlv_format_decode(&ber, wire, sizeof wire, &item, NULL)`. Verify
+extent 5, a three-octet value and borrowed pointers to the tag and payload.
+For instruction counts, warm up once and bracket a single call with the same
+Callgrind collection macros as the [format probe](../benchmarks/format_callgrind.c).
+Exclude initialization and output checks from the instruction window.
 
 ## Document edits and extension boundaries
 
@@ -155,13 +163,13 @@ review of the form enum, writer reservation and Document form validation.
 
 ## Release gates
 
-Local Debug contract runs passed 517/517 on Linux x86-64 (GCC 15.2) and
-522/522 on Win32 (MSVC). Both exercise the standalone 64-bit length and
+Local Debug contract runs passed 518/518 on Linux x86-64 (GCC 15.2) and
+523/523 on Win32 (MSVC). Both exercise the standalone 64-bit length and
 native-width overflow cases.
 
 Run the PR contract, sanitizer, fuzz, Memcheck, allocation, package, API/ABI
 and Fixed performance checks. The [Full workflow](../.github/workflows/full.yml)
 accepts a pinned SHA. The [Release preview](../.github/workflows/release.yml)
-requires protected `main`, version `0.4.0-rc.1`, the reviewed merge SHA
+requires protected `main`, a version selected in the dated changelog, the reviewed merge SHA
 and `publish=false`. Record the resulting run links on
 [issue #259](https://github.com/OpenTLV/opentlv/issues/259) before sign-off.

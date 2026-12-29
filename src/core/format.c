@@ -301,12 +301,14 @@ OPENTLV_NODISCARD static opentlv_result_t decode_one(const opentlv_format_t *for
     if (code != OPENTLV_OK || !size) {
         return code == OPENTLV_OK ? OPENTLV_END : code;
     }
-    if (format->stream) {
-        return opentlv_format_decode_with_workspace(format, input, size, NULL, 0, decoded, diag);
-    }
     opentlv_framing_t *framing = &decoded->framing;
-    code = format->ops == &fixed_ops ? fixed_decode(&format->fixed, input, size, framing, diag)
-                                     : decode_custom(format, input, size, framing, diag);
+    if (format->ops == &fixed_ops) {
+        code = fixed_decode(&format->fixed, input, size, framing, diag);
+    } else if (format->stream) {
+        code = format->ops->decode(&format->limits, input, size, framing, diag);
+    } else {
+        code = decode_custom(format, input, size, framing, diag);
+    }
     if (code != OPENTLV_OK) {
         return code;
     }

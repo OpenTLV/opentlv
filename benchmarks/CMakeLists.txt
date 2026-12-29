@@ -12,7 +12,7 @@ if(NOT (OPENTLV_BUILD_BENCHMARKS OR OPENTLV_BUILD_CALLGRIND OR OPENTLV_BUILD_ALL
     return()
 endif()
 
-if(OPENTLV_BUILD_BENCHMARKS)
+if(OPENTLV_BUILD_BENCHMARKS AND NOT opentlv_document_comparison)
     add_executable(opentlv_ber_write ber_write.c)
     target_link_libraries(opentlv_ber_write PRIVATE OpenTLV::ber)
     set_target_properties(opentlv_ber_write PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)

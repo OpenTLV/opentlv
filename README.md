@@ -236,7 +236,7 @@ FetchContent_MakeAvailable(opentlv)
 ```
 
 To build from a source archive, replace `SOURCE_DIR` and its path with
-`URL "/absolute/path/to/opentlv-0.4.0-rc.1-source.tar.gz"`. For a remote archive,
+`URL "/absolute/path/to/opentlv-<version>-source.tar.gz"`. For a remote archive,
 supply its URL and expected `URL_HASH SHA256=<digest>`.
 
 Configure and build the consumer from its directory.
