@@ -131,7 +131,8 @@ cmake -S . -B ../opentlv-composition -DCMAKE_BUILD_TYPE=Release "-DOPENTLV_AMALG
 cmake --build ../opentlv-composition --config Release --target opentlv_amalgamation
 ```
 
-The target writes `opentlv.h`, `opentlv.c` and `opentlv-amalgamation.json`
+The target writes `opentlv.h`, `opentlv.c`, `opentlv.hpp` and the manifest
+`opentlv-amalgamation.json`
 under `amalgamation/Release/` in the build directory. The subdirectory follows
 the selected configuration.
 A single-configuration build with an empty build type writes directly under
@@ -156,7 +157,7 @@ both dependency arrays from every requested module and compare the visited
 set with `resolved`.
 
 The target checks literal project includes in conditional branches and the
-declared visibility of cross-module dependencies. It publishes the C pair
+declared visibility of cross-module dependencies. It publishes the C pair, C++ header
 and manifest after validation succeeds. The standard build and installation do not
 invoke this target.
 
@@ -175,6 +176,23 @@ directly. The generator expands project includes at their use sites, keeps
 standard includes and source notices, and embeds the MIT license in both
 files. The pair carries the selected targets' build and interface definitions,
 including their visibility annotations for a configured shared build.
+
+### Compile a standalone C++17 application
+
+Copy `opentlv.hpp` alongside the C99 pair from the same generation. Include
+`"opentlv.hpp"` in each C++ translation unit. For a static composition and an
+application split across `main.cpp` and `reader.cpp`, use these commands.
+
+```sh
+cc -std=c99 -c opentlv.c -o opentlv.o
+c++ -std=c++17 main.cpp reader.cpp opentlv.o -o app
+```
+
+The header exposes the wrappers for the same public modules as `opentlv.h`.
+Select `format_io` to use `opentlv::format_reader` or `opentlv::format_writer`.
+The generated C header selects their compiled entry points for every translation
+unit automatically. A Document-only selection exposes the Document wrapper and
+keeps its cursor dependencies inside the C implementation.
 
 ## Public and private interfaces
 

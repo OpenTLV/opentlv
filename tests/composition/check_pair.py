@@ -1,4 +1,4 @@
-"""Compile and run the generated C distribution in an independent consumer project."""
+"""Compile and run the generated C99 and C++17 distribution in an independent consumer project."""
 
 import json
 from pathlib import Path
@@ -21,21 +21,21 @@ def check_pair(cmake, manifest_path, work, options):
     stage = work / ("shared consumer" if shared else "static consumer")
     stage.mkdir(exist_ok=True)
     license_text = (TESTS.parent / "LICENSE").read_bytes().replace(b"\r\n", b"\n")
-    for name in ("opentlv.h", "opentlv.c"):
+    for name in ("opentlv.h", "opentlv.c", "opentlv.hpp"):
         shutil.copyfile(manifest_path.with_name(name), stage / name)
         data = (stage / name).read_bytes()
         assert b"\r" not in data and license_text in data
         assert not re.search(rb'^\s*#\s*include\s*[<"](?:opentlv/|internal/|\.\./)', data, re.M)
 
-    header = (stage / "opentlv.h").read_text(encoding="utf-8")
-    sections = set(re.findall(r"^/\* ((?:include|src)/[^*\n]+) \*/$", header, re.M))
-    allowed = {item["path"] for item in manifest["inputs"] if item["module"] in exposed
-               and item["role"] in ("public", "detail") and item["path"].endswith(".h")}
-    assert sections <= allowed, sections - allowed
-    for item in manifest["inputs"]:
-        marker = f'/* {item["path"]} */'
-        if item["role"] == "public" and item["path"].endswith(".h"):
-            assert (marker in header) == (item["module"] in exposed), marker
+    for suffix in (".h", ".hpp"):
+        header = (stage / ("opentlv" + suffix)).read_text(encoding="utf-8")
+        sections = set(re.findall(r"^/\* ((?:include|src)/[^*\n]+) \*/$", header, re.M))
+        allowed = {item["path"] for item in manifest["inputs"] if item["module"] in exposed
+                   and item["role"] in ("public", "detail") and item["path"].endswith(suffix)}
+        roots = {item["path"] for item in manifest["inputs"]
+                 if item["role"] == "public" and item["path"] in allowed}
+        assert roots <= sections <= allowed, (roots - sections, sections - allowed)
+        assert "include/opentlv/io/detail/format_io.h" not in sections
 
     # Compile the same behavioral assertions as a modular caller. Only the
     # include spelling changes; each executable links the single C object.
@@ -53,12 +53,19 @@ def check_pair(cmake, manifest_path, work, options):
         (stage / Path(case).name).write_text(
             re.sub(r'#include <opentlv/[^>]+>', '#include "opentlv.h"', source), encoding="utf-8")
 
+    for filename in ("wrappers.cpp", "wrapper_peer.cpp", "cursor_address.c"):
+        shutil.copyfile(TESTS / "composition" / filename, stage / filename)
+    if "document" in exposed:
+        document = (TESTS / "package/document.cpp").read_text(encoding="utf-8")
+        (stage / "document.cpp").write_text(
+            document.replace("<opentlv/document/document.hpp>", '"opentlv.hpp"'), encoding="utf-8")
+
     shutil.copyfile(TESTS / "strict_compile_options.cmake", stage / "strict_compile_options.cmake")
     shutil.copyfile(TESTS / "composition/consumer.cmake", stage / "CMakeLists.txt")
     build = stage / "build"
     programs = ";".join(Path(case).stem for case in cases)
     subprocess.run([cmake, "-S", stage, "-B", build, "-DCMAKE_BUILD_TYPE=Release",
-                    f"-Dprograms={programs}", f"-DBUILD_SHARED_LIBS={int(shared)}", *options], check=True)
+                    f"-Dprograms={programs}", f"-Dexposed={';'.join(sorted(exposed))}", f"-DBUILD_SHARED_LIBS={int(shared)}", *options], check=True)
     subprocess.run([cmake, "--build", build, "--config", "Release", "--target", "verify"], check=True)
 
     system, library, linker, nm, objdump = (build / "symbols-Release.txt").read_text().splitlines()
