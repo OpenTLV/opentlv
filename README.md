@@ -1,48 +1,40 @@
 # OpenTLV
 
-OpenTLV is a C99 library under development for processing type-length-value
-(TLV) data. Include `<opentlv/tlv.h>` in C99 or `<opentlv/tlv.hpp>` in C++17 to
-[read fixed TLV elements](docs/fixed-tlv.md#reading-elements),
-[write them into caller-provided buffers](docs/fixed-tlv.md#writing-elements),
-convert fixed-width lengths, and measure encoded sizes.
-The [fixed TLV data model](docs/fixed-tlv.md) gives the wire layout and size
-limits. [Result categories and diagnostics](docs/fixed-tlv.md#result-categories-and-diagnostics)
-show how to locate an incomplete field or size a write retry. The
-[error-handling contract](docs/error-handling.md) covers result propagation,
-failure state and recovery across Core, IO and Document.
-The [architecture guide](docs/architecture.md)
-describes the Core, IO and Document modules, buffer ownership, API stability, and how
-to check the headers. The [structural contracts](docs/structural-io.md)
-define the events exchanged by the [Tree Reader](docs/structural-io.md#reading-nested-elements)
-and [Tree Writer](docs/structural-io.md#writing-nested-elements).
-The [Document contracts](docs/document.md) define the owned,
-editable tree of nodes, its allocator, limits and node handles. The
-[Document import contracts](docs/document-import.md) define how a document
-is parsed from framed input or built from structural events, and the
-[Document encoding contracts](docs/document-encode.md) how it is measured
-and encoded.
+OpenTLV reads and writes type-length-value (TLV) data in C99 and C++17.
+Include `<opentlv/tlv.h>` in C or `<opentlv/tlv.hpp>` in C++ for Core
+and IO. Choose the format that matches the bytes on the wire.
 
-The C++17 umbrella exposes typed views, Fixed TLV configuration,
-structural events, and the flat and tree readers and writers in the
-`opentlv` namespace. The [C++ API guide](docs/cpp-api.md) covers buffer
-lifetimes, reading and writing streams, nested elements, and using
-diagnostics to locate a partial field or size a write. The
-[naming conventions](NAMING.md) explain how C and C++ names are formed.
+- **Fixed TLV** uses configured tag and length widths. Start with the
+  [wire layout and read/write guide](docs/fixed-tlv.md) and the
+  [runnable Fixed examples](#run-the-examples).
+- **BER-TLV** uses the identifier to distinguish primitive payloads from
+  constructed values. Link `OpenTLV::ber` and see the [reader](docs/ber-reading.md)
+  and [writer](docs/ber-writing.md) guides. The [C99 flat example](examples/ber.c)
+  shortens a padded length. The [C++17 tree example](examples/ber.cpp) writes
+  a definite child inside an indefinite container.
+- **Custom wire formats** supply their own framing rules through a
+  [C operation table](docs/format-core.md#custom-operations) or a
+  [C++17 policy](docs/format-core.md#bind-a-c17-policy). The descriptor
+  declares which read, measurement and write operations it supports.
 
-OpenTLV supports Fixed TLV and BER. Link `OpenTLV::ber` for
-[reading](docs/ber-reading.md) and [writing](docs/ber-writing.md) definite
-elements and indefinite constructed values with generic flat or tree cursors. The descriptor owns the caller's limits.
-The reader borrows the input and uses caller-supplied traversal frames.
-[Document import](docs/document-import.md#ber-container-forms-and-source-spans)
-owns the tree and preserves each container form for editing and serialization.
+The stable [v0.3.0 BER profile](docs/ber.md) supports definite lengths only.
+The [v0.4.0 candidate](docs/ber-v0.4.md) supports definite and indefinite
+forms in the same tree. Primitive values always use definite lengths and
+their payloads stay opaque. See the [BER migration guide](docs/ber-migration.md)
+for API and encoding changes and the [verification report](docs/release-verification-v0.4.0.md)
+for tested framing rules and limits.
 
-The [v0.4.0 BER contract](docs/ber-v0.4.md) specifies mixed
-definite and indefinite framing. The [migration guide](docs/ber-migration.md)
-covers source, ABI and encoding changes. See the [candidate verification report](docs/release-verification-v0.4.0.md) for tested framing rules and limits.
+Use [flat IO](docs/structural-io.md#generic-format-cursors) to read or write
+one complete element at a time. Use [tree IO](docs/structural-io.md) to visit
+or emit nested elements with caller-supplied frames. When you need to keep and
+edit the tree, link `OpenTLV::document` and [import](docs/document-import.md)
+the input into an owned [Document](docs/document.md). You can then
+[measure and encode](docs/document-encode.md) the edited tree.
 
-The [generic format contract](docs/generic-format-contract.md) defines the
-format operations used by Core, IO and Document. A custom format can supply
-variable-width identifiers, measured framing and intrinsic classification.
+The [architecture guide](docs/architecture.md) covers module dependencies and
+buffer ownership. See the [C++17 API guide](docs/cpp-api.md) for typed views
+and cursors, the [error-handling contract](docs/error-handling.md) for
+diagnostics and recovery, and the [naming conventions](NAMING.md) for API names.
 
 ## Build and install
 
@@ -102,14 +94,14 @@ cd build-examples
 ctest -C Release -V
 ```
 
-Both writers encode the tag `12 34` and a three-byte payload. The C++ reader
+Both Fixed TLV writers encode the tag `12 34` and a three-byte payload. The C++ reader
 decodes the same seven wire bytes. Both tree examples encode a constructed
 `20` element that contains `01` with the payload `AA` and an empty `02`, then
 read it back and print its events. The Document examples parse two occurrences
 of tag `01` followed by an empty `02`. They navigate to the second occurrence,
 erase it in C or replace its payload in C++, and print the edited wire bytes.
 
-| Example | Output |
+| Fixed TLV example | Output |
 | --- | --- |
 | [C99 writer](examples/write.c) | `12 34 00 03 AA BB CC` |
 | [C++17 writer](examples/write.cpp) | `12 34 00 03 AA BB CC` |
@@ -123,8 +115,8 @@ erase it in C or replace its payload in C++, and print the edited wire bytes.
 
 For a minimal C99 consumer, put the [C99 writer](examples/write.c) and this
 `CMakeLists.txt` in the same directory. Link `OpenTLV::io` for the reader
-and writer. IO also links Core. Link `OpenTLV::core` directly for just the
-fixed TLV model, size calculations and result codes.
+and writer. IO also links Core. Link `OpenTLV::core` directly for format
+descriptors, Fixed TLV operations, size calculations and result codes.
 
 For an owned tree, link `OpenTLV::document`. C99 callers include
 `<opentlv/document/document.h>`, with `import.h` for parsing and `encode.h`

@@ -6,10 +6,10 @@
 
 /**
  * @file
- * @brief C++17 umbrella header for the Fixed TLV Foundation.
+ * @brief C++17 umbrella header for OpenTLV Core and IO.
  *
- * Exposes the typed Core interfaces, the flat and tree readers and writers, and the public C
- * declarations.
+ * Exposes Fixed TLV, BER-TLV and custom format descriptors, typed views, flat and tree
+ * readers and writers, and the corresponding public C declarations.
  */
 
 #if !defined(__cplusplus) ||                                                                       \
