@@ -34,6 +34,10 @@ The BER profile preserves identifier octets, classifies containers from the
 constructed bit and supports values up to 65,535 octets. Link `OpenTLV::ber`
 to select it for flat IO, structural IO or Document.
 
+The [v0.4.0 BER contract proposal](docs/ber-v0.4.md) specifies mixed
+definite and indefinite framing. The [migration guide](docs/ber-migration.md)
+covers the planned source, ABI and encoding changes.
+
 The [generic format contract](docs/generic-format-contract.md) defines the
 format operations used by Core, IO and Document. A custom format can supply
 variable-width identifiers, measured framing and intrinsic classification.

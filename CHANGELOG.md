@@ -7,6 +7,12 @@ and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Documented the proposed [v0.4.0 BER-TLV contract](docs/ber-v0.4.md),
+  [breaking-change checklist](docs/ber-migration.md) and
+  [validation baseline](docs/ber-baseline.md) for review. (#254)
+
 ## [0.3.0] - 2026-12-29
 
 ### Added
