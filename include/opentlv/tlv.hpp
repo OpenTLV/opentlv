@@ -20,6 +20,7 @@
 #include "opentlv/tlv.h"
 #include "opentlv/core/bytes.hpp"
 #include "opentlv/core/format.hpp"
+#include "opentlv/core/formats/ber.hpp"
 #include "opentlv/core/formats/fixed.hpp"
 #include "opentlv/core/structure.hpp"
 #include "opentlv/io/format_io.hpp"

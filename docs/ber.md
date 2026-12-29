@@ -42,6 +42,8 @@ sizes across length transitions. [Structural IO](structural-io.md#generic-format
 
 | Operation or input | Result |
 | --- | --- |
+| Empty element input | Format decode returns `END` and preserves the decoded output. The diagnostic has field `NONE` and no offset or counts. |
+| `1F`, `1F 81` | The bounded descriptor reports a truncated tag at offset 0. Its required count is the minimum width needed to continue (2 or 3 octets respectively). The [standalone identifier reader](ber-v0.4.md#fields) omits the required count for an unterminated high tag. |
 | `04 81` | Truncated length at offset 1. Two length octets are needed, one is available. |
 | `04 81 7F` | Malformed length at offset 1. Malformed-field diagnostics record the available count and omit the required count. |
 | `30 02 04 01` | Tree Reader publishes BEGIN, then reports nesting at offset 4. The child needs one value octet and has zero available. |

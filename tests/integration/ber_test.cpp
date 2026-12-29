@@ -64,6 +64,37 @@ TEST(Ber, IdentifierAndLengthBoundaries)
     EXPECT_EQ(7u, sizes.prefix);
 }
 
+TEST(Ber, EmptyInputAtAnElementBoundary)
+{
+    opentlv_format_t ber{};
+    ASSERT_EQ(OPENTLV_OK, opentlv_format_init_ber(&ber));
+    const uint8_t byte = 0x1f;
+    opentlv_decoded_t item{};
+    item.framing.extent = 97;
+    item.element.tag = {&byte, 1};
+    for (const uint8_t *input : std::array<const uint8_t *, 2>{nullptr, &byte}) {
+        opentlv_format_diagnostic_t diag{};
+        ASSERT_EQ(OPENTLV_END, opentlv_format_decode(&ber, input, 0, &item, &diag));
+        EXPECT_EQ(OPENTLV_END, diag.result);
+        EXPECT_EQ(OPENTLV_DIAGNOSTIC_FIELD_NONE, diag.field);
+        EXPECT_FALSE(diag.has_offset || diag.has_required || diag.has_available);
+        EXPECT_EQ(97u, item.framing.extent);
+        EXPECT_EQ(&byte, item.element.tag.data);
+        EXPECT_EQ(1u, item.element.tag.size);
+    }
+
+    // At the field boundary the callback still needs the first identifier octet.
+    opentlv_format_diagnostic_t diag{};
+    ASSERT_EQ(OPENTLV_ERR_TRUNCATED,
+              ber.ops->decode(ber.context, nullptr, 0, &item.framing, &diag));
+    EXPECT_EQ(OPENTLV_DIAGNOSTIC_FIELD_TAG, diag.field);
+    EXPECT_TRUE(diag.has_offset && diag.has_required && diag.has_available);
+    EXPECT_EQ(0u, diag.offset);
+    EXPECT_EQ(1u, diag.required);
+    EXPECT_EQ(0u, diag.available);
+    EXPECT_EQ(97u, item.framing.extent);
+}
+
 TEST(Ber, RejectsInvalidFramingAndReportsTheAffectedField)
 {
     format ber;

@@ -13,7 +13,9 @@ inventories keep the v0.1.0 names. See [migrating from v0.1.0](#migrating-from-v
 Generic Core adds six [C signatures](../tests/abi/format-functions.inc) and two [Core headers](format-core.md). The package audit checks the union of these additions and the released v0.2.0 inventory for both linkages.
 
 The optional `OpenTLV::ber` library links Core and exports
-`opentlv_format_init_ber`. Its descriptor uses the existing Format record.
+`opentlv_format_init_ber` and the [standalone field operations](ber-v0.4.md#fields).
+The [BER signature inventory](../tests/abi/ber-functions.inc) covers the initializer,
+default limits and seven field operations. Its descriptor uses the existing Format record.
 The installed C99 and C++17 examples exercise the static and shared targets.
 [BER profile](ber.md)
 

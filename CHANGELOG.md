@@ -9,6 +9,7 @@ and this project adheres to Semantic Versioning.
 
 ### Added
 
+- Added allocation-free C99 and C++17 BER field operations for borrowed identifiers, checked 64-bit tag numbers and definite lengths with up to 126 count octets. (#255)
 - Documented the proposed [v0.4.0 BER-TLV contract](docs/ber-v0.4.md),
   [breaking-change checklist](docs/ber-migration.md) and
   [validation baseline](docs/ber-baseline.md) for review. (#254)

@@ -80,6 +80,16 @@ opentlv_strict_compile_options(opentlv_format_c_test C)
 add_test(NAME GenericFormat.C99Arguments COMMAND opentlv_format_c_test)
 set_tests_properties(GenericFormat.C99Arguments PROPERTIES LABELS core)
 
+add_executable(opentlv_ber_fields_c_test core/ber_fields.c)
+target_link_libraries(opentlv_ber_fields_c_test PRIVATE OpenTLV::ber)
+set_target_properties(opentlv_ber_fields_c_test PROPERTIES
+    C_STANDARD 99 C_STANDARD_REQUIRED YES C_EXTENSIONS OFF
+    RUNTIME_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:opentlv_ber>"
+)
+opentlv_strict_compile_options(opentlv_ber_fields_c_test C)
+add_test(NAME BerFields.C99 COMMAND opentlv_ber_fields_c_test)
+set_tests_properties(BerFields.C99 PROPERTIES LABELS core)
+
 add_executable(opentlv_core_tests
     core/cpp_core_test.cpp
     core/cpp_fixed_test.cpp
@@ -131,6 +141,7 @@ add_executable(opentlv_document_tests
 target_link_libraries(opentlv_document_tests PRIVATE opentlv_document_fixture)
 
 add_executable(opentlv_integration_tests
+    integration/ber_fields_test.cpp
     integration/ber_test.cpp
     integration/document_model_test.cpp
     integration/document_wire_test.cpp

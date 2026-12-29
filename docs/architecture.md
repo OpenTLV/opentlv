@@ -14,6 +14,14 @@ format defines how to encode an element and determine its extent in a
 buffer. The reader and writer use those rules and manage their own cursors.
 Protocol-specific interpretation stays outside both modules.
 The [generic format API](format-core.md) validates bounded framing and measured emission in Core. A caller can use it without linking IO or Document.
+
+The [BER adapter](ber-v0.4.md#fields) uses a private Variable field layer for
+escaped identifiers and definite counts. Variable scans raw widths, checks
+integer conversion and emits measured groups. BER supplies the wire settings,
+class and kind interpretation, reserved identifiers and diagnostics. The
+standalone reader accepts padded counts with up to 126 count octets. The
+bounded element descriptor selects shortest form and at most two count octets.
+
 Core also defines the tag classification, structural events and traversal
 frames that nested readers and writers share. See the
 [structural contracts](structural-io.md). The IO Tree Reader frames nested

@@ -22,8 +22,11 @@ its tag number. The raw octets in wire order are its identity.
 
 ### C99 and C++17 field API
 
-The proposed C declarations below belong to `<opentlv/core/formats/ber.h>`
-in `OpenTLV::ber`. `opentlv_ber_class_t` takes the class values 0–3 in
+The standalone field operations and default limits are implemented in
+`OpenTLV::ber`. Include `<opentlv/core/formats/ber.h>` in C99 or
+`<opentlv/core/formats/ber.hpp>` in C++17. The limits-taking descriptor
+initializer below is part of the planned element framing API.
+`opentlv_ber_class_t` takes the class values 0–3 in
 wire order. `opentlv_ber_identifier_t` contains `opentlv_tag_t raw`,
 `opentlv_ber_class_t tag_class` and `opentlv_kind_t kind`. Numeric extraction
 takes a raw tag so callers can inspect identifiers obtained through generic IO.
