@@ -111,6 +111,26 @@ The shared ELF had 7623 text, 728 data and 8 BSS bytes under GNU `size`.
 Core is a separate dependency. The [Fixed TLV gate](performance-baseline.md)
 checks 56 instruction and 190 footprint metrics against the pinned budgets.
 
+### Common definite read compared with v0.3.0
+
+One successful public C99 `opentlv_format_decode` of `04 03 00 01 02`
+increased from 295 guest instructions at the released v0.3.0 commit
+`26ab8fd149981d3e056b34cd24dcefc5c6d76721` to 426 on the candidate
+(**+44.4%**). Two Callgrind runs gave the same count for each binary.
+Seven samples of one million calls gave median CPU times of 18.62 and
+33.34 ns per call, respectively. Maintainer approval of the BER cost
+remains a release gate. The Fixed TLV budget covers different operations.
+
+Both static builds used Linux x86-64, GCC 15.2, C99, `-O2 -DNDEBUG`.
+Initialize the descriptor once with the defaults for each version, then
+call `opentlv_format_decode(&ber, wire, sizeof wire, &item, NULL)` with
+the five-octet fixture. Verify extent 5, a three-octet value and borrowed
+pointers to the tag and payload. For instruction counts, warm up once and
+bracket a single call with the same Callgrind collection macros as the
+[format probe](../benchmarks/format_callgrind.c). Exclude initialization
+and output checks from the instruction window. The linked drivers' GNU
+`size` text/data/BSS totals were 10,478 and 20,367 bytes, respectively.
+
 ## Document edits and extension boundaries
 
 The combined edit regression starts with padded source fields and a
