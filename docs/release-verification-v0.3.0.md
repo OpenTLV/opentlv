@@ -2,17 +2,19 @@
 
 [Product acceptance for v0.3.0](https://github.com/OpenTLV/opentlv/issues/212)
 records the 27/27 binary compatibility checks and approved performance results
-for `899e88b36a8dfd9fdc505770baa27aae1583d3eb`. The library sources,
-headers and CMake package are unchanged in the preparation of `0.3.0-rc.1`.
-The RC uses that product evidence and the numeric CMake package version `0.3.0`.
-Track Full CI, Release preview and publication for the reviewed RC commit
-in [#251](https://github.com/OpenTLV/opentlv/issues/251).
+for `899e88b36a8dfd9fdc505770baa27aae1583d3eb`. The stable release uses
+the library sources, public headers and numeric CMake package version from
+`0.3.0-rc.1`.
 
-Final verification requires a reviewed, versioned commit on protected `main`.
-If the candidate uses the revised CI workflow, attach the relevant results
-from the [CI and release handoff](ci-workflow-audit.md#release-handoff). Otherwise,
-use the existing approved workflow. In both cases, Full CI and Release preview
-must pass on the same candidate SHA.
+The published RC tag and source archive were independently verified against
+`8d9de8b6d9405d2048a8f2276a05cd63f97ed0d2`, including the signed build
+provenance. Static and shared installations from that archive each passed
+seven C99 and eight C++17 consumer tests on Windows x64.
+[RC verification](https://github.com/OpenTLV/opentlv/issues/251)
+
+For stable publication, run Full CI and Release preview with `version=0.3.0`
+and `publish=false` on the reviewed commit on protected `main`. Use that same
+SHA for the production Release run after the checks below pass.
 
 ## Scope and compatibility
 
