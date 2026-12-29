@@ -53,6 +53,9 @@ foreach(target IN LISTS opentlv_module_targets)
     endif()
 endforeach()
 
+include(cmake/amalgamation.cmake)
+opentlv_add_amalgamation()
+
 # Resolve shared module dependencies beside the installed libraries.
 if(BUILD_SHARED_LIBS AND UNIX AND NOT APPLE)
     set_target_properties(opentlv_ber opentlv_io opentlv_format_io opentlv_document PROPERTIES INSTALL_RPATH "$ORIGIN")
