@@ -26,6 +26,7 @@ domain names are reserved now so that no flat name takes them first.
 
 | Domain | C | Macros | C++ | Status |
 | --- | --- | --- | --- | --- |
+| BER | `opentlv_ber_` | `OPENTLV_BER_` | `opentlv::ber` | Identifier and definite-length fields |
 | ASN.1 | `opentlv_asn1_` | `OPENTLV_ASN1_` | `opentlv::asn1` | Reserved |
 | EMV | `opentlv_emv_` | `OPENTLV_EMV_` | `opentlv::emv` | Reserved |
 | Bluetooth | `opentlv_bluetooth_` | `OPENTLV_BLUETOOTH_` | `opentlv::bluetooth` | Reserved |

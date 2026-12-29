@@ -7,7 +7,7 @@ The Core, IO, Document and integration GoogleTest suites link those libraries. C
 gate requires every production `.c` file under
 `src/`, including newly added files, plus `src/core/internal/fixed.h`,
 `src/core/internal/fixed_reader.h`, `src/core/internal/fixed_writer.h`, `src/core/internal/validation.h`,
-`src/core/internal/diagnostic.h`, the installed Core and IO detail framing headers and
+`src/core/internal/diagnostic.h`, `src/core/internal/variable.h`, the installed Core and IO detail framing headers and
 `src/document/internal/storage.h`.
 A missing source or an additional instrumented header under `src/` fails the
 scope check. The generic IO contract suite exercises both the compiled cursor
@@ -72,6 +72,14 @@ asserts its expected behavior.
 | `opentlv_format_init` | `GenericFormat.ValidatesCapabilitiesAndPreservesPreviousDescriptor` |
 | `opentlv_format_init_fixed` | `GenericFormat.FixedDescriptorOwnsWidthsAndMatchesEveryLengthEncoding` |
 | `opentlv_format_init_ber` | `Ber.IdentifierAndLengthBoundaries` |
+| `opentlv_ber_default_limits` | `BerFields.NumericIdentifiers` |
+| `opentlv_ber_identifier_read` | `BerFields.RawWidthSyntaxAndNumericOverflow` |
+| `opentlv_ber_identifier_number` | `BerFields.RawWidthSyntaxAndNumericOverflow` |
+| `opentlv_ber_identifier_measure` | `BerFields.NumericIdentifiers` |
+| `opentlv_ber_identifier_encode` | `BerFields.NumericIdentifiers` |
+| `opentlv_ber_length_read` | `BerFields.PaddedAndInvalidLengths` |
+| `opentlv_ber_length_measure` | `BerFields.DefiniteLengthBoundaries` |
+| `opentlv_ber_length_encode` | `BerFields.DefiniteLengthBoundaries` |
 | `opentlv_format_decode` | `GenericFormat.BoundsTagLengthValueAndTrailerBeforePublication` |
 | `opentlv_format_classify` | `GenericFormat.BoundsTagLengthValueAndTrailerBeforePublication` |
 | `opentlv_format_measure` | `GenericFormat.FixedLogicalAndNativeLimitsPreserveOutputs` |

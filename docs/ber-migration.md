@@ -29,7 +29,7 @@ opentlv_result_t status = opentlv_format_init_ber(&format, &limits);
 ```
 
 In C++17, replace `format.init_ber()` with `format.init_ber(limits)`. The
-proposed field API can read a tag without reading a length or a value.
+standalone field API can read a tag without reading a length or a value.
 The byte array must outlive the borrowed identifier.
 
 ```cpp

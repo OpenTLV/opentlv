@@ -60,7 +60,7 @@ def package_headers(include):
                if path.is_file() and path.suffix in (".h", ".hpp")}
     expected = header_inventory(INVENTORY) | DETAIL_HEADERS | {
         "opentlv/core/format.h", "opentlv/core/format.hpp", "opentlv/core/formats/ber.h",
-        "opentlv/io/format_io.h", "opentlv/io/format_io.hpp",
+        "opentlv/core/formats/ber.hpp", "opentlv/io/format_io.h", "opentlv/io/format_io.hpp",
     }
     if headers != expected:
         raise SystemExit(f"{include}: missing package headers {sorted(expected - headers)}, "
