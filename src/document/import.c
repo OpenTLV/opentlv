@@ -604,7 +604,15 @@ static opentlv_result_t read_roots(import_state_t *state, const uint8_t *data, s
             continue;
         }
         const int begin = event.kind == OPENTLV_EVENT_KIND_BEGIN;
+        if (begin && reader.observation.form == OPENTLV_FORM_INDEFINITE) {
+            /* Document has no representation for a trailer in this version. */
+            return OPENTLV_ERR_UNSUPPORTED;
+        }
         const size_t end = begin ? frames[reader.depth - 1].end : reader.input.pos;
+        if (end > size) {
+            /* Streaming BEGIN can precede availability of a definite body. */
+            return OPENTLV_ERR_TRUNCATED;
+        }
         if (single && event.depth == 0 && end != size) {
             return OPENTLV_ERR_INVALID_ARG;
         }

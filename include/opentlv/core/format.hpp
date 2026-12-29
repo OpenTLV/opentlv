@@ -37,10 +37,13 @@ using framing = opentlv_framing_t;
 using measurement = opentlv_measurement_t;
 using format_diagnostic = opentlv_format_diagnostic_t;
 
+enum class form { definite = OPENTLV_FORM_DEFINITE, indefinite = OPENTLV_FORM_INDEFINITE };
+
 struct decoded {
     opentlv::framing framing{};
     element_view element{};
     length_view length{};
+    opentlv::form form{};
 };
 
 namespace detail {
@@ -123,10 +126,11 @@ template<format_capability Capabilities, typename Policy> struct format_policy {
  */
 class format {
 public:
-    /** Select the bounded definite-length BER profile. Link OpenTLV::ber. */
-    OPENTLV_NODISCARD result init_ber() noexcept
+    /** Select BER with owned inclusive limits. Link OpenTLV::ber. */
+    OPENTLV_NODISCARD result
+    init_ber(const opentlv_ber_limits_t &limits = opentlv_ber_default_limits()) noexcept
     {
-        return from_c(opentlv_format_init_ber(&native_));
+        return from_c(opentlv_format_init_ber(&native_, &limits));
     }
 
     OPENTLV_NODISCARD result init(const fixed_format &settings) noexcept
@@ -160,7 +164,22 @@ public:
         opentlv_decoded_t candidate;
         const auto code = opentlv_format_decode(&native_, input.data, input.size, &candidate, diag);
         if (code == OPENTLV_OK) {
-            out = {candidate.framing, from_c(candidate.element), from_c(candidate.length)};
+            out = {candidate.framing, from_c(candidate.element), from_c(candidate.length),
+                   static_cast<form>(candidate.form)};
+        }
+        return from_c(code);
+    }
+
+    OPENTLV_NODISCARD result decode(byte_view input, decoded &out, opentlv_read_frame_t *scratch,
+                                    std::size_t capacity,
+                                    format_diagnostic *diag = nullptr) const noexcept
+    {
+        opentlv_decoded_t item;
+        const auto code = opentlv_format_decode_with_workspace(&native_, input.data, input.size,
+                                                               scratch, capacity, &item, diag);
+        if (code == OPENTLV_OK) {
+            out = {item.framing, from_c(item.element), from_c(item.length),
+                   static_cast<form>(item.form)};
         }
         return from_c(code);
     }

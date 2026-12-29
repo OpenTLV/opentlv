@@ -15,9 +15,9 @@ TEST(Ber, IdentifierAndLengthBoundaries)
 {
     format ber;
     ASSERT_EQ(result::ok, ber.init_ber());
-    EXPECT_EQ(OPENTLV_ERR_NULL_ARG, opentlv_format_init_ber(nullptr));
-    EXPECT_TRUE(
-        ber.supports(format_capability::size_preserving | format_capability::measured_begin));
+    EXPECT_EQ(OPENTLV_ERR_NULL_ARG, opentlv_format_init_ber(nullptr, nullptr));
+    EXPECT_FALSE(ber.supports(format_capability::size_preserving));
+    EXPECT_TRUE(ber.supports(format_capability::measured_begin));
     EXPECT_FALSE(ber.supports(format_capability::unmeasured_begin));
     struct sample {
         bytes tag;
@@ -59,15 +59,16 @@ TEST(Ber, IdentifierAndLengthBoundaries)
     }
     measurement sizes{7, 8, 9};
     const uint8_t tag = 0x42;
-    EXPECT_EQ(result::invalid_length, ber.measure({&tag, 1}, 65536, sizes));
+    EXPECT_EQ(result::ok, ber.measure({&tag, 1}, 65536, sizes));
     EXPECT_EQ(result::invalid_arg, ber.measure({&tag, 1}, 0, sizes, kind::constructed));
-    EXPECT_EQ(7u, sizes.prefix);
+    EXPECT_EQ(5u, sizes.prefix);
 }
 
 TEST(Ber, EmptyInputAtAnElementBoundary)
 {
+    const opentlv_ber_limits_t limits = opentlv_ber_default_limits();
     opentlv_format_t ber{};
-    ASSERT_EQ(OPENTLV_OK, opentlv_format_init_ber(&ber));
+    ASSERT_EQ(OPENTLV_OK, opentlv_format_init_ber(&ber, &limits));
     const uint8_t byte = 0x1f;
     opentlv_decoded_t item{};
     item.framing.extent = 97;
@@ -82,17 +83,6 @@ TEST(Ber, EmptyInputAtAnElementBoundary)
         EXPECT_EQ(&byte, item.element.tag.data);
         EXPECT_EQ(1u, item.element.tag.size);
     }
-
-    // At the field boundary the callback still needs the first identifier octet.
-    opentlv_format_diagnostic_t diag{};
-    ASSERT_EQ(OPENTLV_ERR_TRUNCATED,
-              ber.ops->decode(ber.context, nullptr, 0, &item.framing, &diag));
-    EXPECT_EQ(OPENTLV_DIAGNOSTIC_FIELD_TAG, diag.field);
-    EXPECT_TRUE(diag.has_offset && diag.has_required && diag.has_available);
-    EXPECT_EQ(0u, diag.offset);
-    EXPECT_EQ(1u, diag.required);
-    EXPECT_EQ(0u, diag.available);
-    EXPECT_EQ(97u, item.framing.extent);
 }
 
 TEST(Ber, RejectsInvalidFramingAndReportsTheAffectedField)
@@ -108,21 +98,21 @@ TEST(Ber, RejectsInvalidFramingAndReportsTheAffectedField)
     const auto tag = OPENTLV_DIAGNOSTIC_FIELD_TAG;
     const auto length = OPENTLV_DIAGNOSTIC_FIELD_LENGTH;
     const sample cases[] = {
-        {{0x1f}, result::truncated, tag, 0, 2},
-        {{0x1f, 0x81}, result::truncated, tag, 0, 3},
+        {{0x1f}, result::truncated, tag, 0, 0},
+        {{0x1f, 0x81}, result::truncated, tag, 0, 0},
         {{0, 0}, result::malformed, tag, 0, 0},
         {{0x20, 0}, result::malformed, tag, 0, 0},
         {{0x1f, 0x1e, 0}, result::malformed, tag, 0, 0},
         {{0x1f, 0x80, 0x1f, 0}, result::malformed, tag, 0, 0},
-        {{0x1f, 0x81, 0x80, 0x00}, result::malformed, tag, 0, 0},
+        {{0x1f, 0x81, 0x80, 0x00}, result::truncated, length, 4, 1},
         {{0x04}, result::truncated, length, 1, 1},
         {{0x04, 0x80}, result::malformed, length, 1, 0},
         {{0x04, 0xff}, result::malformed, length, 1, 0},
-        {{0x04, 0x83}, result::malformed, length, 1, 0},
+        {{0x04, 0x83}, result::truncated, length, 1, 4},
         {{0x04, 0x81}, result::truncated, length, 1, 2},
         {{0x04, 0x82, 0x01}, result::truncated, length, 1, 3},
-        {{0x04, 0x81, 0x7f}, result::malformed, length, 1, 0},
-        {{0x04, 0x82, 0, 0xff}, result::malformed, length, 1, 0},
+        {{0x04, 0x81, 0x7f}, result::truncated, OPENTLV_DIAGNOSTIC_FIELD_VALUE, 3, 127},
+        {{0x04, 0x82, 0, 0xff}, result::truncated, OPENTLV_DIAGNOSTIC_FIELD_VALUE, 4, 255},
         {{0x04, 0x82, 0xff, 0xff}, result::truncated, OPENTLV_DIAGNOSTIC_FIELD_VALUE, 4, 65535},
     };
     decoded item{};
@@ -184,18 +174,34 @@ TEST(Ber, RelaysMeasuredContainersAndResumesAfterSkip)
     EXPECT_EQ(wire, output);
 
     const uint8_t crossing[] = {0x30, 2, 4, 1, 0x42, 0};
-    ASSERT_EQ(result::ok, reader.init(ber, {crossing, sizeof crossing}, &input_frame, 1));
+    read_frame scratch;
+    ASSERT_EQ(result::ok,
+              reader.init(ber, {crossing, sizeof crossing}, &input_frame, 1, &scratch, 1));
     ASSERT_EQ(result::ok, reader.next(item));
     format_diagnostic diag{};
     ASSERT_EQ(result::nesting, reader.next(item, &diag));
     EXPECT_EQ(4u, diag.offset);
     EXPECT_EQ(0u, diag.available);
     EXPECT_EQ(1u, diag.required);
-    ASSERT_EQ(result::ok, reader.skip());
-    ASSERT_EQ(result::ok, reader.next(item));
-    EXPECT_EQ(event_kind::end, item.kind);
-    ASSERT_EQ(result::ok, reader.next(item));
-    EXPECT_EQ(4u, item.offset);
+    EXPECT_EQ(result::nesting, reader.skip(&diag));
+    EXPECT_EQ(4u, diag.offset);
+    EXPECT_EQ(2u, reader.position());
+    EXPECT_EQ(1u, reader.depth());
+}
+
+TEST(Ber, DocumentRejectsAnIndefiniteSourceUntilFormsCanBeStored)
+{
+    const std::uint8_t wire[] = {0x30, 0x80, 0, 0};
+    format descriptor;
+    ASSERT_EQ(result::ok, descriptor.init_ber());
+    opentlv_document_format_options_t options{
+        descriptor.native(), {}, nullptr, 1, 2, 20, OPENTLV_DOCUMENT_FLAG_SOURCE_LOCATIONS};
+    read_frame frame;
+    document tree;
+    EXPECT_EQ(result::unsupported, document::parse(options, {wire, sizeof wire}, &frame, 1, tree));
+    const std::uint8_t incomplete[] = {0x30, 2, 4};
+    EXPECT_EQ(result::truncated,
+              document::parse(options, {incomplete, sizeof incomplete}, &frame, 1, tree));
 }
 
 TEST(Ber, DocumentEditGrowsParentLengthAndPreservesSourceSpan)

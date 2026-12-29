@@ -146,7 +146,7 @@ opentlv_result_t opentlv_format_init(opentlv_format_t *format, unsigned capabili
         }
     }
     const opentlv_format_t initial = {
-        ops, context, capabilities, {{0}, {0, OPENTLV_BYTE_ORDER_BIG_ENDIAN}}};
+        ops, context, capabilities, {{0}, {0, OPENTLV_BYTE_ORDER_BIG_ENDIAN}}, NULL, {0, 0, 0}};
     *format = initial;
     return OPENTLV_OK;
 }
@@ -165,7 +165,7 @@ opentlv_result_t opentlv_format_init_fixed(opentlv_format_t *format,
             OPENTLV_FORMAT_CAPABILITY_EMIT | OPENTLV_FORMAT_CAPABILITY_STRUCTURAL_READ |
             OPENTLV_FORMAT_CAPABILITY_MEASURED_BEGIN | OPENTLV_FORMAT_CAPABILITY_UNMEASURED_BEGIN |
             OPENTLV_FORMAT_CAPABILITY_SIZE_PRESERVING;
-        *format = (opentlv_format_t){&fixed_ops, NULL, flags, *settings};
+        *format = (opentlv_format_t){&fixed_ops, NULL, flags, *settings, NULL, {0, 0, 0}};
     }
     return code;
 }
@@ -186,13 +186,19 @@ OPENTLV_NODISCARD static int valid_kind(opentlv_kind_t kind)
     return kind == OPENTLV_KIND_PRIMITIVE || kind == OPENTLV_KIND_CONSTRUCTED;
 }
 
+/* The built-in Fixed fast paths pass their settings directly. */
+static const void *custom_context(const opentlv_format_t *format)
+{
+    return format->stream ? (const void *)&format->limits : format->context;
+}
+
 /* The caller has checked the capability and the identifier view. */
 OPENTLV_NODISCARD static opentlv_result_t
 classify_checked(const opentlv_format_t *format, const opentlv_tag_t *tag, opentlv_kind_t *kind)
 {
     opentlv_kind_t candidate = (opentlv_kind_t)2;
     const opentlv_result_t code =
-        callback_status(format->ops->classify(format->context, tag, &candidate));
+        callback_status(format->ops->classify(custom_context(format), tag, &candidate));
     if (code != OPENTLV_OK) {
         return code;
     }
@@ -245,7 +251,7 @@ OPENTLV_NODISCARD static int valid_diagnostic(const opentlv_format_diagnostic_t 
     /* Each presence flag must be either zero or one. */
     const unsigned present =
         (unsigned)d->has_offset | (unsigned)d->has_required | (unsigned)d->has_available;
-    return present <= 1 && (unsigned)d->field <= OPENTLV_DIAGNOSTIC_FIELD_FRAMING &&
+    return present <= 1 && (unsigned)d->field <= OPENTLV_DIAGNOSTIC_FIELD_TRAILER &&
            (d->field != OPENTLV_DIAGNOSTIC_FIELD_NONE || !present) && d->offset <= size &&
            (d->has_offset || !d->offset) && d->available <= size - d->offset &&
            (d->has_available || !d->available) && (d->has_required || !d->required);
@@ -258,7 +264,8 @@ OPENTLV_NODISCARD static opentlv_result_t decode_custom(const opentlv_format_t *
 {
     opentlv_framing_t framing = {0};
     framing.kind = (opentlv_kind_t)2;
-    const opentlv_result_t code = format->ops->decode(format->context, input, size, &framing, diag);
+    const opentlv_result_t code =
+        format->ops->decode(custom_context(format), input, size, &framing, diag);
     if (diag && !valid_diagnostic(diag, size)) {
         return OPENTLV_ERR_CALLBACK;
     }
@@ -294,6 +301,9 @@ OPENTLV_NODISCARD static opentlv_result_t decode_one(const opentlv_format_t *for
     if (code != OPENTLV_OK || !size) {
         return code == OPENTLV_OK ? OPENTLV_END : code;
     }
+    if (format->stream) {
+        return opentlv_format_decode_with_workspace(format, input, size, NULL, 0, decoded, diag);
+    }
     opentlv_framing_t *framing = &decoded->framing;
     code = format->ops == &fixed_ops ? fixed_decode(&format->fixed, input, size, framing, diag)
                                      : decode_custom(format, input, size, framing, diag);
@@ -303,6 +313,7 @@ OPENTLV_NODISCARD static opentlv_result_t decode_one(const opentlv_format_t *for
     decoded->element = (opentlv_element_t){
         {input + framing->tag_offset, framing->tag_size},
         {input + framing->value_begin, framing->value_end - framing->value_begin}};
+    decoded->form = OPENTLV_FORM_DEFINITE;
     decoded->length = (opentlv_length_t){
         framing->length_size ? input + framing->length_offset : NULL, framing->length_size};
     return OPENTLV_OK;
@@ -341,7 +352,7 @@ measure_custom(const opentlv_format_t *format, const opentlv_tag_t *tag, opentlv
     }
     opentlv_measurement_t candidate = {0, ~value, 0};
     const opentlv_result_t code =
-        format->ops->measure(format->context, tag, value, kind, &candidate);
+        format->ops->measure(custom_context(format), tag, value, kind, &candidate);
     if (code != OPENTLV_OK) {
         return callback_status(code);
     }
@@ -396,7 +407,7 @@ emit_checked(const opentlv_format_t *format, const opentlv_tag_t *tag, const ope
                           &prefix_written, &trailer_written);
     }
     const opentlv_result_t code =
-        format->ops->emit(format->context, tag, kind, sizes, output, prefix, tail, trailer,
+        format->ops->emit(custom_context(format), tag, kind, sizes, output, prefix, tail, trailer,
                           &prefix_written, &trailer_written);
     if (OPENTLV_DETAIL_EMIT_FAILED(code, prefix_written, prefix, trailer_written, trailer)) {
         return OPENTLV_ERR_CALLBACK;

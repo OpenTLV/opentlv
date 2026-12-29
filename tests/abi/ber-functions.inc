@@ -1,5 +1,5 @@
 /* BER descriptor and standalone field functions. */
-OPENTLV_ABI_FUNCTION(opentlv_result_t, opentlv_format_init_ber, (opentlv_format_t *))
+OPENTLV_ABI_FUNCTION(opentlv_result_t, opentlv_format_init_ber, (opentlv_format_t *, const opentlv_ber_limits_t *))
 OPENTLV_ABI_FUNCTION(opentlv_ber_limits_t, opentlv_ber_default_limits, (void))
 OPENTLV_ABI_FUNCTION(opentlv_result_t, opentlv_ber_identifier_read,
                      (const opentlv_ber_limits_t *, const uint8_t *, size_t,

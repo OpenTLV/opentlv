@@ -48,13 +48,14 @@ typedef enum opentlv_event_kind {
 /**
  * One structural event. The reader publishes every member. The writer reads
  * kind for every event and the element for BEGIN tags and ELEMENT events.
- * An END repeats the depth, offset and element of its BEGIN.
+ * An END repeats its BEGIN tag, depth and offset and supplies the completed value.
  */
 typedef struct opentlv_event {
     opentlv_event_kind_t kind; /**< BEGIN, ELEMENT or END. Zero is not an event. */
     size_t depth;              /**< Constructed elements enclosing this one. Roots have depth 0. */
     size_t offset;             /**< First tag byte, relative to the start of the reader's input. */
-    opentlv_element_t element; /**< Borrowed tag and value. A BEGIN value spans all child bytes. */
+    opentlv_element_t
+        element; /**< Borrowed tag and value. A streaming BEGIN can have an incomplete value. */
 } opentlv_event_t;
 
 /**
@@ -73,6 +74,10 @@ typedef struct opentlv_read_frame {
     size_t start;
     size_t value_end;
     size_t end;
+    size_t hard_end;   /**< Nearest definite ancestor end. */
+    size_t budget_end; /**< Earliest enclosing indefinite content limit. */
+    size_t value_begin;
+    int indefinite;
 } opentlv_read_frame_t;
 
 /** An open output reservation. limit includes the enclosing value budget. */

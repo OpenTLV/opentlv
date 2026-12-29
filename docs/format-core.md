@@ -1,14 +1,14 @@
 # Generic format Core
 
 Link `OpenTLV::core` and include `<opentlv/core/format.h>` in C99 or
-`<opentlv/core/format.hpp>` in C++17. The six [C entry points](../tests/abi/format-functions.inc)
+`<opentlv/core/format.hpp>` in C++17. The [C entry points](../tests/abi/format-functions.inc)
 construct a descriptor for Fixed TLV or a custom format, classify a raw
 identifier, decode one bounded element, measure its wire size and encode it.
 The [generic IO cursors](structural-io.md#generic-format-cursors) use the descriptor
 for flat and structural operations. The released Fixed entry points use the
 specialized Fixed operations. The [prototype measurements](format-performance.md) cover both paths.
 
-The [bounded definite-length BER profile](ber.md) supplies a descriptor with
+The [BER reader](ber-reading.md) supplies a descriptor with
 intrinsic classification and variable-width framing through `OpenTLV::ber`.
 
 ## Decode a Fixed element in C99

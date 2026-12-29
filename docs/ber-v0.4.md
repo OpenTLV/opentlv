@@ -25,7 +25,7 @@ its tag number. The raw octets in wire order are its identity.
 The standalone field operations and default limits are implemented in
 `OpenTLV::ber`. Include `<opentlv/core/formats/ber.h>` in C99 or
 `<opentlv/core/formats/ber.hpp>` in C++17. The limits-taking descriptor
-initializer below is part of the planned element framing API.
+initializer and the [flat and structural read paths](ber-reading.md) are implemented.
 `opentlv_ber_class_t` takes the class values 0–3 in
 wire order. `opentlv_ber_identifier_t` contains `opentlv_tag_t raw`,
 `opentlv_ber_class_t tag_class` and `opentlv_kind_t kind`. Numeric extraction

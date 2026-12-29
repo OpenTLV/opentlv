@@ -269,7 +269,9 @@ TEST(GenericFormat, ChecksCallbackStatusAndSliceRelativeDiagnostics)
     const auto framing = OPENTLV_DIAGNOSTIC_FIELD_FRAMING;
     const auto none = OPENTLV_DIAGNOSTIC_FIELD_NONE;
     for (const auto &bad : std::initializer_list<opentlv::format_diagnostic>{
-             {OPENTLV_OK, static_cast<opentlv_diagnostic_field_t>(6), 0, 0, 0, 0, 0, 0},
+             {OPENTLV_OK,
+              static_cast<opentlv_diagnostic_field_t>(OPENTLV_DIAGNOSTIC_FIELD_TRAILER + 1), 0, 0,
+              0, 0, 0, 0},
              {OPENTLV_OK, framing, 2, 0, 0, 0, 0, 0},
              {OPENTLV_OK, framing, 0, 2, 0, 0, 0, 0},
              {OPENTLV_OK, framing, 0, 0, 2, 0, 0, 0},

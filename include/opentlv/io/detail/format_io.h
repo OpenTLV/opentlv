@@ -84,8 +84,10 @@ opentlv_format_reader_init(opentlv_format_reader_t *reader, const uint8_t *data,
     const opentlv_result_t code =
         opentlv_detail_require_capability(format, OPENTLV_FORMAT_CAPABILITY_DECODE);
     if (code == OPENTLV_OK) {
-        const opentlv_format_reader_t next = {data, size, 0, *format};
-        *reader = next;
+        memset(reader, 0, sizeof(*reader));
+        reader->data = data;
+        reader->size = size;
+        reader->format = *format;
     }
     return code;
 }
@@ -95,6 +97,24 @@ OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t opentlv_format_read
 {
     if (!reader) {
         return opentlv_detail_report(diag, OPENTLV_ERR_NULL_ARG);
+    }
+    if (reader->format.stream) {
+        if (!item) {
+            return opentlv_detail_report(diag, OPENTLV_ERR_NULL_ARG);
+        }
+        opentlv_event_t event;
+        opentlv_decoded_t candidate;
+        do {
+            const opentlv_result_t code =
+                opentlv_format_scan_event(&reader->format, reader->data, reader->size,
+                                          &reader->scan, NULL, 1, &event, &candidate, diag);
+            if (code != OPENTLV_OK) {
+                return code;
+            }
+        } while (reader->scan.depth);
+        *item = candidate;
+        reader->pos = reader->scan.pos;
+        return OPENTLV_OK;
     }
     const opentlv_result_t code = opentlv_detail_decode_at(reader, reader->size, item, diag);
     if (code == OPENTLV_OK) {
@@ -115,9 +135,13 @@ OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t opentlv_format_tree
         format, OPENTLV_FORMAT_CAPABILITY_STRUCTURAL_READ, classifier);
     if (code == OPENTLV_OK) {
         const opentlv_classifier_t empty = {NULL, NULL};
-        const opentlv_format_tree_reader_t next = {
-            {data, size, 0, *format}, classifier ? *classifier : empty, frames, capacity, 0};
-        *reader = next;
+        memset(reader, 0, sizeof(*reader));
+        reader->input.data = data;
+        reader->input.size = size;
+        reader->input.format = *format;
+        reader->classifier = classifier ? *classifier : empty;
+        reader->frames = frames;
+        reader->capacity = capacity;
     }
     return code;
 }
@@ -131,6 +155,18 @@ OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t opentlv_format_tree
     const size_t depth = reader->depth;
     if (depth > reader->capacity) {
         return opentlv_detail_report(diag, OPENTLV_ERR_INVALID_ARG);
+    }
+    if (reader->input.format.stream) {
+        opentlv_scan_t scan = {reader->frames, reader->capacity, depth, reader->input.pos,
+                               reader->header};
+        reader->skipping = 0;
+        const opentlv_result_t code = opentlv_format_scan_event(
+            &reader->input.format, reader->input.data, reader->input.size, &scan,
+            &reader->classifier, 0, event, &reader->observation, diag);
+        reader->header = scan.header;
+        reader->input.pos = scan.pos;
+        reader->depth = scan.depth;
+        return code;
     }
     const size_t pos = reader->input.pos;
     size_t limit = reader->input.size;
@@ -175,7 +211,8 @@ OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t opentlv_format_tree
         if (!frame) {
             return opentlv_detail_report(diag, OPENTLV_ERR_DEPTH);
         }
-        const opentlv_read_frame_t opened = {item.element, pos, pos + item.framing.value_end, end};
+        const opentlv_read_frame_t opened = {
+            item.element, pos, pos + item.framing.value_end, end, 0, 0, 0, 0};
         *frame = opened;
         ++reader->depth;
         reader->input.pos = pos + item.framing.value_begin;
@@ -190,16 +227,118 @@ OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t opentlv_format_tree
 }
 
 OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t
-opentlv_format_tree_reader_skip(opentlv_format_tree_reader_t *reader)
+opentlv_format_tree_reader_skip_diagnostic(opentlv_format_tree_reader_t *reader,
+                                           opentlv_format_diagnostic_t *diag)
 {
     if (!reader) {
-        return OPENTLV_ERR_NULL_ARG;
+        return opentlv_detail_report(diag, OPENTLV_ERR_NULL_ARG);
     }
     if (!reader->depth || reader->depth > reader->capacity || !reader->frames) {
+        return opentlv_detail_report(diag, OPENTLV_ERR_INVALID_ARG);
+    }
+    const opentlv_read_frame_t *parent = &reader->frames[reader->depth - 1];
+    if (!reader->input.format.stream) {
+        reader->input.pos = parent->value_end;
+        return opentlv_detail_report(diag, OPENTLV_OK);
+    }
+    opentlv_scan_t *saved = &reader->input.scan;
+    if (!saved->capacity) {
+        return opentlv_detail_report(diag, OPENTLV_ERR_DEPTH);
+    }
+    if (!reader->skipping) {
+        saved->frames[0] = *parent;
+        saved->pos = reader->input.pos;
+        saved->depth = 1;
+        saved->header = reader->header;
+        reader->skipping = 1;
+    }
+    opentlv_scan_t scan = *saved;
+    const size_t base_depth = reader->depth - 1;
+    const size_t depth_limit = reader->input.format.limits.max_depth;
+    const size_t usable =
+        (reader->capacity < depth_limit ? reader->capacity : depth_limit) - base_depth;
+    if (usable < scan.capacity) {
+        scan.capacity = usable;
+    }
+    for (;;) {
+        const size_t before = scan.pos;
+        opentlv_decoded_t item;
+        opentlv_event_t event;
+        const opentlv_result_t code =
+            opentlv_format_scan_event(&reader->input.format, reader->input.data, reader->input.size,
+                                      &scan, &reader->classifier, 0, &event, &item, diag);
+        saved->header = scan.header;
+        saved->depth = scan.depth;
+        saved->pos = scan.pos;
+        if (code != OPENTLV_OK) {
+            return code;
+        }
+        if (!scan.depth) {
+            reader->input.pos = before;
+            memset(&reader->header, 0, sizeof(reader->header));
+            reader->skipping = 0;
+            return OPENTLV_OK;
+        }
+    }
+}
+
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t
+opentlv_format_tree_reader_skip(opentlv_format_tree_reader_t *reader)
+{
+    return opentlv_format_tree_reader_skip_diagnostic(reader, NULL);
+}
+
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t opentlv_format_reader_init_workspace(
+    opentlv_format_reader_t *reader, const uint8_t *data, size_t size,
+    const opentlv_format_t *format, opentlv_read_frame_t *scratch, size_t capacity)
+{
+    if (!scratch && capacity) {
+        return OPENTLV_ERR_NULL_ARG;
+    }
+    const opentlv_result_t code = opentlv_format_reader_init(reader, data, size, format);
+    if (code == OPENTLV_OK) {
+        reader->scan.frames = scratch;
+        reader->scan.capacity = capacity;
+    }
+    return code;
+}
+
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t
+opentlv_format_tree_reader_init_workspace(opentlv_format_tree_reader_t *reader, const uint8_t *data,
+                                          size_t size, const opentlv_format_t *format,
+                                          const opentlv_classifier_t *classifier,
+                                          opentlv_read_frame_t *frames, size_t capacity,
+                                          opentlv_read_frame_t *scratch, size_t scratch_capacity)
+{
+    if (!scratch && scratch_capacity) {
+        return OPENTLV_ERR_NULL_ARG;
+    }
+    const opentlv_result_t code =
+        opentlv_format_tree_reader_init(reader, data, size, format, classifier, frames, capacity);
+    if (code == OPENTLV_OK) {
+        reader->input.scan.frames = scratch;
+        reader->input.scan.capacity = scratch_capacity;
+    }
+    return code;
+}
+
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t
+opentlv_format_reader_extend(opentlv_format_reader_t *reader, size_t size)
+{
+    if (!reader || (!reader->data && size)) {
+        return OPENTLV_ERR_NULL_ARG;
+    }
+    if (size < reader->size) {
         return OPENTLV_ERR_INVALID_ARG;
     }
-    reader->input.pos = reader->frames[reader->depth - 1].value_end;
+    reader->size = size;
     return OPENTLV_OK;
+}
+
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t
+opentlv_format_tree_reader_extend(opentlv_format_tree_reader_t *reader, size_t size)
+{
+    return opentlv_format_reader_extend(reader ? &reader->input : NULL, size);
 }
 
 OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t opentlv_format_writer_init(

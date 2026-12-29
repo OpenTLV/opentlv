@@ -46,10 +46,17 @@ typedef struct opentlv_framing {
     opentlv_kind_t kind;
 } opentlv_framing_t;
 
+typedef enum opentlv_form { OPENTLV_FORM_DEFINITE = 0, OPENTLV_FORM_INDEFINITE = 1 } opentlv_form_t;
+
+/** On a streaming BEGIN, form indicates whether a declared count is present.
+ * For definite form that count is framing.value_end - framing.value_begin.
+ * A complete observation has trailer interval [framing.value_end, framing.extent).
+ */
 typedef struct opentlv_decoded {
     opentlv_framing_t framing;
     opentlv_element_t element;
     opentlv_length_t length;
+    opentlv_form_t form;
 } opentlv_decoded_t;
 
 /** Logical sizes can be measured without supplying native payload storage. */
@@ -105,6 +112,32 @@ typedef struct opentlv_format_ops {
     opentlv_format_emit_fn_t emit;
 } opentlv_format_ops_t;
 
+/** Cursor-owned progress for a partially available header. */
+typedef struct opentlv_header {
+    size_t scanned, tag_size, length_size;
+    opentlv_size_t count;
+    opentlv_kind_t kind;
+    opentlv_form_t form;
+} opentlv_header_t;
+
+typedef struct opentlv_read_limits {
+    size_t max_tag_octets;
+    opentlv_size_t max_value_octets;
+    size_t max_depth;
+} opentlv_read_limits_t;
+
+typedef struct opentlv_stream_ops {
+    opentlv_result_t (*header)(const opentlv_read_limits_t *, const uint8_t *, size_t,
+                               opentlv_header_t *, opentlv_format_diagnostic_t *);
+    opentlv_result_t (*trailer)(const uint8_t *, size_t, size_t *, opentlv_format_diagnostic_t *);
+} opentlv_stream_ops_t;
+
+typedef struct opentlv_scan {
+    opentlv_read_frame_t *frames;
+    size_t capacity, depth, pos;
+    opentlv_header_t header;
+} opentlv_scan_t;
+
 /** Initialize before use and treat members as read-only. Copies share the
  * custom table and context. Keep both alive and immutable at stable addresses
  * through the last use of any copy. Built-in settings are owned by value.
@@ -114,6 +147,8 @@ typedef struct opentlv_format {
     const void *context;
     unsigned capabilities;
     opentlv_fixed_format_t fixed;
+    const opentlv_stream_ops_t *stream;
+    opentlv_read_limits_t limits;
 } opentlv_format_t;
 
 OPENTLV_NODISCARD OPENTLV_CORE_API opentlv_result_t
@@ -128,6 +163,21 @@ opentlv_format_init_fixed(opentlv_format_t *format, const opentlv_fixed_format_t
 OPENTLV_NODISCARD OPENTLV_CORE_API opentlv_result_t
 opentlv_format_decode(const opentlv_format_t *format, const uint8_t *input, size_t size,
                       opentlv_decoded_t *decoded, opentlv_format_diagnostic_t *diagnostic);
+
+/** One-shot decode with exclusive frames for open indefinite containers. */
+OPENTLV_NODISCARD OPENTLV_CORE_API opentlv_result_t opentlv_format_decode_with_workspace(
+    const opentlv_format_t *format, const uint8_t *input, size_t size, opentlv_read_frame_t *frames,
+    size_t capacity, opentlv_decoded_t *item, opentlv_format_diagnostic_t *diag);
+
+/** Advance a streaming format by one structural event. Initialize scan to zero
+ * and bind its exclusive frames and capacity. Keep its other members read-only.
+ * Retry with the same format, classifier, input base and immutable prefix.
+ * On failure only partial-header scratch changes.
+ * opaque_definite skips definite container bodies as a single ELEMENT. */
+OPENTLV_NODISCARD OPENTLV_CORE_API opentlv_result_t opentlv_format_scan_event(
+    const opentlv_format_t *format, const uint8_t *input, size_t size, opentlv_scan_t *scan,
+    const opentlv_classifier_t *classifier, int opaque_definite, opentlv_event_t *event,
+    opentlv_decoded_t *item, opentlv_format_diagnostic_t *diag);
 
 /** Classify a bare identifier. Only success publishes kind. */
 OPENTLV_NODISCARD OPENTLV_CORE_API opentlv_result_t opentlv_format_classify(

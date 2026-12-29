@@ -1,8 +1,24 @@
-# Fixed TLV generic Core prototype
+# Fixed TLV and generic Core performance
 
-**The performance baseline is the generic Core at `5762912`.** The reference
-build measured 19,106 bytes for the static Core archive and 21,000 bytes for
-the shared Core library. The zero-growth rule applies to this revision.
+## BER reader baseline
+
+The [performance baseline](../benchmarks/performance-baseline.txt) is
+`b5f2067`. This revision adds the iterative scanner, workspace decode and
+structural event entry points to Core. The [CI comparison](https://github.com/OpenTLV/opentlv/actions/runs/52502190946/job/162426754871)
+measured the same Git tree against `5762912` on Ubuntu 24.04 x86-64.
+
+| Core Release artifact | Previous baseline (bytes) | BER reader baseline (bytes) | Increase (bytes) |
+| --- | ---: | ---: | ---: |
+| Static archive | 19,106 | 25,356 | 6,250 |
+| Static `.text` | 5,590 | 9,356 | 3,766 |
+| Shared library | 21,000 | 25,264 | 4,264 |
+| Shared `.text` | 5,814 | 9,590 | 3,776 |
+
+All 56 Fixed TLV instruction counts matched. Of 190 footprint measurements,
+171 matched and 19 increased, all in Core. The `fixed-tlv-performance`
+artifact from that run records every delta, including export and unwind
+sections. The [zero-growth rule](performance-baseline.md) applies to each
+individual metric at the new baseline.
 
 ## Generic IO review
 

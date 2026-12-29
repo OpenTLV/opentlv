@@ -17,34 +17,44 @@ typedef struct {
 typedef struct {
     uint8_t long_form;
     uint8_t max_count_octets;
-    int shortest_only;
 } opentlv_variable_length_t;
 
 /* Scan a nonempty prefix without converting its number. On truncation, width
- * is the minimum number of octets needed to make progress. */
+ * records how many octets were examined. */
+static inline opentlv_result_t
+opentlv_variable_identifier_resume(const opentlv_variable_identifier_t *field, const uint8_t *input,
+                                   size_t size, size_t limit, size_t *scanned)
+{
+    if (!*scanned) {
+        *scanned = 1;
+    }
+    if ((input[0] & field->escape) != field->escape) {
+        return OPENTLV_OK;
+    }
+    for (;;) {
+        if (*scanned == limit) {
+            return OPENTLV_ERR_LIMIT;
+        }
+        if (*scanned == size) {
+            return OPENTLV_ERR_TRUNCATED;
+        }
+        const uint8_t digit = input[*scanned];
+        if (*scanned == 1 && (digit < field->escape || digit == field->continuation)) {
+            return OPENTLV_ERR_MALFORMED;
+        }
+        ++*scanned;
+        if (!(digit & field->continuation)) {
+            return OPENTLV_OK;
+        }
+    }
+}
+
 static inline opentlv_result_t
 opentlv_variable_identifier_width(const opentlv_variable_identifier_t *field, const uint8_t *input,
                                   size_t size, size_t limit, size_t *width)
 {
-    *width = 1;
-    if ((input[0] & field->escape) != field->escape) {
-        return OPENTLV_OK;
-    }
-    uint8_t digit;
-    do {
-        if (*width == limit) {
-            return OPENTLV_ERR_LIMIT;
-        }
-        ++*width;
-        if (*width > size) {
-            return OPENTLV_ERR_TRUNCATED;
-        }
-        digit = input[*width - 1];
-        if (*width == 2 && (digit < field->escape || digit == field->continuation)) {
-            return OPENTLV_ERR_MALFORMED;
-        }
-    } while (digit & field->continuation);
-    return OPENTLV_OK;
+    *width = 0;
+    return opentlv_variable_identifier_resume(field, input, size, limit, width);
 }
 
 static inline opentlv_result_t opentlv_variable_read_groups(const uint8_t *input, size_t width,
@@ -105,9 +115,6 @@ static inline opentlv_result_t opentlv_variable_length_read(const opentlv_variab
     if (!octets || octets > field->max_count_octets) {
         return OPENTLV_ERR_MALFORMED;
     }
-    if (field->shortest_only && size > 1 && input[1] == 0) {
-        return OPENTLV_ERR_MALFORMED;
-    }
     *width += octets;
     if (size < *width) {
         return OPENTLV_ERR_TRUNCATED;
@@ -116,9 +123,6 @@ static inline opentlv_result_t opentlv_variable_length_read(const opentlv_variab
     const opentlv_result_t code = opentlv_variable_read_groups(input + 1, octets, 8, &value);
     if (code != OPENTLV_OK) {
         return code;
-    }
-    if (field->shortest_only && value < field->long_form) {
-        return OPENTLV_ERR_MALFORMED;
     }
     *count = value;
     return OPENTLV_OK;
