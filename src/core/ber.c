@@ -12,6 +12,10 @@ static const opentlv_variable_length_t bounded_wire = {0x80, 2, 1};
 static opentlv_result_t identifier_width(const uint8_t *input, size_t size, size_t limit,
                                          size_t *width)
 {
+    if (!size) {
+        *width = 1;
+        return OPENTLV_ERR_TRUNCATED;
+    }
     /* UNIVERSAL zero is reserved in either kind. */
     if ((input[0] & 0xdf) == 0) {
         return OPENTLV_ERR_MALFORMED;
@@ -58,13 +62,10 @@ opentlv_result_t opentlv_ber_identifier_read(const opentlv_ber_limits_t *limits,
     if (!limits->max_tag_octets) {
         return status(diag, OPENTLV_ERR_INVALID_ARG);
     }
-    if (!size) {
-        return report(diag, OPENTLV_ERR_TRUNCATED, field, 0, 1, 0);
-    }
     size_t width;
     const opentlv_result_t code = identifier_width(input, size, limits->max_tag_octets, &width);
     if (code != OPENTLV_OK) {
-        return report(diag, code, field, 0, 0, size);
+        return report(diag, code, field, 0, size ? 0 : width, size);
     }
     *out = (opentlv_ber_identifier_t){
         {input, width}, (opentlv_ber_class_t)(input[0] >> 6), intrinsic_kind(input[0])};
