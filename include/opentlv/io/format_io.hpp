@@ -25,12 +25,25 @@ public:
             opentlv_format_reader_init(&cursor_, input.data, input.size, &settings.native()));
     }
 
+    OPENTLV_NODISCARD result init(const format &settings, byte_view input, read_frame *scratch,
+                                  std::size_t capacity) noexcept
+    {
+        return from_c(opentlv_format_reader_init_workspace(&cursor_, input.data, input.size,
+                                                           &settings.native(), scratch, capacity));
+    }
+
+    OPENTLV_NODISCARD result extend(std::size_t size) noexcept
+    {
+        return from_c(opentlv_format_reader_extend(&cursor_, size));
+    }
+
     OPENTLV_NODISCARD result next(decoded &item, format_diagnostic *diagnostic = nullptr) noexcept
     {
         opentlv_decoded_t native;
         const auto code = opentlv_format_reader_next(&cursor_, &native, diagnostic);
         if (code == OPENTLV_OK) {
-            item = {native.framing, from_c(native.element), from_c(native.length)};
+            item = {native.framing, from_c(native.element), from_c(native.length),
+                    static_cast<form>(native.form)};
         }
         return from_c(code);
     }
@@ -81,6 +94,30 @@ public:
                                             policy ? &native : nullptr, frames, capacity));
     }
 
+    OPENTLV_NODISCARD result init(const format &settings, byte_view input, read_frame *frames,
+                                  std::size_t capacity, read_frame *scratch,
+                                  std::size_t scratch_capacity,
+                                  const classifier *policy = nullptr) noexcept
+    {
+        const auto native = policy ? to_c(*policy) : opentlv_classifier_t{};
+        return from_c(opentlv_format_tree_reader_init_workspace(
+            &cursor_, input.data, input.size, &settings.native(), policy ? &native : nullptr,
+            frames, capacity, scratch, scratch_capacity));
+    }
+
+    OPENTLV_NODISCARD result extend(std::size_t size) noexcept
+    {
+        return from_c(opentlv_format_tree_reader_extend(&cursor_, size));
+    }
+
+    /** Source observation for the last successful streaming event. */
+    OPENTLV_NODISCARD decoded observation() const noexcept
+    {
+        const auto &item = cursor_.observation;
+        return {item.framing, from_c(item.element), from_c(item.length),
+                static_cast<form>(item.form)};
+    }
+
     OPENTLV_NODISCARD result next(event &item, format_diagnostic *diagnostic = nullptr) noexcept
     {
         opentlv_event_t native;
@@ -91,9 +128,9 @@ public:
         return from_c(code);
     }
 
-    OPENTLV_NODISCARD result skip() noexcept
+    OPENTLV_NODISCARD result skip(format_diagnostic *diagnostic = nullptr) noexcept
     {
-        return from_c(opentlv_format_tree_reader_skip(&cursor_));
+        return from_c(opentlv_format_tree_reader_skip_diagnostic(&cursor_, diagnostic));
     }
     OPENTLV_NODISCARD std::size_t position() const noexcept { return cursor_.input.pos; }
     OPENTLV_NODISCARD std::size_t depth() const noexcept { return cursor_.depth; }

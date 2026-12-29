@@ -18,7 +18,8 @@ enum class diagnostic_field {
     length = OPENTLV_DIAGNOSTIC_FIELD_LENGTH,
     value = OPENTLV_DIAGNOSTIC_FIELD_VALUE,
     element = OPENTLV_DIAGNOSTIC_FIELD_ELEMENT,
-    framing = OPENTLV_DIAGNOSTIC_FIELD_FRAMING
+    framing = OPENTLV_DIAGNOSTIC_FIELD_FRAMING,
+    trailer = OPENTLV_DIAGNOSTIC_FIELD_TRAILER
 };
 
 OPENTLV_NODISCARD constexpr opentlv_diagnostic_field_t to_c(diagnostic_field part) noexcept

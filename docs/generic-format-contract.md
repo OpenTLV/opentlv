@@ -300,7 +300,8 @@ cursor/options and supply the workspace for the selected operation. Never cast
 a released cursor or frame array to a larger generic record.
 
 C++17 exposes the same operations through checked, `noexcept` wrappers.
-Format handles and flat readers copy their configuration and borrows. Writers
+Format handles and flat readers copy their configuration and borrows. A BER
+reader using scan frames requires exclusive use of those frames through reset. Writers
 and tree cursors disable copy and move. Document is a move-only owner with
 an empty, reusable moved-from state. A fallible factory replaces its output
 only on success. A custom policy adapter requires an lvalue at a stable

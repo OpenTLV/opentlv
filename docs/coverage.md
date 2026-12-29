@@ -80,6 +80,13 @@ asserts its expected behavior.
 | `opentlv_ber_length_read` | `BerFields.PaddedAndInvalidLengths` |
 | `opentlv_ber_length_measure` | `BerFields.DefiniteLengthBoundaries` |
 | `opentlv_ber_length_encode` | `BerFields.DefiniteLengthBoundaries` |
+| `opentlv_format_decode_with_workspace` | `BerStream.FlatResumesAtEveryByteAndPublishesExactRanges` |
+| `opentlv_format_scan_event` | `BerStream.PhysicalShortageAndEnclosingBoundsHaveDistinctDiagnostics` |
+| `opentlv_format_reader_init_workspace` | `BerStream.FlatResumesAtEveryByteAndPublishesExactRanges` |
+| `opentlv_format_reader_extend` | `BerStream.FlatResumesAtEveryByteAndPublishesExactRanges` |
+| `opentlv_format_tree_reader_init_workspace` | `BerStream.SkipValidatesMixedDescendantsBeforeCommitting` |
+| `opentlv_format_tree_reader_extend` | `BerStream.SkipValidatesMixedDescendantsBeforeCommitting` |
+| `opentlv_format_tree_reader_skip_diagnostic` | `BerStream.SkipValidatesMixedDescendantsBeforeCommitting` |
 | `opentlv_format_decode` | `GenericFormat.BoundsTagLengthValueAndTrailerBeforePublication` |
 | `opentlv_format_classify` | `GenericFormat.BoundsTagLengthValueAndTrailerBeforePublication` |
 | `opentlv_format_measure` | `GenericFormat.FixedLogicalAndNativeLimitsPreserveOutputs` |

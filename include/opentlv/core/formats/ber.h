@@ -15,11 +15,7 @@ extern "C" {
 #endif
 
 /** Inclusive limits. Standalone identifier operations use max_tag_octets. */
-typedef struct opentlv_ber_limits {
-    size_t max_tag_octets;
-    opentlv_size_t max_value_octets;
-    size_t max_depth;
-} opentlv_ber_limits_t;
+typedef opentlv_read_limits_t opentlv_ber_limits_t;
 
 typedef enum opentlv_ber_class {
     OPENTLV_BER_CLASS_UNIVERSAL = 0,
@@ -69,12 +65,9 @@ OPENTLV_NODISCARD OPENTLV_BER_API opentlv_result_t
 opentlv_ber_length_encode(uint64_t count, uint8_t *output, size_t capacity, size_t *written,
                           opentlv_format_diagnostic_t *diag);
 
-/** Initialize the bounded definite-length BER profile (OpenTLV::ber).
- * No caller-owned configuration. Identifiers encode numbers up to 16383,
- * values occupy up to 65535 octets, and structural BEGIN requires a size.
- */
+/** Copy inclusive reading limits into the BER descriptor. */
 OPENTLV_NODISCARD OPENTLV_BER_API opentlv_result_t
-opentlv_format_init_ber(opentlv_format_t *format);
+opentlv_format_init_ber(opentlv_format_t *format, const opentlv_ber_limits_t *limits);
 
 #ifdef __cplusplus
 }

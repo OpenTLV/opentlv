@@ -12,6 +12,12 @@ if(NOT (OPENTLV_BUILD_BENCHMARKS OR OPENTLV_BUILD_CALLGRIND OR OPENTLV_BUILD_ALL
     return()
 endif()
 
+if(OPENTLV_BUILD_BENCHMARKS)
+    add_executable(opentlv_ber_scan ber_scan.c)
+    target_link_libraries(opentlv_ber_scan PRIVATE OpenTLV::ber)
+    set_target_properties(opentlv_ber_scan PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+endif()
+
 add_library(opentlv_benchmark_workloads STATIC adapter.c adapter.cpp fixtures.cpp)
 set_target_properties(opentlv_benchmark_workloads PROPERTIES
     C_STANDARD 99 C_STANDARD_REQUIRED YES C_EXTENSIONS NO

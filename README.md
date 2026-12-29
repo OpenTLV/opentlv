@@ -29,10 +29,10 @@ lifetimes, reading and writing streams, nested elements, and using
 diagnostics to locate a partial field or size a write. The
 [naming conventions](NAMING.md) explain how C and C++ names are formed.
 
-OpenTLV supports Fixed TLV and a [bounded definite-length BER profile](docs/ber.md).
-The BER profile preserves identifier octets, classifies containers from the
-constructed bit and supports values up to 65,535 octets. Link `OpenTLV::ber`
-to select it for flat IO, structural IO or Document.
+OpenTLV supports Fixed TLV and [BER reading](docs/ber-reading.md). Link
+`OpenTLV::ber` to read definite elements and indefinite constructed values
+with generic flat or tree cursors. The descriptor owns the caller's limits.
+The reader borrows the input and uses caller-supplied traversal frames.
 
 The [v0.4.0 BER contract proposal](docs/ber-v0.4.md) specifies mixed
 definite and indefinite framing. The [migration guide](docs/ber-migration.md)

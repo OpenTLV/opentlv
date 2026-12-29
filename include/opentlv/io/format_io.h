@@ -13,6 +13,11 @@
 #endif
 /* The compiled entry points have distinct C symbols so header-defined C++
  * functions in another translation unit cannot interpose on these calls. */
+#define opentlv_format_reader_init_workspace opentlv_linked_format_reader_init_workspace
+#define opentlv_format_tree_reader_init_workspace opentlv_linked_format_tree_reader_init_workspace
+#define opentlv_format_reader_extend opentlv_linked_format_reader_extend
+#define opentlv_format_tree_reader_extend opentlv_linked_format_tree_reader_extend
+#define opentlv_format_tree_reader_skip_diagnostic opentlv_linked_format_tree_reader_skip_diagnostic
 #define opentlv_format_reader_init opentlv_linked_format_reader_init
 #define opentlv_format_reader_next opentlv_linked_format_reader_next
 #define opentlv_format_writer_init opentlv_linked_format_writer_init
@@ -46,6 +51,7 @@ typedef struct opentlv_format_reader {
     size_t size;
     size_t pos;
     opentlv_format_t format;
+    opentlv_scan_t scan;
 } opentlv_format_reader_t;
 
 typedef struct opentlv_format_writer {
@@ -61,6 +67,9 @@ typedef struct opentlv_format_tree_reader {
     opentlv_read_frame_t *frames;
     size_t capacity;
     size_t depth;
+    opentlv_header_t header;
+    opentlv_decoded_t observation; /**< Last published streaming event, relative to its tag. */
+    int skipping;
 } opentlv_format_tree_reader_t;
 
 typedef struct opentlv_format_tree_writer {
@@ -70,6 +79,24 @@ typedef struct opentlv_format_tree_writer {
     size_t capacity;
     size_t depth;
 } opentlv_format_tree_writer_t;
+
+/** Scratch is exclusive through reset. Use a separate array for each live cursor. */
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t opentlv_format_reader_init_workspace(
+    opentlv_format_reader_t *reader, const uint8_t *data, size_t size,
+    const opentlv_format_t *format, opentlv_read_frame_t *scratch, size_t capacity);
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t
+opentlv_format_tree_reader_init_workspace(opentlv_format_tree_reader_t *reader, const uint8_t *data,
+                                          size_t size, const opentlv_format_t *format,
+                                          const opentlv_classifier_t *classifier,
+                                          opentlv_read_frame_t *frames, size_t capacity,
+                                          opentlv_read_frame_t *scratch, size_t scratch_capacity);
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t
+opentlv_format_reader_extend(opentlv_format_reader_t *reader, size_t size);
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t
+opentlv_format_tree_reader_extend(opentlv_format_tree_reader_t *reader, size_t size);
+OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t
+opentlv_format_tree_reader_skip_diagnostic(opentlv_format_tree_reader_t *reader,
+                                           opentlv_format_diagnostic_t *diag);
 
 OPENTLV_NODISCARD OPENTLV_DETAIL_CURSOR_API opentlv_result_t
 opentlv_format_reader_init(opentlv_format_reader_t *reader, const uint8_t *data, size_t size,

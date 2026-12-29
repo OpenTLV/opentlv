@@ -6,8 +6,7 @@
 #include <string.h>
 
 static const opentlv_variable_identifier_t tag_wire = {0x1f, 0x80, 7};
-static const opentlv_variable_length_t definite_wire = {0x80, 126, 0};
-static const opentlv_variable_length_t bounded_wire = {0x80, 2, 1};
+static const opentlv_variable_length_t definite_wire = {0x80, 126};
 
 static opentlv_result_t identifier_width(const uint8_t *input, size_t size, size_t limit,
                                          size_t *width)
@@ -205,57 +204,107 @@ opentlv_result_t opentlv_ber_length_encode(uint64_t count, uint8_t *output, size
 static opentlv_result_t ber_classify(const void *context, const opentlv_tag_t *tag,
                                      opentlv_kind_t *kind)
 {
-    (void)context;
+    const opentlv_read_limits_t *limits = context;
     size_t width;
-    if (identifier_width(tag->data, tag->size, 3, &width) != OPENTLV_OK || width != tag->size) {
-        return OPENTLV_ERR_MALFORMED;
+    const opentlv_result_t code =
+        identifier_width(tag->data, tag->size, limits->max_tag_octets, &width);
+    if (code != OPENTLV_OK || width != tag->size) {
+        return code == OPENTLV_ERR_LIMIT ? code : OPENTLV_ERR_MALFORMED;
     }
     *kind = intrinsic_kind(tag->data[0]);
     return OPENTLV_OK;
 }
 
+static opentlv_result_t ber_header(const opentlv_read_limits_t *limits, const uint8_t *input,
+                                   size_t size, opentlv_header_t *header,
+                                   opentlv_format_diagnostic_t *diag)
+{
+    if (!size) {
+        return report(diag, OPENTLV_ERR_TRUNCATED, OPENTLV_DIAGNOSTIC_FIELD_TAG, 0, 1, 0);
+    }
+    if (!header->tag_size) {
+        if ((input[0] & 0xdfu) == 0) {
+            return report(diag, OPENTLV_ERR_MALFORMED, OPENTLV_DIAGNOSTIC_FIELD_TAG, 0, 0, size);
+        }
+        const opentlv_result_t code = opentlv_variable_identifier_resume(
+            &tag_wire, input, size, limits->max_tag_octets, &header->scanned);
+        if (code != OPENTLV_OK) {
+            return report(diag, code, OPENTLV_DIAGNOSTIC_FIELD_TAG, 0, 0, size);
+        }
+        header->tag_size = header->scanned;
+        header->kind = intrinsic_kind(input[0]);
+    }
+    const size_t tag = header->tag_size;
+    const size_t available = size - tag;
+    if (available && input[tag] == 0x80) {
+        if (header->kind != OPENTLV_KIND_CONSTRUCTED) {
+            return report(diag, OPENTLV_ERR_MALFORMED, OPENTLV_DIAGNOSTIC_FIELD_LENGTH, tag, 0,
+                          available);
+        }
+        header->form = OPENTLV_FORM_INDEFINITE;
+        header->length_size = 1;
+        return OPENTLV_OK;
+    }
+    size_t width;
+    const opentlv_result_t code = opentlv_variable_length_read(&definite_wire, input + tag,
+                                                               available, &header->count, &width);
+    if (code != OPENTLV_OK) {
+        return report(diag, code, OPENTLV_DIAGNOSTIC_FIELD_LENGTH, tag,
+                      code == OPENTLV_ERR_TRUNCATED ? width : 0, available);
+    }
+    header->length_size = width;
+    return OPENTLV_OK;
+}
+
+static opentlv_result_t ber_trailer(const uint8_t *input, size_t size, size_t *width,
+                                    opentlv_format_diagnostic_t *diag)
+{
+    if (size && input[0]) {
+        *width = 0;
+        return OPENTLV_OK;
+    }
+    if (size < 2) {
+        return report(diag, OPENTLV_ERR_TRUNCATED, OPENTLV_DIAGNOSTIC_FIELD_TRAILER, 0, 2, size);
+    }
+    if (input[1]) {
+        return report(diag, OPENTLV_ERR_MALFORMED, OPENTLV_DIAGNOSTIC_FIELD_TRAILER, 0, 0, size);
+    }
+    *width = 2;
+    return OPENTLV_OK;
+}
+
+/* The descriptor's complete-element callback has no scan workspace. */
 static opentlv_result_t ber_decode(const void *context, const uint8_t *input, size_t size,
                                    opentlv_framing_t *framing, opentlv_format_diagnostic_t *diag)
 {
-    (void)context;
-    size_t tag;
-    const opentlv_result_t code = identifier_width(input, size, 3, &tag);
+    opentlv_format_t format;
+    const opentlv_result_t code = opentlv_format_init_ber(&format, context);
     if (code != OPENTLV_OK) {
-        return report(diag, code == OPENTLV_ERR_LIMIT ? OPENTLV_ERR_MALFORMED : code,
-                      OPENTLV_DIAGNOSTIC_FIELD_TAG, 0, code == OPENTLV_ERR_TRUNCATED ? tag : 0,
-                      size);
+        return status(diag, code);
     }
-    const size_t available = size - tag;
-    size_t length;
-    uint64_t value;
-    const opentlv_result_t length_code =
-        opentlv_variable_length_read(&bounded_wire, input + tag, available, &value, &length);
-    if (length_code != OPENTLV_OK) {
-        return report(diag, length_code, OPENTLV_DIAGNOSTIC_FIELD_LENGTH, tag,
-                      length_code == OPENTLV_ERR_TRUNCATED ? length : 0, available);
+    if (!size) {
+        return report(diag, OPENTLV_ERR_TRUNCATED, OPENTLV_DIAGNOSTIC_FIELD_TAG, 0, 1, 0);
     }
-    const size_t prefix = tag + length;
-    if (value > size - prefix) {
-        return report(diag, OPENTLV_ERR_TRUNCATED, OPENTLV_DIAGNOSTIC_FIELD_VALUE, prefix,
-                      (size_t)value, size - prefix);
+    opentlv_decoded_t item;
+    const opentlv_result_t result =
+        opentlv_format_decode_with_workspace(&format, input, size, NULL, 0, &item, diag);
+    if (result == OPENTLV_OK) {
+        *framing = item.framing;
     }
-    const size_t end = prefix + (size_t)value;
-    *framing =
-        (opentlv_framing_t){end, prefix, end, 0, tag, tag, length, 1, intrinsic_kind(input[0])};
-    return OPENTLV_OK;
+    return result;
 }
 
 static opentlv_result_t ber_measure(const void *context, const opentlv_tag_t *tag,
                                     opentlv_size_t value, const opentlv_kind_t *kind,
                                     opentlv_measurement_t *out)
 {
-    (void)context;
+    const opentlv_read_limits_t *limits = context;
     (void)kind;
-    if (value > UINT16_MAX) {
-        return OPENTLV_ERR_INVALID_LENGTH;
+    if (value > limits->max_value_octets) {
+        return OPENTLV_ERR_LIMIT;
     }
-    const size_t length = opentlv_variable_width(value, bounded_wire.long_form, 8);
-    *out = (opentlv_measurement_t){tag->size + length, value, 0};
+    const size_t length = opentlv_variable_width(value, definite_wire.long_form, 8);
+    *out = (opentlv_measurement_t){(opentlv_size_t)tag->size + length, value, 0};
     return OPENTLV_OK;
 }
 
@@ -272,18 +321,27 @@ static opentlv_result_t ber_emit(const void *context, const opentlv_tag_t *tag,
     memcpy(prefix, tag->data, tag->size);
     *prefix_written = prefix_size;
     *trailer_written = 0;
-    opentlv_variable_length_emit(&bounded_wire, sizes->value, prefix + tag->size,
+    opentlv_variable_length_emit(&definite_wire, sizes->value, prefix + tag->size,
                                  prefix_size - tag->size);
     return OPENTLV_OK;
 }
 
-opentlv_result_t opentlv_format_init_ber(opentlv_format_t *format)
+opentlv_result_t opentlv_format_init_ber(opentlv_format_t *format,
+                                         const opentlv_ber_limits_t *limits)
 {
     static const opentlv_format_ops_t ops = {NULL, ber_decode, ber_classify, ber_measure, ber_emit};
     const unsigned flags = OPENTLV_FORMAT_CAPABILITY_DECODE | OPENTLV_FORMAT_CAPABILITY_CLASSIFY |
                            OPENTLV_FORMAT_CAPABILITY_MEASURE | OPENTLV_FORMAT_CAPABILITY_EMIT |
                            OPENTLV_FORMAT_CAPABILITY_STRUCTURAL_READ |
-                           OPENTLV_FORMAT_CAPABILITY_MEASURED_BEGIN |
-                           OPENTLV_FORMAT_CAPABILITY_SIZE_PRESERVING;
-    return opentlv_format_init(format, flags, &ops, NULL);
+                           OPENTLV_FORMAT_CAPABILITY_MEASURED_BEGIN;
+    static const opentlv_stream_ops_t stream = {ber_header, ber_trailer};
+    if (!format || !limits) {
+        return OPENTLV_ERR_NULL_ARG;
+    }
+    if (!limits->max_tag_octets) {
+        return OPENTLV_ERR_INVALID_ARG;
+    }
+    *format = (opentlv_format_t){&ops,    NULL,   flags, {{0}, {0, OPENTLV_BYTE_ORDER_BIG_ENDIAN}},
+                                 &stream, *limits};
+    return OPENTLV_OK;
 }

@@ -1,6 +1,6 @@
 # Bounded definite-length BER
 
-This page describes the v0.3.0 implementation. The
+This page describes the released v0.3.0 implementation. For current headers, see [BER reading](ber-reading.md). The
 [v0.4.0 contract proposal](ber-v0.4.md) defines its replacement.
 
 Link `OpenTLV::ber` and initialize an `opentlv_format_t` with
