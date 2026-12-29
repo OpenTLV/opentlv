@@ -6,6 +6,7 @@ endif()
 include(FetchContent)
 include(GoogleTest)
 include(strict_compile_options.cmake)
+add_subdirectory(composition)
 
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/toolchain.txt"
     "C compiler: ${CMAKE_C_COMPILER_ID} ${CMAKE_C_COMPILER_VERSION}\n"

@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Marek Cingel
 
 #include "../document/heap.hpp"
+#include <opentlv/core/formats/ber.hpp>
 #include <opentlv/document/document.hpp>
 #include <opentlv/io/format_io.hpp>
 #include <gtest/gtest.h>
@@ -16,7 +17,7 @@ using bytes = std::vector<std::uint8_t>;
 TEST(Ber, IdentifierAndLengthBoundaries)
 {
     format ber;
-    ASSERT_EQ(result::ok, ber.init_ber());
+    ASSERT_EQ(result::ok, ber::init(ber));
     EXPECT_EQ(OPENTLV_ERR_NULL_ARG, opentlv_format_init_ber(nullptr, nullptr));
     EXPECT_FALSE(ber.supports(format_capability::size_preserving));
     EXPECT_TRUE(ber.supports(format_capability::measured_begin));
@@ -103,7 +104,7 @@ TEST(Ber, EmptyInputAtAnElementBoundary)
 TEST(Ber, RejectsInvalidFramingAndReportsTheAffectedField)
 {
     format ber;
-    ASSERT_EQ(result::ok, ber.init_ber());
+    ASSERT_EQ(result::ok, ber::init(ber));
     struct sample {
         bytes wire;
         result code;
@@ -158,7 +159,7 @@ TEST(Ber, RelaysMeasuredContainersAndResumesAfterSkip)
 {
     const std::array<uint8_t, 9> wire{0x30, 5, 2, 1, 1, 0x42, 0, 0xa0, 0};
     format ber;
-    ASSERT_EQ(result::ok, ber.init_ber());
+    ASSERT_EQ(result::ok, ber::init(ber));
     format_tree_reader reader;
     format_tree_writer writer;
     read_frame input_frame;
@@ -208,7 +209,7 @@ TEST(Ber, DocumentImportsAnIndefiniteSourceAndRejectsAnIncompleteSibling)
 {
     const std::uint8_t wire[] = {0x30, 0x80, 0, 0};
     format descriptor;
-    ASSERT_EQ(result::ok, descriptor.init_ber());
+    ASSERT_EQ(result::ok, ber::init(descriptor));
     opentlv_document_format_options_t options{
         descriptor.native(), {}, nullptr, 1, 2, 20, OPENTLV_DOCUMENT_FLAG_SOURCE_LOCATIONS};
     read_frame frame;
@@ -224,7 +225,7 @@ TEST(Ber, DocumentEditGrowsParentLengthAndPreservesSourceSpan)
     bytes wire{0x30, 0x7f, 0x04, 0x7d};
     wire.resize(129, 0xaa);
     format ber;
-    ASSERT_EQ(result::ok, ber.init_ber());
+    ASSERT_EQ(result::ok, ber::init(ber));
     opentlv_document_format_options_t options{
         ber.native(), {}, nullptr, 1, 2, 131, OPENTLV_DOCUMENT_FLAG_SOURCE_LOCATIONS};
     read_frame input_frame;
@@ -272,7 +273,7 @@ TEST(Ber, DocumentPreservesFormsAndHistoricalSpans)
     document_test::heap heap;
     const auto allocator = heap.allocator();
     format ber;
-    ASSERT_EQ(result::ok, ber.init_ber());
+    ASSERT_EQ(result::ok, ber::init(ber));
     const opentlv_document_format_options_t options{
         ber.native(), {}, &allocator, 4, 8, 14, OPENTLV_DOCUMENT_FLAG_SOURCE_LOCATIONS};
     read_frame frames[2];
@@ -341,7 +342,7 @@ TEST(Ber, CombinedEditsCrossLengthBoundaryAndPreserveImportSpans)
     };
     const auto source = wire({0x30, 0x80, 0x30, 0x81, 0x80, 4, 0x81, 125}, 125, {0, 0});
     format ber;
-    ASSERT_EQ(result::ok, ber.init_ber());
+    ASSERT_EQ(result::ok, ber::init(ber));
     const opentlv_document_format_options_t options{
         ber.native(), {}, nullptr, 4, 4, 137, OPENTLV_DOCUMENT_FLAG_SOURCE_LOCATIONS};
     document tree;
@@ -404,7 +405,7 @@ TEST(Ber, DestinationLimitsPreflightBeforeWritingEarlierRoots)
     auto limits = opentlv_ber_default_limits();
     limits.max_depth = 2;
     format home, destination;
-    ASSERT_EQ(result::ok, home.init_ber(limits));
+    ASSERT_EQ(result::ok, ber::init(home, limits));
     const opentlv_document_format_options_t options{home.native(), {}, nullptr, 8, 8, 32, 0};
     read_frame reads[3];
     document tree;
@@ -421,19 +422,19 @@ TEST(Ber, DestinationLimitsPreflightBeforeWritingEarlierRoots)
     bytes output(wire.size(), 0xda);
     const auto before = output;
     limits.max_depth = 1;
-    ASSERT_EQ(result::ok, destination.init_ber(limits));
+    ASSERT_EQ(result::ok, ber::init(destination, limits));
     EXPECT_EQ(result::depth,
               tree.encode({}, &destination, {output.data(), output.size()}, &work, written));
     limits.max_depth = 2;
     limits.max_value_octets = 3;
-    ASSERT_EQ(result::ok, destination.init_ber(limits));
+    ASSERT_EQ(result::ok, ber::init(destination, limits));
     EXPECT_EQ(result::limit,
               tree.encode({}, &destination, {output.data(), output.size()}, &work, written));
     EXPECT_EQ(before, output);
     EXPECT_EQ(31u, written);
     limits.max_value_octets = UINT64_MAX;
     limits.max_tag_octets = 1;
-    ASSERT_EQ(result::ok, destination.init_ber(limits));
+    ASSERT_EQ(result::ok, ber::init(destination, limits));
     ASSERT_EQ(result::ok,
               tree.encode({}, &destination, {output.data(), output.size()}, &work, written));
     EXPECT_EQ(wire, output);
@@ -445,7 +446,7 @@ TEST(Ber, InsertSubtreeChecksTheEntireEncodingBeforeGrowingAncestors)
     wire.resize(127, 0xab);
     wire.insert(wire.end(), {0, 0});
     format home;
-    ASSERT_EQ(result::ok, home.init_ber());
+    ASSERT_EQ(result::ok, ber::init(home));
     const opentlv_document_format_options_t options{
         home.native(), {}, nullptr, 3, 7, 136, OPENTLV_DOCUMENT_FLAG_SOURCE_LOCATIONS};
     read_frame frames[3];

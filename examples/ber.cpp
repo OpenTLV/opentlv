@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Marek Cingel
 
+#include <opentlv/core/formats/ber.hpp>
 #include <opentlv/io/format_io.hpp>
 #include <algorithm>
 #include <iterator>
@@ -15,7 +16,7 @@ int main()
     format_tree_writer writer;
     read_frame input_frames[2];
     write_frame output_frames[2];
-    if (ber.init_ber() != result::ok ||
+    if (ber::init(ber) != result::ok ||
         reader.init(ber, {wire, sizeof wire}, input_frames, 2) != result::ok ||
         writer.init(ber, {output, sizeof output}, output_frames, 2) != result::ok) {
         return 1;

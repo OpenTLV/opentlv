@@ -63,7 +63,7 @@ field operations above without the `opentlv_ber_` prefix. Each operation
 returns `opentlv::result` and is `noexcept`. Use `const limits&` in place
 of a limits pointer, `byte_view` / `mutable_byte_view` for pointer/count
 pairs, `tag_view` for a bare tag, references for required outputs and an
-optional `format_diagnostic*`. `format::init_ber(const ber::limits&)`
+optional `format_diagnostic*`. `ber::init(format, limits)`
 copies its settings, as does C initialization. Copies of the descriptor
 share immutable operations and own their settings.
 

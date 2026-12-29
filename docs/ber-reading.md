@@ -38,7 +38,7 @@ returns `DEPTH`. Configure a larger array and restart from the retained input.
 | Skip | Use `opentlv_format_tree_reader_init_workspace` with a separate exclusive scratch array. `opentlv_format_tree_reader_skip_diagnostic` validates the remaining descendants of the current open container. Scratch includes one frame for that container. Success positions the reader at its pending END. |
 | Retry | Keep the input at its original address with all exposed bytes unchanged. Pass the new total readable size to `opentlv_format_reader_extend` or `opentlv_format_tree_reader_extend` and retry. A failed operation preserves the committed position, active traversal frames and published output. |
 
-In C++17 use `format::init_ber(limits)`, the workspace overloads of
+In C++17 use `opentlv::ber::init(format, limits)`, the workspace overloads of
 `decode` and `init`, and the reader's `next`, `skip` and `extend` methods.
 
 The tree cursor's `observation` (C++ `observation()`) describes its last

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Marek Cingel
 
+#include <opentlv/core/formats/ber.hpp>
 #include <opentlv/io/format_io.hpp>
 #include <gtest/gtest.h>
 #include <algorithm>
@@ -20,7 +21,7 @@ TEST(BerWrite, FlatPreflightPreservesChildrenAndAppendsOneTrailer)
     const std::uint8_t children[]{0x30, 0x80, 4, 0x81, 2, 0, 0, 0, 0};
     const element_view element{{&sequence_tag, 1}, {children, sizeof children}};
     format descriptor;
-    ASSERT_EQ(result::ok, descriptor.init_ber());
+    ASSERT_EQ(result::ok, ber::init(descriptor));
     read_frame scratch[1];
     logical_size total = 91;
     measurement sizes{};
@@ -63,7 +64,7 @@ TEST(BerWrite, FlatPreflightPreservesChildrenAndAppendsOneTrailer)
 TEST(BerWrite, MalformedDescendantsTakePrecedenceOverCapacity)
 {
     format descriptor;
-    ASSERT_EQ(result::ok, descriptor.init_ber());
+    ASSERT_EQ(result::ok, ber::init(descriptor));
     struct sample {
         std::vector<std::uint8_t> bytes;
         result error;
@@ -99,7 +100,7 @@ TEST(BerWrite, MalformedDescendantsTakePrecedenceOverCapacity)
 TEST(BerWrite, TreeReservesTrailersAndRetriesWithoutRewriting)
 {
     format descriptor;
-    ASSERT_EQ(result::ok, descriptor.init_ber());
+    ASSERT_EQ(result::ok, ber::init(descriptor));
     write_frame frames[2];
     format_tree_writer writer;
     std::array<std::uint8_t, 8> buffer;
@@ -140,7 +141,7 @@ TEST(BerWrite, MixedMeasuredIndefiniteAndUnknownChildrenRespectLimits)
     limits.max_value_octets = 6;
     limits.max_depth = 2;
     format descriptor;
-    ASSERT_EQ(result::ok, descriptor.init_ber(limits));
+    ASSERT_EQ(result::ok, ber::init(descriptor, limits));
     std::array<std::uint8_t, 32> buffer{};
     write_frame frames[3];
     format_tree_writer writer;
@@ -158,7 +159,7 @@ TEST(BerWrite, MixedMeasuredIndefiniteAndUnknownChildrenRespectLimits)
     const std::uint8_t expected[]{0x30, 0x80, 0x30, 0x80, 5, 0, 0, 0, 0, 0};
     EXPECT_TRUE(std::equal(std::begin(expected), std::end(expected), buffer.begin()));
     limits.max_value_octets = 1;
-    ASSERT_EQ(result::ok, descriptor.init_ber(limits));
+    ASSERT_EQ(result::ok, ber::init(descriptor, limits));
     ASSERT_EQ(result::ok, writer.init(descriptor, {buffer.data(), buffer.size()}, frames, 3));
     ASSERT_EQ(result::ok, writer.write(open_sequence, form::indefinite));
     EXPECT_EQ(result::limit, writer.write(null_element));
@@ -170,7 +171,7 @@ TEST(BerWrite, CheckedSizesDistinguishFormDepthAndOverflow)
     format descriptor;
     auto limits = opentlv_ber_default_limits();
     limits.max_depth = 0;
-    ASSERT_EQ(result::ok, descriptor.init_ber(limits));
+    ASSERT_EQ(result::ok, ber::init(descriptor, limits));
     measurement sizes{7, 8, 9};
     EXPECT_EQ(result::overflow,
               descriptor.measure(open_sequence.element.tag, UINT64_MAX, sizes, form::indefinite));
@@ -183,7 +184,7 @@ TEST(BerWrite, CheckedSizesDistinguishFormDepthAndOverflow)
     EXPECT_EQ(result::invalid_arg, descriptor.measure(open_sequence.element.tag, 0, sizes,
                                                       form::indefinite, kind::primitive));
     limits.max_value_octets = 1;
-    ASSERT_EQ(result::ok, descriptor.init_ber(limits));
+    ASSERT_EQ(result::ok, ber::init(descriptor, limits));
     EXPECT_EQ(result::limit,
               descriptor.measure(open_sequence.element.tag, 2, sizes, form::indefinite));
     ASSERT_EQ(result::ok, descriptor.measure_checked(null_element.element, total));
@@ -193,7 +194,7 @@ TEST(BerWrite, CheckedSizesDistinguishFormDepthAndOverflow)
 TEST(BerWrite, FormAndWorkspaceArgumentsPreserveOutputs)
 {
     format descriptor;
-    ASSERT_EQ(result::ok, descriptor.init_ber());
+    ASSERT_EQ(result::ok, ber::init(descriptor));
     const auto *ber = &descriptor.native();
     const auto element = to_c(open_sequence.element);
     const opentlv_form_t definite = OPENTLV_FORM_DEFINITE, indefinite = OPENTLV_FORM_INDEFINITE;
@@ -237,7 +238,7 @@ TEST(BerWrite, FormAndWorkspaceArgumentsPreserveOutputs)
 TEST(BerWrite, InvalidExtensionsAndEndOptionsPreserveFrames)
 {
     format descriptor;
-    ASSERT_EQ(result::ok, descriptor.init_ber());
+    ASSERT_EQ(result::ok, ber::init(descriptor));
     opentlv_format_writer_t flat{};
     EXPECT_EQ(OPENTLV_ERR_NULL_ARG, opentlv_format_writer_init_workspace(
                                         &flat, nullptr, 0, &descriptor.native(), nullptr, 1));
@@ -265,7 +266,7 @@ TEST(BerWrite, InvalidExtensionsAndEndOptionsPreserveFrames)
 TEST(BerWrite, InvalidCppOptionsPreserveByteCountAndDiagnostic)
 {
     format descriptor;
-    ASSERT_EQ(result::ok, descriptor.init_ber());
+    ASSERT_EQ(result::ok, ber::init(descriptor));
     const auto invalid = static_cast<form>(9);
     const auto invalid_kind = static_cast<kind>(9);
     format_diagnostic diag{};
@@ -295,7 +296,7 @@ TEST(BerWrite, InvalidCppOptionsPreserveByteCountAndDiagnostic)
 TEST(BerWrite, LogicalExtentAndParentBudgetPrecedeNativeCapacity)
 {
     format descriptor;
-    ASSERT_EQ(result::ok, descriptor.init_ber());
+    ASSERT_EQ(result::ok, ber::init(descriptor));
     const logical_size large = UINT64_C(1) + SIZE_MAX;
     measurement sizes{};
     ASSERT_EQ(result::ok,
