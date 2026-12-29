@@ -9,6 +9,8 @@ and this project adheres to Semantic Versioning.
 
 ### Changed
 
+- C++17 BER initialization now uses `opentlv::ber::init(format, limits)` from the BER header. Core-only consumers can use the generic descriptor independently. See the [migration guide](docs/ber-migration.md#rebuild-and-initialize). (#269)
+
 - Sped up one-shot reads of definite-length BER elements. Decoding the five-byte fixture used 209 instructions, down from 426 in the initial v0.4.0 candidate. [Measurement details](docs/release-verification-v0.4.0.md#common-definite-read-compared-with-v030) (#259)
 - BER consumers must rebuild against the 0.4.0 package. Padded definite lengths normalize on output. See the [migration guide](docs/ber-migration.md) and [candidate verification](docs/release-verification-v0.4.0.md). (#259)
 

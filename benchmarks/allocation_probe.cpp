@@ -5,6 +5,7 @@
 #include "fixtures.hpp"
 #include "structure.hpp"
 #include "timing.hpp"
+#include <opentlv/core/formats/ber.hpp>
 #include <opentlv/document/document.hpp>
 #include <opentlv/io/format_io.hpp>
 
@@ -134,7 +135,8 @@ bool check_generic_format()
                                    [](opentlv::format &f) {
                                        return f.init({{2}, {1, opentlv::byte_order::big_endian}});
                                    }) &&
-           check_format_round_trip(ber, 5, [](opentlv::format &f) { return f.init_ber(); });
+           check_format_round_trip(ber, 5,
+                                   [](opentlv::format &f) { return opentlv::ber::init(f); });
 }
 
 bool check_generic_document()

@@ -28,8 +28,9 @@ limits.max_value_octets = 1048576;
 opentlv_result_t status = opentlv_format_init_ber(&format, &limits);
 ```
 
-In C++17, `format.init_ber()` selects the new defaults. Call
-`format.init_ber(limits)` to specify resource budgets. The
+In C++17, include `<opentlv/core/formats/ber.hpp>` and replace
+`format.init_ber()` with `opentlv::ber::init(format)` for the defaults.
+Call `opentlv::ber::init(format, limits)` to specify resource budgets. The
 standalone field API can read a tag without reading a length or a value.
 The byte array must outlive the borrowed identifier.
 

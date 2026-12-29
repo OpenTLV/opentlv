@@ -6,7 +6,6 @@
 
 #include "opentlv/core/bytes.hpp"
 #include "opentlv/core/format.h"
-#include "opentlv/core/formats/ber.h"
 #include "opentlv/core/formats/fixed.hpp"
 #include "opentlv/core/length.hpp"
 #include "opentlv/core/structure.hpp"
@@ -140,11 +139,12 @@ template<format_capability Capabilities, typename Policy> struct format_policy {
  */
 class format {
 public:
-    /** Select BER with owned inclusive limits. Link OpenTLV::ber. */
-    OPENTLV_NODISCARD result
-    init_ber(const opentlv_ber_limits_t &limits = opentlv_ber_default_limits()) noexcept
+    /** Wrap an initialized C descriptor with the same borrowed context lifetime. */
+    OPENTLV_NODISCARD static format from_native(const opentlv_format_t &native) noexcept
     {
-        return from_c(opentlv_format_init_ber(&native_, &limits));
+        format out;
+        out.native_ = native;
+        return out;
     }
 
     OPENTLV_NODISCARD result init(const fixed_format &settings) noexcept

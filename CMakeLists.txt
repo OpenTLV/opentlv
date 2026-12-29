@@ -22,46 +22,11 @@ option(OPENTLV_BUILD_CALLGRIND "Build the Linux Fixed TLV instruction-count prob
 option(OPENTLV_BUILD_ALLOCATION_CHECKS "Check Fixed TLV calls for heap allocation with GDB" OFF)
 option(OPENTLV_BUILD_FOOTPRINT "Measure Fixed TLV libraries and linked consumers" OFF)
 
-add_library(opentlv_core
-    src/core/fixed.c
-    src/core/format.c
-    src/core/scan.c
-    src/core/result.c
-    src/core/size.c
-    src/core/structure.c
-    src/core/value.c
-)
-# CMake 3.15 rejects C++ compile features when the consumer enables only C.
-target_compile_features(opentlv_core INTERFACE "$<$<BOOL:$<CXX_COMPILER_ID>>:cxx_std_17>")
-add_library(opentlv_ber src/core/ber.c)
-target_link_libraries(opentlv_ber PUBLIC opentlv_core)
-add_library(opentlv_io
-    src/io/reader/reader.c
-    src/io/reader/tree_reader.c
-    src/io/writer/tree_writer.c
-    src/io/writer/writer.c
-)
-target_link_libraries(opentlv_io PUBLIC opentlv_core)
-# Clients can link one copy of the generic cursors independently of the Fixed IO library.
-add_library(opentlv_format_io src/io/format_io.c)
-target_link_libraries(opentlv_format_io PUBLIC opentlv_core)
-target_compile_definitions(opentlv_format_io PUBLIC OPENTLV_LINKED_FORMAT_IO)
-# Document exposes Core types and uses IO internally for wire import and encoding.
-add_library(opentlv_document
-    src/document/document.c
-    src/document/editing.c
-    src/document/encode.c
-    src/document/format_encode.c
-    src/document/import.c
-    src/document/navigation.c
-)
-target_link_libraries(opentlv_document PUBLIC opentlv_core PRIVATE opentlv_io opentlv_format_io)
+include(cmake/modules.cmake)
 
-foreach(module IN ITEMS core ber io format_io document)
-    set(target opentlv_${module})
-    add_library(OpenTLV::${module} ALIAS ${target})
+foreach(target IN LISTS opentlv_module_targets)
+    get_target_property(module ${target} EXPORT_NAME)
     set_target_properties(${target} PROPERTIES
-        EXPORT_NAME ${module}
         C_STANDARD 99
         C_STANDARD_REQUIRED YES
         C_EXTENSIONS NO
@@ -93,7 +58,7 @@ if(BUILD_SHARED_LIBS AND UNIX AND NOT APPLE)
     set_target_properties(opentlv_ber opentlv_io opentlv_format_io opentlv_document PROPERTIES INSTALL_RPATH "$ORIGIN")
 endif()
 
-install(TARGETS opentlv_core opentlv_ber opentlv_io opentlv_format_io opentlv_document EXPORT OpenTLVTargets
+install(TARGETS ${opentlv_module_targets} EXPORT OpenTLVTargets
     ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
     LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"

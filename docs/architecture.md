@@ -61,6 +61,64 @@ See [result categories and diagnostics](fixed-tlv.md#result-categories-and-diagn
 | Bounded output and write cursor | `opentlv/io/writer/` | [#7](https://github.com/OpenTLV/opentlv/issues/7) |
 | Shared results and diagnostic details | `opentlv/core/` | [#8](https://github.com/OpenTLV/opentlv/issues/8) |
 
+## Amalgamation composition
+
+A selection names the same exported modules for C99 and C++17. Both use one
+compiled C implementation. C++17 adds the wrappers for the public C API in
+that selection. The following table gives the compiled closure, including
+implementation dependencies.
+
+| Requested modules | Compiled modules | Public API contributed by the request |
+| --- | --- | --- |
+| `core` | `core` | Views, results, Fixed TLV and generic format operations |
+| `io` | `core`, `io` | Core and Fixed flat and tree cursors |
+| `ber` | `core`, `ber` | Core, BER descriptor initialization and BER fields |
+| `format_io` | `core`, `format_io` | Core and generic format cursors |
+| `ber` + `format_io` | `core`, `ber`, `format_io` | Core, BER and generic cursors |
+| `document` | `core`, `io`, `format_io`, `document` | Core and Document |
+| Full (default) | All five modules | All five public APIs and their C++ wrappers |
+
+For combined requests, take the union of their closures. Follow both public
+and private links when assembling the C implementation. Public header roots
+come from requested targets and their public dependencies. For example,
+Document uses both cursor libraries privately. Requesting `document` and
+`io` together also exposes the Fixed cursor API.
+
+The [CMake module definitions](../cmake/modules.cmake) register each target
+in `opentlv_module_targets` and assign its exported name. Read these
+properties on each target.
+
+| CMake property | Composition input |
+| --- | --- |
+| `SOURCES` | C implementation in target source order |
+| `OPENTLV_PUBLIC_HEADERS` | C99 declaration roots (`.h`) and C++17 wrapper roots (`.hpp`) |
+| `OPENTLV_DETAIL_HEADERS` | Installed include dependencies of implementations and wrappers, expanded where included |
+| `OPENTLV_PRIVATE_HEADERS` | Implementation-only dependencies, including helpers shared across linked targets |
+| `LINK_LIBRARIES`, `INTERFACE_LINK_LIBRARIES` | Direct compiled dependencies and public link interface. Static-library `LINK_ONLY` entries carry private link requirements. |
+| `COMPILE_DEFINITIONS`, `INTERFACE_COMPILE_DEFINITIONS` | Definitions for the implementation and its consumers, including the configured shared-library visibility annotations |
+
+Input paths are relative to the defining source directory. Register generated
+C or header inputs in the same property as their checked-in counterparts,
+using their absolute build-tree paths and the CMake `GENERATED` source
+property. Generated headers follow the same layout under `include/` in the
+build directory. The five libraries currently use checked-in inputs.
+CMake's generated package configuration describes the installation.
+
+Ownership follows use. The Fixed reader and writer helpers under
+`src/core/internal/` belong to IO, the private variable-field helper belongs
+to BER, and both use Core primitives. The Core C++ descriptor can wrap an
+initialized C descriptor. The BER header supplies `opentlv::ber::init`.
+The modular convenience headers `tlv.h` and `tlv.hpp` aggregate several
+modules and are recorded separately in `opentlv_umbrella_headers`. Even
+the full selection takes its public roots from the targets so that it
+includes Document.
+
+The compiled generic cursors publish `OPENTLV_LINKED_FORMAT_IO`. Their C
+source defines `OPENTLV_DEFINE_FORMAT_IO` locally while including the cursor
+implementation. Preserve that scope when composing C sources. The modular
+headers also support inline cursor use. A standalone C++ wrapper calls the
+same compiled C entry points as a C caller.
+
 ## Public and private interfaces
 
 C99 is the implementation baseline. C++17 callers can include the same C

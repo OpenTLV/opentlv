@@ -5,6 +5,7 @@
 #define OPENTLV_CORE_FORMATS_BER_HPP
 
 #include "opentlv/core/format.hpp"
+#include "opentlv/core/formats/ber.h"
 
 namespace opentlv::ber {
 
@@ -26,6 +27,18 @@ struct identifier {
 OPENTLV_NODISCARD inline limits default_limits() noexcept
 {
     return opentlv_ber_default_limits();
+}
+
+/** Initialize a generic descriptor with owned BER limits. Link OpenTLV::ber. */
+OPENTLV_NODISCARD inline result init(format &descriptor,
+                                     const limits &settings = default_limits()) noexcept
+{
+    opentlv_format_t native;
+    const auto code = opentlv_format_init_ber(&native, &settings);
+    if (code == OPENTLV_OK) {
+        descriptor = format::from_native(native);
+    }
+    return from_c(code);
 }
 
 OPENTLV_NODISCARD inline result identifier_read(const limits &settings, byte_view input,

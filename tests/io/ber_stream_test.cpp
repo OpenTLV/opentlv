@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Marek Cingel
 
+#include <opentlv/core/formats/ber.hpp>
 #include <opentlv/io/format_io.hpp>
 #include <gtest/gtest.h>
 #include <vector>
@@ -12,7 +13,7 @@ TEST(BerStream, FlatResumesAtEveryByteAndPublishesExactRanges)
 {
     const std::uint8_t wire[] = {0x30, 0x80, 4, 2, 0, 0, 0, 0, 5, 0};
     format descriptor;
-    ASSERT_EQ(result::ok, descriptor.init_ber());
+    ASSERT_EQ(result::ok, ber::init(descriptor));
     read_frame scratch[1];
     format_reader reader;
     ASSERT_EQ(result::ok, reader.init(descriptor, {wire, 0}, scratch, 1));
@@ -66,7 +67,7 @@ TEST(BerStream, RestartsDeepIndefiniteScanAfterDepthFailure)
     item.framing.extent = 99;
     for (const bool limit_policy : {true, false}) {
         limits.max_depth = limit_policy ? depth - 1 : depth;
-        ASSERT_EQ(result::ok, descriptor.init_ber(limits));
+        ASSERT_EQ(result::ok, ber::init(descriptor, limits));
         ASSERT_EQ(result::ok, reader.init(descriptor, {wire.data(), wire.size()}, frames.data(),
                                           limit_policy ? depth : depth - 1));
         for (int attempt = 0; attempt < 2; ++attempt) {
@@ -89,7 +90,7 @@ TEST(BerStream, SkipValidatesMixedDescendantsBeforeCommitting)
 {
     const std::uint8_t wire[] = {0x30, 8, 0x30, 0x80, 0x30, 0, 4, 0, 0, 0, 5, 0};
     format descriptor;
-    ASSERT_EQ(result::ok, descriptor.init_ber());
+    ASSERT_EQ(result::ok, ber::init(descriptor));
     read_frame frames[3], scratch[3];
     format_tree_reader reader;
     ASSERT_EQ(result::ok, reader.init(descriptor, {wire, 2}, frames, 3, scratch, 3));
@@ -121,7 +122,7 @@ TEST(BerStream, IndefiniteEndRepeatsBeginAndPreservesPrimitiveZeros)
 {
     const std::uint8_t wire[] = {0x30, 0x80, 4, 2, 0, 0, 0, 0};
     format descriptor;
-    ASSERT_EQ(result::ok, descriptor.init_ber());
+    ASSERT_EQ(result::ok, ber::init(descriptor));
     read_frame frame;
     format_tree_reader reader;
     ASSERT_EQ(result::ok, reader.init(descriptor, {wire, 2}, &frame, 1));
@@ -169,7 +170,7 @@ TEST(BerStream, PhysicalShortageAndEnclosingBoundsHaveDistinctDiagnostics)
                             {{0x30, 1, 0x1f}, 1, result::nesting, tag, 2, 0, 1},
                             {{0x30, 2, 0x1f}, 1, result::truncated, tag, 2, 0, 1}};
     format descriptor;
-    ASSERT_EQ(result::ok, descriptor.init_ber());
+    ASSERT_EQ(result::ok, ber::init(descriptor));
     for (const auto &s : cases) {
         read_frame frames[2];
         format_tree_reader reader;
@@ -193,7 +194,7 @@ TEST(BerStream, LimitsAreOwnedAndIndefiniteContentIncludesChildTrailers)
     format descriptor;
     auto limits = opentlv_ber_default_limits();
     limits.max_value_octets = 3;
-    ASSERT_EQ(result::ok, descriptor.init_ber(limits));
+    ASSERT_EQ(result::ok, ber::init(descriptor, limits));
     const auto copy = descriptor;
     const std::uint8_t wire[] = {0x30, 0x80, 0x30, 0x80, 0, 0, 0, 0};
     read_frame scratch[2];
@@ -204,10 +205,10 @@ TEST(BerStream, LimitsAreOwnedAndIndefiniteContentIncludesChildTrailers)
     EXPECT_EQ(4u, diag.offset);
     limits.max_value_octets = 4;
     limits.max_depth = 1;
-    ASSERT_EQ(result::ok, descriptor.init_ber(limits));
+    ASSERT_EQ(result::ok, ber::init(descriptor, limits));
     EXPECT_EQ(result::depth, descriptor.decode({wire, sizeof wire}, item, scratch, 2));
     limits.max_depth = 2;
-    ASSERT_EQ(result::ok, descriptor.init_ber(limits));
+    ASSERT_EQ(result::ok, ber::init(descriptor, limits));
     EXPECT_EQ(result::depth, descriptor.decode({wire, sizeof wire}, item, scratch, 1));
     ASSERT_EQ(result::ok, descriptor.decode({wire, sizeof wire}, item, scratch, 2));
     EXPECT_EQ(4u, item.element.value.size);
@@ -217,7 +218,7 @@ TEST(BerStream, FlatJumpsOverOpaqueDefiniteBodiesWhileSkipChecksThem)
 {
     const std::uint8_t wire[] = {0x30, 0x80, 0x30, 2, 0, 0, 0, 0};
     format descriptor;
-    ASSERT_EQ(result::ok, descriptor.init_ber());
+    ASSERT_EQ(result::ok, ber::init(descriptor));
     read_frame frames[2], scratch[2];
     decoded item;
     ASSERT_EQ(result::ok, descriptor.decode({wire, sizeof wire}, item, scratch, 1));
@@ -243,7 +244,7 @@ TEST(BerStream, ResumesLongFieldsAndPayloadAtEverySplit)
     wire.insert(wire.end(), 125, 0);
     wire.insert(wire.end(), {2, 0xaa, 0xbb});
     format descriptor;
-    ASSERT_EQ(result::ok, descriptor.init_ber(limits));
+    ASSERT_EQ(result::ok, ber::init(descriptor, limits));
     format_reader reader;
     ASSERT_EQ(result::ok, reader.init(descriptor, {wire.data(), 1}));
     decoded item;
@@ -274,7 +275,7 @@ TEST(BerStream, DistinguishesCountExtentAndConfiguredLimits)
     limits.max_value_octets = 2;
     limits.max_tag_octets = 1;
     format descriptor;
-    ASSERT_EQ(result::ok, descriptor.init_ber(limits));
+    ASSERT_EQ(result::ok, ber::init(descriptor, limits));
     decoded item;
     format_diagnostic diag;
     read_frame scratch;
@@ -295,7 +296,7 @@ TEST(BerStream, DistinguishesCountExtentAndConfiguredLimits)
     EXPECT_EQ(result::limit, descriptor.classify({id, sizeof id}, role));
     if constexpr (sizeof(std::size_t) < sizeof(std::uint64_t)) {
         const std::uint8_t count[] = {4, 0x85, 1, 0, 0, 0, 0};
-        ASSERT_EQ(result::ok, descriptor.init_ber());
+        ASSERT_EQ(result::ok, ber::init(descriptor));
         EXPECT_EQ(result::native_size, descriptor.decode({count, sizeof count}, item));
         EXPECT_EQ(result::native_size, descriptor.decode({count, sizeof count}, item, &scratch, 1));
     }
@@ -305,7 +306,7 @@ TEST(BerStream, ValidatesWorkspaceAndPreservesEventOnPolicyFailure)
 {
     const std::uint8_t wire[] = {0x30, 0x80, 4, 0, 0, 0};
     format descriptor;
-    ASSERT_EQ(result::ok, descriptor.init_ber());
+    ASSERT_EQ(result::ok, ber::init(descriptor));
     const auto &native = descriptor.native();
     opentlv_event_t e{};
     e.offset = 53;
@@ -351,6 +352,8 @@ TEST(BerStream, ValidatesWorkspaceAndPreservesEventOnPolicyFailure)
     EXPECT_EQ(OPENTLV_ERR_NULL_ARG, opentlv_format_init_ber(&blank, nullptr));
     limits.max_tag_octets = 0;
     EXPECT_EQ(OPENTLV_ERR_INVALID_ARG, opentlv_format_init_ber(&blank, &limits));
+    EXPECT_EQ(result::invalid_arg, ber::init(descriptor, limits));
+    EXPECT_EQ(ber::default_limits().max_tag_octets, descriptor.native().limits.max_tag_octets);
     const opentlv_classifier_t fail = {
         [](void *, const opentlv_tag_t *, opentlv_kind_t *) { return OPENTLV_ERR_LIMIT; }, nullptr};
     const opentlv_classifier_t primitive = {[](void *, const opentlv_tag_t *, opentlv_kind_t *out) {
@@ -373,7 +376,7 @@ TEST(BerStream, CursorsRejectMissingStorageAndDecreasingPrefixes)
 {
     const std::uint8_t wire[] = {0x30, 0x80, 0x30, 0, 0, 0};
     format descriptor;
-    ASSERT_EQ(result::ok, descriptor.init_ber());
+    ASSERT_EQ(result::ok, ber::init(descriptor));
     const auto &f = descriptor.native();
     opentlv_format_reader_t flat{};
     opentlv_format_tree_reader_t tree{};
@@ -405,7 +408,7 @@ TEST(BerStream, CursorsRejectMissingStorageAndDecreasingPrefixes)
     EXPECT_EQ(OPENTLV_ERR_DEPTH, opentlv_format_tree_reader_skip(&tree));
     auto limits = opentlv_ber_default_limits();
     limits.max_depth = 1;
-    ASSERT_EQ(result::ok, descriptor.init_ber(limits));
+    ASSERT_EQ(result::ok, ber::init(descriptor, limits));
     ASSERT_EQ(OPENTLV_OK, opentlv_format_tree_reader_init_workspace(
                               &tree, wire, sizeof wire, &f, nullptr, active, 2, scratch, 2));
     ASSERT_EQ(OPENTLV_OK, opentlv_format_tree_reader_next(&tree, &e, nullptr));
@@ -430,7 +433,7 @@ TEST(BerStream, CompleteDefiniteReadMatchesWorkspaceAtEveryPrefix)
     // Constructed high tag, padded count, two opaque content bytes, then an adjacent root.
     const std::uint8_t wire[] = {0xbf, 0x81, 0, 0x82, 0, 2, 0xff, 0xff, 5, 0};
     format descriptor;
-    ASSERT_EQ(result::ok, descriptor.init_ber());
+    ASSERT_EQ(result::ok, ber::init(descriptor));
     const auto &native = descriptor.native();
     read_frame scratch;
     for (std::size_t n = 0; n <= sizeof wire; ++n) {
@@ -486,7 +489,7 @@ TEST(BerStream, DefiniteReadMatchesWorkspaceAtLengthLimits)
         auto limits = opentlv_ber_default_limits();
         limits.max_value_octets = test.limit;
         format descriptor;
-        ASSERT_EQ(result::ok, descriptor.init_ber(limits));
+        ASSERT_EQ(result::ok, ber::init(descriptor, limits));
         const auto &native = descriptor.native();
         auto wire = test.header;
         wire.resize(wire.size() + test.payload);
@@ -517,7 +520,7 @@ TEST(BerStream, DefiniteReadMatchesWorkspaceAtLengthLimits)
 TEST(BerStream, DescriptorCallbacksUseOwnedLimits)
 {
     format descriptor;
-    ASSERT_EQ(result::ok, descriptor.init_ber());
+    ASSERT_EQ(result::ok, ber::init(descriptor));
     const auto &f = descriptor.native();
     opentlv_framing_t out{};
     const std::uint8_t wire[] = {5, 0};
