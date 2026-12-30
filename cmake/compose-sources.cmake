@@ -3,6 +3,21 @@ set(c99_headers assert.h complex.h ctype.h errno.h fenv.h float.h inttypes.h
     iso646.h limits.h locale.h math.h setjmp.h signal.h stdarg.h stdbool.h
     stddef.h stdint.h stdio.h stdlib.h string.h tgmath.h time.h wchar.h wctype.h)
 
+# C++17 library and C compatibility headers ([headers], [depr.c.headers]).
+set(cpp17_c_headers ${c99_headers} stdalign.h uchar.h)
+set(cpp17_headers ${cpp17_c_headers}
+    algorithm any array atomic bitset chrono codecvt complex condition_variable
+    deque exception execution filesystem forward_list fstream functional future
+    initializer_list iomanip ios iosfwd iostream istream iterator limits list
+    locale map memory memory_resource mutex new numeric optional ostream queue
+    random ratio regex scoped_allocator set shared_mutex sstream stack stdexcept
+    streambuf string string_view strstream system_error thread tuple type_traits
+    typeindex typeinfo unordered_map unordered_set utility valarray variant vector)
+foreach(header IN LISTS cpp17_c_headers)
+    get_filename_component(name "${header}" NAME_WE)
+    list(APPEND cpp17_headers "c${name}")
+endforeach()
+
 # Translate a byte count in a logical preprocessing line back to the original
 # input so that comments, continuations and notices are reproduced verbatim.
 function(physical_offset input logical out)
@@ -23,7 +38,7 @@ endfunction()
 
 # Expand project includes at the point where their declarations or macros
 # are needed. Only an unconditional expansion satisfies later includes.
-function(expand_c path)
+function(expand_input path)
     set(expansion "" PARENT_SCOPE)
     if(path IN_LIST emitted)
         return()
@@ -45,7 +60,7 @@ function(expand_c path)
         # unreachable unless an input can undefine that macro.
         if(child AND (unless STREQUAL "" OR NOT unless IN_LIST definitions OR unless IN_LIST undefined_macros))
             set(previous "${emitted}")
-            expand_c("${child}")
+            expand_input("${child}")
             string(APPEND body "${expansion}")
             if(NOT leading_${path}_${index})
                 set(emitted "${previous}")
@@ -86,26 +101,45 @@ function(c_definitions modules property)
     set(definitions "${definitions}" PARENT_SCOPE)
 endfunction()
 
-function(stage_c_pair)
+function(stage_cpp_header)
+    # opentlv.h supplies the C public roots (including unguarded generated
+    # roots) and the target's interface definitions, including linked cursors.
+    list(APPEND emitted ${c_public_roots})
+    set(wrapper "${notice}#ifndef OPENTLV_AMALGAMATION_HPP\n#define OPENTLV_AMALGAMATION_HPP\n\n#include \"opentlv.h\"\n\n")
+    foreach(path IN LISTS paths)
+        if(role_${path} STREQUAL "public" AND owner_${path} IN_LIST exposed AND path MATCHES "[.]hpp$")
+            expand_input("${path}")
+            string(APPEND wrapper "${expansion}")
+        endif()
+    endforeach()
+    string(APPEND wrapper "#endif /* OPENTLV_AMALGAMATION_HPP */")
+    stage_file(opentlv.hpp "${wrapper}")
+endfunction()
+
+function(stage_sources)
     file(READ "${source_dir}/LICENSE" license)
     string(REPLACE "\r\n" "\n" license "${license}")
     set(notice "/*\n${license}*/\n\n")
     set(emitted "")
+    set(c_public_roots "")
     c_definitions("${exposed}" INTERFACE_COMPILE_DEFINITIONS)
     set(header "${notice}#ifndef OPENTLV_AMALGAMATION_H\n#define OPENTLV_AMALGAMATION_H\n\n${preamble}")
     foreach(path IN LISTS paths)
         if(role_${path} STREQUAL "public" AND owner_${path} IN_LIST exposed AND path MATCHES "[.]h$")
-            expand_c("${path}")
+            expand_input("${path}")
+            list(APPEND c_public_roots "${path}")
             string(APPEND header "${expansion}")
         endif()
     endforeach()
     string(APPEND header "#endif /* OPENTLV_AMALGAMATION_H */")
 
+    stage_cpp_header()
+
     c_definitions("${resolved}" COMPILE_DEFINITIONS)
     set(source "${notice}${preamble}#include \"opentlv.h\"\n\n")
     foreach(path IN LISTS paths)
         if(role_${path} STREQUAL "source" AND path MATCHES "[.]c$")
-            expand_c("${path}")
+            expand_input("${path}")
             string(APPEND source "${expansion}")
         endif()
     endforeach()

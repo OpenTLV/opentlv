@@ -13,6 +13,7 @@ from check_pair import check_pair
 
 ROOT = Path(__file__).resolve().parents[2]
 REVISION = "1234567890abcdef" * 2 + "12345678"
+OUTPUTS = ("opentlv.h", "opentlv.c", "opentlv.hpp")
 MODULES = {
     "core": ([], []),
     "ber": (["core"], []),
@@ -98,7 +99,7 @@ def check(cmake, options, work):
         path = generate(cmake, build)
         requested = ({s.split("::")[-1] for s in selection.split(";")} if selection else set(MODULES))
         check_pair(cmake, path, work, options)
-        expected_pair = [path.with_name(f).read_bytes() for f in ("opentlv.h", "opentlv.c")]
+        expected_files = [path.with_name(f).read_bytes() for f in OUTPUTS]
         expected_bytes = verify(path, source, build, requested, resolved)
 
     other, second = work / "CRLF source", work / "second build"
@@ -106,7 +107,7 @@ def check(cmake, options, work):
     configure(cmake, other, second, "ber;format_io", options)
     second_path = generate(cmake, second)
     assert second_path.read_bytes() == expected_bytes
-    assert [second_path.with_name(f).read_bytes() for f in ("opentlv.h", "opentlv.c")] == expected_pair
+    assert [second_path.with_name(f).read_bytes() for f in OUTPUTS] == expected_files
 
     configure(cmake, other, second, "", [*options, "-DBUILD_SHARED_LIBS=ON"])
     check_pair(cmake, generate(cmake, second), work, options)
@@ -121,8 +122,15 @@ def check(cmake, options, work):
     ]:
         header.write_bytes(saved + b"\n" + directive + b"\n")
         generate(cmake, build, diagnostic)
-        assert [path.with_name(f).read_bytes() for f in ("opentlv.h", "opentlv.c")] == expected_pair
+        assert [path.with_name(f).read_bytes() for f in OUTPUTS] == expected_files
         assert path.read_bytes() == expected_bytes
+    header.write_bytes(saved)
+    wrapper = source / "include/opentlv/core/format.hpp"
+    saved_wrapper = wrapper.read_bytes()
+    wrapper.write_bytes(saved_wrapper + b"\n#include <vendor.hpp>\n")
+    generate(cmake, build, "standard C++17")
+    assert [path.with_name(f).read_bytes() for f in OUTPUTS] == expected_files
+    wrapper.write_bytes(saved_wrapper)
     header.unlink()
     generate(cmake, build, "Missing or out-of-tree input")
     header.write_bytes(saved)
@@ -145,9 +153,11 @@ add_custom_command(OUTPUT "${header}"
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/include"
     COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_CURRENT_SOURCE_DIR}/seed.h" "${header}"
     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/seed.h" VERBATIM)
-set_property(TARGET opentlv_core APPEND PROPERTY OPENTLV_PUBLIC_HEADERS "${header}")
+set_property(TARGET opentlv_core APPEND PROPERTY OPENTLV_PUBLIC_HEADERS "${header}" include/generated_consumer.hpp)
 target_compile_definitions(opentlv_core PUBLIC TEST_COMPOSITION_VALUE=17)
 ''')
+    (source / "include/generated_consumer.hpp").write_bytes(
+        b'#include "generated.h"\n#include <array>\nusing buffer = std::array<int, 3>;\n')
     (source / "seed.h").write_bytes(b'''/* configured header */
 #ifdef __cplusplus
 static const char message[] = R"example(
@@ -171,6 +181,10 @@ static const char message[] = R"example(
     assert b'#include <opentlv/literal.h>\n)example"' in header
     for name in ("opentlv.h", "opentlv.c"):
         assert b"#define TEST_COMPOSITION_VALUE 17" in manifest_path.with_name(name).read_bytes()
+    wrapper = manifest_path.with_name("opentlv.hpp").read_bytes()
+    assert b"using buffer = std::array<int, 3>;" in wrapper
+    assert b'#include "opentlv.h"' in wrapper and b"generated.h" not in wrapper
+    assert b"/* configured header */" not in wrapper
     assert manifest["options"]["build_shared_libs"]
     assert any(i["path"] == "include/generated.h" and i["origin"] == "build" for i in manifest["inputs"])
 

@@ -135,5 +135,5 @@ function(opentlv_add_amalgamation)
         COMMAND "${CMAKE_COMMAND}" "-Dsnapshot=${snapshot}" "-Doutput=${output}"
             "-Dconfiguration=$<CONFIG>" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/write-manifest.cmake"
         DEPENDS ${generated_inputs}
-        COMMENT "Generating the standalone OpenTLV C pair and composition manifest" VERBATIM)
+        COMMENT "Generating the standalone OpenTLV C99 and C++17 files and composition manifest" VERBATIM)
 endfunction()
