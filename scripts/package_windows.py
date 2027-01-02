@@ -77,8 +77,9 @@ def build_archive(work, source, archive, revision, compiler, sdk, arch, linkage)
         "-DBUILD_SHARED_LIBS=" + ("ON" if shared else "OFF"),
     ], check=True)
     identity_file, = (build / "CMakeFiles").glob("*/CMakeCCompiler.cmake")
-    identity = dict(re.findall(r'^set\(CMAKE_C_COMPILER_(\w+) "([^"]+)"\)', identity_file.read_text(),
-                               re.MULTILINE))
+    # CMake 3.x emits the architecture as an unquoted token and 4.x quotes it.
+    identity = dict(re.findall(r'^set\(CMAKE_C_COMPILER_(ID|VERSION|ARCHITECTURE_ID) "?([\w.]+)"?\)$',
+                               identity_file.read_text(), re.MULTILINE))
     if (identity["ID"] != "MSVC" or not identity["VERSION"].startswith("19.44.")
             or identity["ARCHITECTURE_ID"].lower() != arch):
         raise ValueError(f"unexpected C compiler or architecture in {identity_file}")

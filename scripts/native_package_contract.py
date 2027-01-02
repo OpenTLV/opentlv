@@ -170,6 +170,7 @@ def verify(path, source_sha):
         if observed > floor + [0] * max(0, len(observed) - len(floor)):
             raise ValueError("required glibc exceeds the release baseline")
     check_layout(files, target["os"], manifest["linkage"])
+    return manifest
 
 
 def main():

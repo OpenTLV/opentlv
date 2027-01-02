@@ -28,8 +28,8 @@ NATIVE_JOBS = (
 # The required conclusion of every direct dependency of each gate.
 QUALIFICATION = dict.fromkeys((*NATIVE_JOBS, "classify", "workflow-analyzers"), "success")
 PROFILES = {
-    "pr": {**QUALIFICATION, "windows-package": "skipped"},
-    "full": {**QUALIFICATION, "windows-package": "success"},
+    "pr": {**QUALIFICATION, "windows-package": "skipped", "native-consumers": "skipped"},
+    "full": {**QUALIFICATION, "windows-package": "success", "native-consumers": "success"},
     "main": {"package": "success", "workflow-analyzers": "success"},
 }
 

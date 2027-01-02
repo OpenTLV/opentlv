@@ -12,7 +12,9 @@ import time
 CALL_JOB = "qualify"
 
 # Every job leg in the full profile and the CMake test presets it runs.
+TARGETS = ("windows-x64", "windows-x86", "linux-x64", "linux-arm64", "macos-arm64")
 FULL_JOBS = {
+    **{f"native-consumers ({target})": () for target in TARGETS},
     "classify": (),
     "fixed-tlv": (
         "linux-gcc-debug",
@@ -39,6 +41,10 @@ FULL_JOBS = {
 FULL_ARTIFACTS = (
     "fixed-tlv-source",
     "opentlv-native-macos-arm64",
+    "opentlv-native-linux",
+    "opentlv-native-windows-x64",
+    "opentlv-native-windows-x86",
+    *(f"qualification-{target}" for target in TARGETS),
     "ctest-reports",
     "ctest-reports-x86",
     "ctest-reports-x64",
