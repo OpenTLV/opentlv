@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from check_doc_examples import code_block, readme_outputs, write_cpp_examples
+from check_doc_examples import check_writer_excerpt, code_block, readme_outputs, write_cpp_examples
 from check_symbols import check_symbols
 from release_baseline import package_headers
 
@@ -162,6 +162,7 @@ def check_documented_examples(work, prefix):
 
 
 def check_package(work, shared, audit_symbols=False):
+    check_writer_excerpt(ROOT / "README.md", ROOT / "examples" / "write.c")
     prefix = work / "original install"
     relocated = work / "relocated install"
     # Only the installation survives this scope. Both installed consumer runs
