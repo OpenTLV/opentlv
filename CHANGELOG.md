@@ -16,6 +16,7 @@ and this project adheres to Semantic Versioning.
 
 ### Added
 
+- Added [standalone consumer checks and footprint measurements](docs/amalgamation-validation.md) for Core, BER and full static linking, including separate section collection and LTO profiles. (#273)
 - Generate `opentlv.hpp` for the selected modules and link C++17 callers to one compiled copy of `opentlv.c`. [Standalone C++17 instructions](docs/architecture.md#compile-a-standalone-c17-application) (#272)
 - The amalgamation target generates `opentlv.h` and `opentlv.c` for the full library or a selected set of modules. Copy both files into a C99 project and compile `opentlv.c` once. [Standalone build instructions](docs/architecture.md#compile-the-standalone-c99-pair) (#271)
 - Generate a reproducible [composition manifest](docs/architecture.md#generate-and-verify-a-composition-manifest) for selected modules with the `opentlv_amalgamation` CMake target. (#270)

@@ -91,6 +91,7 @@ def check(cmake, options, work):
         ("", list(MODULES)),
         ("core", ["core"]),
         ("OpenTLV::io", ["core", "io"]),
+        ("format_io", ["core", "format_io"]),
         ("ber", ["core", "ber"]),
         ("document", ["core", "io", "format_io", "document"]),
         ("format_io;OpenTLV::ber;ber", ["core", "ber", "format_io"]),

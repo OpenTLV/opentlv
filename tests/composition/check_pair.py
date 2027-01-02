@@ -13,6 +13,12 @@ from check_symbols import expected_symbols, mingw_exports, msvc_symbols, nm_symb
 TESTS = Path(__file__).resolve().parents[1]
 
 
+def copy_consumer(source, destination):
+    text = source.read_text(encoding="utf-8")
+    destination.write_text(re.sub(r'#include <opentlv/[^>]+(\.hpp|\.h)>', r'#include "opentlv\1"', text),
+                           encoding="utf-8")
+
+
 def check_pair(cmake, manifest_path, work, options):
     manifest = json.loads(manifest_path.read_bytes())
     resolved = manifest["resolved"]
@@ -53,10 +59,7 @@ def check_pair(cmake, manifest_path, work, options):
     if "document" in exposed:
         sources.append("package/document.cpp")
     for case in sources:
-        source = (TESTS / case).read_text(encoding="utf-8")
-        (stage / Path(case).name).write_text(
-            re.sub(r'#include <opentlv/[^>]+(\.hpp|\.h)>', r'#include "opentlv\1"', source),
-            encoding="utf-8")
+        copy_consumer(TESTS / case, stage / Path(case).name)
 
     shutil.copyfile(TESTS / "strict_compile_options.cmake", stage / "strict_compile_options.cmake")
     shutil.copyfile(TESTS / "composition/consumer.cmake", stage / "CMakeLists.txt")

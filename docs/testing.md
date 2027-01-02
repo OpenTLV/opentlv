@@ -11,6 +11,11 @@ For comparison with independent wire expectations, see the [Fixed TLV
 and BER conformance evidence](format-conformance.md). It records the
 tested revisions, operations, observed results and reproduction commands.
 
+For standalone distribution checks, see the [consumer qualification and
+footprint report](amalgamation-validation.md). It includes direct C99 and
+multi-file C++17 builds and the commands for comparing modular and
+amalgamated static linking.
+
 ## Build and run
 
 Start with a fresh build directory. For Ninja with MSVC, run these commands
