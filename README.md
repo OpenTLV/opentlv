@@ -10,11 +10,11 @@
 
 The [C99 writer](examples/write.c) and [C++17 reader](examples/read.cpp)
 use the same Fixed TLV format. The writer prints `12 34 00 03 AA BB CC`.
-The two-byte length counts only the payload.
+The length field is big-endian, so `00 03` means three payload bytes.
 
 | Tag | Length | Payload |
 | --- | --- | --- |
-| `12 34` | `00 03` (3 bytes, big-endian) | `AA BB CC` |
+| `12 34` | `00 03` | `AA BB CC` |
 
 The reader starts with those seven bytes in its own input array and prints
 `tag 12 34, value AA BB CC`.
