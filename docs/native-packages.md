@@ -1,9 +1,9 @@
 # Native package contract for v0.4.0
 
 This specification fixes the inputs and acceptance checks for ten Release
-archives of the modular library. The Windows builder produces and checks four
-candidate ZIPs. Linux and macOS packaging and release-wide qualification are
-pending. Use headers, libraries and CMake metadata
+archives of the modular library. The Windows and Linux builders each produce
+and check four candidate archives. macOS packaging and release-wide
+qualification are pending. Use headers, libraries and CMake metadata
 from the same archive. Rebuild consumers when changing pre-1.0 releases. Each
 release qualifies its own ABI.
 
@@ -61,6 +61,54 @@ gone, the builder moves each extracted prefix to a path containing a space,
 checks all five Release imports and exact version selection, then builds and
 runs both packaged examples. Full CI retains the verified candidates in the
 `opentlv-native-windows-x64` and `opentlv-native-windows-x86` artifacts.
+
+## Build the Linux archives
+
+On an x86-64 Linux host, use Git, CMake 3.17+, Ninja, Python with
+`jsonschema` 4.x, curl and GNU tar with bzip2 support. Run from the repository
+root. Choose a toolchain directory on a Linux filesystem.
+
+```sh
+toolchain="$HOME/.cache/opentlv/linux-native-gcc"
+bash .github/scripts/install-linux-native-toolchain.sh "$toolchain"
+revision=$(git rev-parse --verify HEAD)
+for arch in x64 arm64; do
+  python3 -B scripts/package_linux.py --arch "$arch" --source-sha "$revision" \
+    --toolchain "$toolchain" --output-dir build/native-linux
+done
+```
+
+The [toolchain lock](../.github/linux-native-toolchain.lock) pins the conda-forge
+GCC 13.4.0 compilers, binutils and both glibc 2.28 sysroots by SHA-256. The
+[builder](../scripts/package_linux.py) checks the installed package identities,
+GCC target triple and sysroot. Each manifest identifies its target sysroot
+package and digest. The x64 build targets generic x86-64 and ARM64 targets
+ARMv8-A. GCC's built-in link command lets the installed libraries use relative
+runtime paths. GNU ar and ranlib use deterministic mode. The builder fixes tar
+member order, permissions, ownership, timestamps and the gzip header before
+comparing archives from two clean builds.
+Full CI retains the four candidates in the `opentlv-native-linux` artifact.
+
+The [ELF checks](../tests/check_linux_native.py) verify every static archive
+member's machine type, the public symbol inventory, and each shared library's
+SONAME, NEEDED entries and sibling lookup. The manifest's `glibc_min` is the
+declared 2.28 floor. Its `glibc_required` is the highest required GLIBC symbol
+version from the shipped shared objects, or from a linked C executable that
+includes every object in all five static archives. A private or above-floor
+requirement fails the build.
+
+After both producer trees are removed, the builder moves each extracted prefix,
+checks exact CMake version selection, resolves and links all five imported
+targets, and repeats the ELF measurements. The x64 C probe runs with the
+sysroot's glibc 2.28 loader. ARM64 receives cross-link and ELF checks on this
+host. Phase 5 (#287) runs the independent C99 and C++17 consumers on native
+x64 and ARM64 runners at the runtime floor and records their loaded libraries.
+
+For source revision `7c510ba`, all four tarballs matched byte for byte between
+the two builds. The highest required symbol versions for both linkages were
+`GLIBC_2.14` on x64 and `GLIBC_2.17` on ARM64. Both x64 probes passed under
+glibc 2.28. The static probe loaded zero OpenTLV shared objects and the shared
+probe loaded all five from the relocated prefix.
 
 ## Installed files and target interfaces
 
