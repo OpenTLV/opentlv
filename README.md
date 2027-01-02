@@ -38,8 +38,9 @@ diagnostics and recovery, and the [naming conventions](NAMING.md) for API names.
 
 ## Build and install
 
-Run these commands from the v0.4.0 candidate checkout. For the released v0.3.0
-archive and its matching instructions, see the [release artifact guide](docs/release-artifacts.md).
+Run these commands from the v0.4.0 source tree. To compile OpenTLV directly
+into an application, use the [standalone C99 and C++17 guide](docs/amalgamation.md).
+The [release artifact guide](docs/release-artifacts.md) covers both distributions.
 
 Build the libraries with CMake 3.15 or newer and a C99 compiler. Replace
 `/path/to/opentlv` with the absolute path where you want to install the package.

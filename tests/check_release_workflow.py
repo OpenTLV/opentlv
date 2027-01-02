@@ -20,7 +20,7 @@ def rehearse(tools):
     # and in-memory Releases API used by its publisher tests.
     sys.path[:0] = [str(tools / "tests"), str(tools)]
     from test_publish_release import PublishTests, command, publisher
-    from test_release_assets import ReleasesAPI, release_assets
+    from test_release_assets import ReleasesAPI, fixture_checksums, release_assets
 
     class ReleaseRehearsal(PublishTests):
         def commit_candidate(self, changelog):
@@ -179,7 +179,7 @@ def rehearse(tools):
                     full = Path("full") / version
                     command(sys.executable, "-B", "scripts/package_source.py", "--output-dir", str(full),
                             "--ref", sha, "--version", version)
-                    release_assets.write_checksums(full / release_assets.archive_name(version))
+                    fixture_checksums(full, version, sha, full / release_assets.archive_name(version))
                     self.recover_assets(version, sha, full, receipt, receipt_path)
             self.assertEqual(self.creates, 4)  # One failed and one accepted create per version.
             with Path("CHANGELOG.md").open("a", encoding="utf-8") as changelog:

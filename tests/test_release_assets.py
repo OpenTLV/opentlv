@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import release_assets
+from package_amalgamation import write_archive as write_amalgamation
 from release_assets import CHECKSUMS, archive_name, stage_or_finalize, verify, write_checksums
 
 
@@ -19,6 +20,13 @@ VERSION = "0.1.0-rc.1"
 SHA = "a" * 40
 OTHER_SHA = "b" * 40
 NAME = archive_name(VERSION)
+AMALGAMATION = release_assets.amalgamation_name(VERSION)
+
+
+def fixture_checksums(directory, version, commit, source):
+    standalone = directory / release_assets.amalgamation_name(version)
+    write_amalgamation(standalone, {"LICENSE": b"MIT License\n"}, commit)
+    return write_checksums(source, standalone)
 
 
 def write_archive(directory, commit=SHA, root=f"opentlv-{VERSION}"):
@@ -42,7 +50,7 @@ class VerifyTests(unittest.TestCase):
         self.directory = Path(temporary.name)
 
     def assets(self, **archive):
-        write_checksums(write_archive(self.directory, **archive))
+        fixture_checksums(self.directory, VERSION, SHA, write_archive(self.directory, **archive))
 
     def assert_rejected(self, message):
         with self.assertRaisesRegex(ValueError, message):
@@ -54,15 +62,17 @@ class VerifyTests(unittest.TestCase):
         archive = (self.directory / NAME).read_bytes()
         self.assertEqual(digests[NAME], hashlib.sha256(archive).hexdigest())
         self.assertEqual((self.directory / CHECKSUMS).read_text(encoding="ascii"),
-                         f"{digests[NAME]}  {NAME}\n")
+                         f"{digests[AMALGAMATION]}  {AMALGAMATION}\n{digests[NAME]}  {NAME}\n")
 
     def test_rejects_altered_archive(self):
         self.assets()
-        archive = self.directory / NAME
-        data = bytearray(archive.read_bytes())
-        data[-1] ^= 1
-        archive.write_bytes(bytes(data))
-        self.assert_rejected("differs from SHA256SUMS")
+        for name in (NAME, AMALGAMATION):
+            with self.subTest(name=name):
+                archive = self.directory / name
+                original = archive.read_bytes()
+                archive.write_bytes(original + b"damaged")
+                self.assert_rejected("differs from SHA256SUMS")
+                archive.write_bytes(original)
 
     def test_rejects_archive_from_another_commit(self):
         self.assets(commit=OTHER_SHA)
@@ -77,7 +87,7 @@ class VerifyTests(unittest.TestCase):
         checksums = self.directory / CHECKSUMS
         original = checksums.read_text(encoding="ascii")
         digest = original.split()[0]
-        for content in ["", original * 2, original.rstrip("\n"), f"{digest} *{NAME}\n",
+        for content in ["", original * 2, original.splitlines(True)[1], original.rstrip("\n"), f"{digest} *{NAME}\n",
                         f"{digest}  opentlv-0.1.0-source.tar.gz\n", original.upper()]:
             with self.subTest(content=content):
                 checksums.write_text(content, encoding="ascii")
@@ -151,7 +161,7 @@ class DraftTests(unittest.TestCase):
         self.directory = Path(temporary.name) / "full"
         self.directory.mkdir()
         self.download = self.directory.parent / "download"
-        write_checksums(write_archive(self.directory))
+        fixture_checksums(self.directory, VERSION, SHA, write_archive(self.directory))
         self.digests = verify(self.directory, VERSION, SHA)
         release = {"id": 42, "tag_name": "v" + VERSION, "name": "OpenTLV " + VERSION,
                    "body": "Release notes", "prerelease": True, "draft": True}
@@ -169,14 +179,14 @@ class DraftTests(unittest.TestCase):
     def test_partial_draft_then_publish_and_retry(self):
         self.remote.upload(self.directory / NAME)
         self.stage()
-        self.assertEqual(self.remote.writes, [CHECKSUMS])
+        self.assertEqual(self.remote.writes, [CHECKSUMS, AMALGAMATION])
         self.assertEqual(verify(self.download, VERSION, SHA), self.digests)
         self.finalize()
         self.receipt["draft"] = False
         self.download = self.download.with_name("retry")
         self.stage()
         self.finalize()
-        self.assertEqual(self.remote.writes, [CHECKSUMS, "publish"])
+        self.assertEqual(self.remote.writes, [CHECKSUMS, AMALGAMATION, "publish"])
 
     def test_corrupt_bytes_despite_matching_metadata(self):
         self.remote.upload(self.directory / NAME)
@@ -198,7 +208,7 @@ class DraftTests(unittest.TestCase):
             self.finalize()
         self.assertTrue(self.remote.release["draft"])
 
-    def test_finalize_rechecks_release_tag_and_both_assets(self):
+    def test_finalize_rechecks_release_tag_and_assets(self):
         self.stage()
         for field in ("id", "name", "body", "prerelease"):
             with self.subTest(field=field), patch.dict(self.remote.release, {field: None}):

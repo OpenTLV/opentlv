@@ -52,11 +52,11 @@ def generate(cmake, build, error=None):
     return build / "amalgamation/Release/opentlv-amalgamation.json"
 
 
-def verify(path, source, build, requested, resolved):
+def verify(path, source, build, requested, resolved, revision=REVISION):
     raw = path.read_bytes()
     assert b"\r" not in raw
     manifest = json.loads(raw)
-    assert manifest["schema_version"] == 1 and manifest["revision"] == REVISION
+    assert manifest["schema_version"] == 1 and manifest["revision"] == revision
     assert manifest["library_version"] and manifest["configuration"] == "Release"
     assert manifest["requested"] == sorted(requested) and manifest["resolved"] == resolved
     modules = manifest["modules"]
