@@ -13,6 +13,9 @@ attestations covering both archives. [Verify a downloaded release](#verify-a-dow
 before building it. The **Source code** archives that GitHub adds to every
 Release are not release artifacts and are not covered by these checks.
 
+The [native package contract](native-packages.md) defines ten additional
+static and shared archives. Their platform builds and qualification are pending.
+
 From the modular source distribution, build static or shared libraries using CMake
 3.15 or newer and a C99 compiler. The default build works offline. Extract
 the source archive, change to `opentlv-0.4.0/` and follow the

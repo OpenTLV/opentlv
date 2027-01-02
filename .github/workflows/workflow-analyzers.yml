@@ -27,6 +27,12 @@ jobs:
           python3 -B -m unittest discover -s tests -p test_check_full_run.py
       - name: Test release asset verification and attachment
         run: python3 -B -m unittest discover -s tests -p test_release_assets.py
+      - name: Check native package contract fixtures
+        run: |
+          if ! /usr/bin/python3 -c 'from jsonschema import Draft202012Validator'; then
+            bash .github/scripts/install-ubuntu-packages.sh python3-jsonschema
+          fi
+          /usr/bin/python3 -B -m unittest discover -s tests -p test_native_package_contract.py
       - name: Check workflow syntax and expressions
         shell: bash
         run: |

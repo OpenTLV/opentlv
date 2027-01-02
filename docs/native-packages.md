@@ -1,0 +1,145 @@
+# Native package contract for v0.4.0
+
+This specification fixes the inputs and acceptance checks for ten Release
+archives of the modular library. Windows, Linux and macOS package builds and
+native execution results are pending. Use headers, libraries and CMake metadata
+from the same archive. Rebuild consumers when changing pre-1.0 releases. Each
+release qualifies its own ABI.
+
+## Release names
+
+Run `python -B scripts/native_package_contract.py list` to print the archive
+filename and its sole top-level directory. The directory is the install prefix.
+It is the filename with the entire suffix in the last column removed.
+
+| Target | Static archive | Shared archive | Suffix |
+| --- | --- | --- | --- |
+| windows-x64 | `opentlv-0.4.0-windows-x64-static.zip` | `opentlv-0.4.0-windows-x64-shared.zip` | `.zip` |
+| windows-x86 | `opentlv-0.4.0-windows-x86-static.zip` | `opentlv-0.4.0-windows-x86-shared.zip` | `.zip` |
+| linux-x64 | `opentlv-0.4.0-linux-x64-static.tar.gz` | `opentlv-0.4.0-linux-x64-shared.tar.gz` | `.tar.gz` |
+| linux-arm64 | `opentlv-0.4.0-linux-arm64-static.tar.gz` | `opentlv-0.4.0-linux-arm64-shared.tar.gz` | `.tar.gz` |
+| macos-arm64 | `opentlv-0.4.0-macos-arm64-static.tar.gz` | `opentlv-0.4.0-macos-arm64-shared.tar.gz` | `.tar.gz` |
+
+## Installed files and target interfaces
+
+Install the Release configuration into an empty prefix using relative
+`bin`, `lib`, `include` and `share` directories on every target. Package
+the installed export from [CMakeLists.txt](../CMakeLists.txt). Each row
+below contributes one compiled C library for either linkage. The
+[module declarations](../cmake/modules.cmake) define header ownership and
+link dependencies.
+
+| Imported target | Public link dependencies | Additional requirements |
+| --- | --- | --- |
+| `OpenTLV::core` | None | Supplies the C++17 compile feature when C++ is enabled. |
+| `OpenTLV::io` | Core | Fixed TLV readers and writers. |
+| `OpenTLV::format_io` | Core | Exposes `OPENTLV_LINKED_FORMAT_IO` to select the compiled generic cursors. |
+| `OpenTLV::ber` | Core | BER framing is independently linkable. |
+| `OpenTLV::document` | Core | IO and Format IO are private implementation dependencies. Static imports propagate both as link-only dependencies. Shared builds resolve their runtime dependencies within the package. |
+
+Each import supplies the relative public include root. Shared Windows imports
+propagate the module's `OPENTLV_<MODULE>_API=__declspec(dllimport)`. Shared
+GCC and Apple Clang builds expose the public C API with default visibility.
+Static consumers use the ordinary declarations.
+
+| Path below the prefix | Required contents |
+| --- | --- |
+| `include/opentlv/` | Every installed `.h` and `.hpp` from the exact revision, including both umbrellas, export macros and detail headers used by public headers. |
+| `lib/cmake/OpenTLV/` | `OpenTLVConfig.cmake` (the target export), `OpenTLVConfig-release.cmake` (Release locations) and `OpenTLVConfigVersion.cmake`. |
+| `lib/` | One library per module. Windows uses `opentlv_<module>.lib` for static archives or import libraries. Unix static archives use `libopentlv_<module>.a`. Linux shared linker names end in `.so`, macOS in `.dylib`. Include each actual library and every alias needed at link and load time. |
+| `bin/` | Windows shared packages carry the five `opentlv_<module>.dll` files paired with their import libraries. |
+| `share/licenses/OpenTLV/LICENSE` | The release's complete MIT license and copyright notice. Preserve source notices in headers and examples. |
+| `share/OpenTLV/examples/` | Two standalone CMake projects, `c99/` with [ber.c](../examples/ber.c) and `cpp17/` with [document.cpp](../examples/document.cpp). Each contains its own `CMakeLists.txt`, enables only its language, requests the exact installed version, builds a Release executable and registers it with CTest. Link BER and Format IO for C99 and Document for C++17. |
+| `opentlv-native.json` | UTF-8 manifest following the [version 1 JSON Schema](native-package-v1.schema.json). |
+
+## Build identity and inventory
+
+Build from a fresh checkout of the expected full Git commit. The builder
+records `git rev-parse --verify HEAD`, requires an empty
+`git status --porcelain --untracked-files=all` before the build and stages
+outside the source tree. Use an empty build directory and verify source
+cleanliness again after installation. Record the resolved revision, toolchain
+and clean-tree checks in build provenance. The archive verifier takes the
+expected SHA from the release candidate or verified provenance.
+
+The schema fixes the version, five OS/architecture pairs, compiler families,
+linkages and Release configuration. Record the actual C compiler version and
+the platform fields below. `abi.c_flags` and `abi.link_flags` are ordered
+argument lists of effective ABI-relevant settings, including target CPU/ISA,
+calling convention, structure packing, visibility, defines and runtime
+selection when set. Use toolchain defaults for packing and calling convention,
+and the generic ISA for the selected architecture. Keep machine-local paths
+out of the flags. Record toolchain/sysroot identities separately. Set
+`BUILD_SHARED_LIBS` to `ON` for shared and `OFF` for static across all modules.
+
+`files` maps each prefix-relative POSIX path to its member type and lowercase
+SHA-256 digest. Hash raw bytes for a regular file. For a Unix library symlink,
+also record its literal same-directory basename in `target` and hash the UTF-8
+bytes of that name with no newline. All aliases for a module must resolve to
+one regular file. Omit directories and the manifest itself from `files`.
+The external release checksum covers the entire archive, including the
+manifest. Reject duplicate JSON keys, duplicate members, unexpected paths or
+types, missing payload and digest mismatches. Produce sorted member paths,
+stable JSON key order and normalized archive metadata. Repeat the build with
+the same revision and pinned tools in a second path and compare archive bytes.
+
+## Target baselines and binary checks
+
+These are qualification requirements. Publish a baseline as supported only
+after the corresponding native consumers pass. A higher observed requirement
+fails qualification and requires a rebuild or an explicit contract revision.
+
+| Target | Build requirement | Evidence to collect |
+| --- | --- | --- |
+| Windows x64 / x86 | MSVC v143 Release, respectively x64 / Win32, dynamic release CRT (`/MD`, `MultiThreadedDLL`) for both linkages. Record the precise toolset, Windows SDK and minimum matching-architecture v14 redistributable version. Require a redistributable at least as recent as the build tools used. | Use `dumpbin /headers` on every DLL and COFF archive member. Expect AMD64 (8664, PE32+ for images) or I386 (14C, PE32). Check static object CRT directives with `/directives`, DLL exports with `/exports`, import-library symbols with `/linkermember` and actual images with `/dependents`. Resolve each import to its matching DLL. Reject Debug CRTs. |
+| Linux x64 / arm64 | GCC with a pinned glibc 2.28 baseline sysroot for each target. Record its immutable image digest or distribution package identity in `sysroot_id`. | Use `readelf -h` on all library objects for little-endian ELF64, x86-64 or AArch64. Inspect `readelf -d`, `--dyn-syms` and `--version-info` on linked artifacts. Record the greatest **required** numeric `GLIBC_*` symbol version as `glibc_required` (null if none). Include a C probe linked against all modules for static archives, whose relocatable objects generally have no version-needs section. Fail on GLIBC_PRIVATE or any requirement above 2.28. Verify SONAMEs, NEEDED names, alias targets and sibling lookup via `$ORIGIN` for dependent shared modules. Run on the declared runtime floor. |
+| macOS arm64 | Apple Clang, Apple Silicon, `CMAKE_OSX_ARCHITECTURES=arm64` and `CMAKE_OSX_DEPLOYMENT_TARGET=11.0`. Record the SDK version separately. | Check thin ARM64 Mach-O slices in each dylib and static archive member with `lipo -archs` and `otool -hv`. Read the minimum OS from `LC_BUILD_VERSION` or the deployment load command in `otool -l`. Check exported C symbols with `nm -gU`, dylib IDs with `otool -D` and dependency names with `otool -L`. Require relocatable `@rpath` install IDs and resolve packaged dependencies through `@loader_path` or a verified relative run path. Run on the deployment floor. |
+
+For static archives inspect external definitions in the member symbol tables.
+Compare all five modules' C exports to the reviewed
+[API inventories](../tests/check_symbols.py). For shared builds, inspect every
+module's load dependencies and the final consumer's resolved paths in addition
+to the link interface.
+
+## Validate one candidate
+
+Use the verifier and public header inventory from the candidate revision,
+Python 3.8+ and a `jsonschema` 4.x installation supporting Draft 2020-12.
+The schema library is a verifier dependency. Run the contract fixtures with
+`python -B -m unittest discover -s tests -p test_native_package_contract.py`.
+Before extraction, verify the candidate archive.
+
+```sh
+python -B scripts/native_package_contract.py verify "$archive" --source-sha "$candidate_sha"
+```
+
+The checker verifies names, archive root, manifest, file inventory, digests
+and library links. Record the binary inspection above separately. Compare the
+installed headers, examples and license against the candidate source. Verify
+the external archive SHA-256 against the qualified release bytes.
+
+1. Extract the archive, then move its prefix to a fresh path containing a
+   space. Make the producer checkout, build and staging directories unavailable.
+   Start with empty consumer build directories and no other OpenTLV installation
+   on the compiler or loader paths.
+2. Configure each packaged example with `-DCMAKE_PREFIX_PATH=<moved-prefix>`
+   and `-DCMAKE_BUILD_TYPE=Release`. Disable CMake user and system package
+   registries. Require `find_package(OpenTLV 0.4.0 EXACT CONFIG REQUIRED)`.
+   Check that `OpenTLV_DIR` and all five imported Release locations, include paths
+   and Windows import-library locations resolve inside the moved prefix.
+   Verify target types, definitions and link edges against the table above.
+   In a fresh configure, a request for `0.3.0 EXACT` restricted to that
+   prefix must fail specifically at package version selection.
+3. Build each project with `cmake --build <build> --config Release` and run
+   `ctest -C Release --output-on-failure` in its build directory. Use the
+   moved prefix's `bin` on Windows for shared DLL lookup. On Unix verify the
+   consumer run path and packaged sibling resolution with a clean loader
+   environment. Capture resolved module paths using the Windows module list,
+   Linux `LD_DEBUG=libs` or macOS `DYLD_PRINT_LIBRARIES=1`. Every loaded
+   OpenTLV module must come from the moved prefix. A static consumer must
+   load zero OpenTLV modules dynamically.
+4. Record the archive digest, expected commit, target machine and runtime,
+   inspection output and separate native C99 and C++17 exit statuses. Exercise
+   Fixed TLV, BER and Document from each language during qualification.
+   Cross-compilation alone supplies no execution result. The release gate
+   requires 20 passing consumer results across ten immutable archives.

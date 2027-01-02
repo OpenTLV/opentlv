@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OpenTLV 0.4.0 native package manifest, version 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "version", "source_sha", "target", "compiler_version", "linkage", "abi", "files"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "version": {"const": "0.4.0"},
+    "source_sha": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "target": {"oneOf": [
+      {"$ref": "#/$defs/windows"}, {"$ref": "#/$defs/linux"}, {"$ref": "#/$defs/macos"}
+    ]},
+    "compiler_version": {"$ref": "#/$defs/version"},
+    "linkage": {"enum": ["static", "shared"]},
+    "abi": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["configuration", "c_standard", "c_extensions", "cxx_interface", "c_flags", "link_flags"],
+      "properties": {
+        "configuration": {"const": "Release"},
+        "c_standard": {"const": 99},
+        "c_extensions": {"const": false},
+        "cxx_interface": {"const": 17},
+        "c_flags": {"$ref": "#/$defs/flags"},
+        "link_flags": {"$ref": "#/$defs/flags"}
+      }
+    },
+    "files": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {"pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]*(/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*$"},
+      "additionalProperties": {
+        "type": "object",
+        "required": ["type", "sha256"],
+        "additionalProperties": false,
+        "properties": {
+          "type": {"enum": ["file", "symlink"]},
+          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "target": {"type": "string", "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]*$"}
+        },
+        "if": {"properties": {"type": {"const": "symlink"}}},
+        "then": {"required": ["target"]},
+        "else": {"not": {"required": ["target"]}}
+      }
+    }
+  },
+  "$defs": {
+    "version": {"type": "string", "pattern": "^[0-9]+([.][0-9]+)+$"},
+    "flags": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "windows": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["os", "arch", "compiler", "toolset", "tools_version", "crt", "redist_min", "sdk"],
+      "properties": {
+        "os": {"const": "windows"}, "arch": {"enum": ["x64", "x86"]},
+        "compiler": {"const": "MSVC"}, "toolset": {"const": "v143"},
+        "tools_version": {"$ref": "#/$defs/version"}, "crt": {"const": "MultiThreadedDLL"},
+        "redist_min": {"$ref": "#/$defs/version"}, "sdk": {"$ref": "#/$defs/version"}
+      }
+    },
+    "linux": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["os", "arch", "compiler", "glibc_min", "glibc_required", "sysroot_id"],
+      "properties": {
+        "os": {"const": "linux"}, "arch": {"enum": ["x64", "arm64"]},
+        "compiler": {"const": "GNU"}, "glibc_min": {"const": "2.28"},
+        "glibc_required": {"oneOf": [{"$ref": "#/$defs/version"}, {"type": "null"}]},
+        "sysroot_id": {"type": "string", "minLength": 1}
+      }
+    },
+    "macos": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["os", "arch", "compiler", "deployment_target", "sdk"],
+      "properties": {
+        "os": {"const": "macos"}, "arch": {"enum": ["arm64"]},
+        "compiler": {"const": "AppleClang"}, "deployment_target": {"const": "11.0"},
+        "sdk": {"$ref": "#/$defs/version"}
+      }
+    }
+  }
+}
