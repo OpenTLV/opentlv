@@ -30,7 +30,9 @@ def check_macho(path, kind, sdk):
 
 
 def check_archive(path, sdk):
-    members = apple("ar", "-t", path).splitlines()
+    # BSD ar can list its ranlib symbol index alongside the object members.
+    indexes = {"__.SYMDEF", "__.SYMDEF SORTED", "__.SYMDEF_64", "__.SYMDEF_64 SORTED"}
+    members = [name for name in apple("ar", "-t", path).splitlines() if name not in indexes]
     if not members or len(members) != len(set(members)) or any(
             Path(name).name != name or not name.endswith(".o") for name in members):
         raise ValueError(f"{path}: invalid object member list {members}")

@@ -4,7 +4,7 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from check_macos_native import check_dylib, check_macho, loaded_modules
+from check_macos_native import check_archive, check_dylib, check_macho, loaded_modules
 
 
 class MacOSInspection(unittest.TestCase):
@@ -27,6 +27,13 @@ class MacOSInspection(unittest.TestCase):
         mock = patch("check_macos_native.apple", side_effect=lambda tool, flag, path: self.output[flag])
         mock.start()
         self.addCleanup(mock.stop)
+
+    def test_archive_inspects_each_object_and_skips_the_ranlib_index(self):
+        self.output["-t"] = "__.SYMDEF SORTED\none.o\ntwo.o\n"
+        with patch("check_macos_native.subprocess.run"), patch("check_macos_native.check_macho") as check:
+            check_archive(Path("lib.a"), "15.5")
+        self.assertEqual([(call.args[0].name, *call.args[1:]) for call in check.call_args_list],
+                         [("one.o", "OBJECT", "15.5"), ("two.o", "OBJECT", "15.5")])
 
     def test_require_thin_arm64_macos_and_exact_floor(self):
         check_macho(self.path, "DYLIB", "15.5")
