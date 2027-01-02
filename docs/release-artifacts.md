@@ -51,7 +51,9 @@ gzip -dc "$archive" | git get-tar-commit-id
 The default version comes from the candidate's CMake project. Pass the full
 prerelease version when building or checking a release candidate. Its numeric version
 must match CMake. The filename and root preserve any
-SemVer prerelease or build identifiers. Compare the printed commit ID with
+SemVer prerelease or build identifiers. The ten native filenames use the numeric
+CMake version from their manifest. For a prerelease, select the assets on that
+specific tag and verify the source SHA and digest. Compare the printed commit ID with
 the full candidate SHA recorded for the [Full CI run](quality.md#full-ci-and-release-evidence).
 
 ## Verify the archive

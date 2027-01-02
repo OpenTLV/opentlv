@@ -51,7 +51,10 @@ def run_consumer(prefix, work, target, linkage, language):
             raise ValueError(f"{crt} {version} is below {target['redist_min']}")
         runtime = {"vcruntime": version}
     elif system == "macos":
-        runtime = {"macos": platform.mac_ver()[0], "deployment_target": target["deployment_target"]}
+        version = platform.mac_ver()[0]
+        if version.split(".")[0] != "15":
+            raise ValueError(f"{exe}: qualification requires the macOS 15 runtime, found {version}")
+        runtime = {"macos": version, "deployment_target": target["deployment_target"]}
     else:
         runtime = {"glibc": "2.28"}
     loaded = {path.resolve() for path in images if path.name.lower().startswith(("libopentlv_", "opentlv_"))}
@@ -78,7 +81,7 @@ def qualify(directory, revision, target, report):
         if (os_name, cpu) != (system, arch):
             continue
         archive = directory / name
-        contract.verify(archive, revision)
+        manifest = contract.verify(archive, revision)
         with tempfile.TemporaryDirectory() as temp:
             scratch = Path(temp).resolve()
             unpacked = scratch / "unpacked"
@@ -86,7 +89,6 @@ def qualify(directory, revision, target, report):
             prefix = scratch / "relocated packages" / root
             prefix.parent.mkdir()
             (unpacked / root).rename(prefix)
-            manifest = json.loads((prefix / contract.MANIFEST).read_text(encoding="utf-8"))
             results[name] = dict(sha256=hashlib.sha256(archive.read_bytes()).hexdigest(),
                                  consumers=[run_consumer(prefix, scratch / lang, manifest["target"], linkage, lang)
                                             for lang in ("C", "CXX")])

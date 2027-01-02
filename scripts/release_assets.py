@@ -3,7 +3,7 @@
 import argparse
 import hashlib
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
 import shutil
 import subprocess
@@ -81,30 +81,66 @@ def verify(directory, version, sha, *, source_only=False):
     return digests
 
 
+def check_execution(archive, manifest, row):
+    target = manifest["target"]
+    system = target["os"]
+    path_type = PureWindowsPath if system == "windows" else PurePosixPath
+    prefix = path_type(row["prefix"])
+    # Resolve fully loaded paths against the payload's regular library members.
+    # This includes the versioned binary when the Unix linker name is a symlink.
+    expected = set()
+    if manifest["linkage"] == "shared":
+        for name, entry in manifest["files"].items():
+            if entry["type"] != "file":
+                continue
+            if (system == "windows" and name.endswith(".dll")) or (
+                    system != "windows" and name.startswith("lib/libopentlv_")):
+                expected.add(prefix / name)
+    runtime = row["runtime"]
+    if system == "linux":
+        runtime_ok = runtime.get("glibc") == target["glibc_min"]
+    elif system == "macos":
+        runtime_ok = (runtime.get("macos", "").split(".")[0] == "15"
+                      and runtime.get("deployment_target") == target["deployment_target"])
+    else:
+        runtime_ok = tuple(map(int, runtime["vcruntime"].split("."))) >= tuple(map(int, target["redist_min"].split(".")))
+    if (row["exit_code"] != 0 or row["pointer_bits"] != (32 if target["arch"] == "x86" else 64)
+            or not prefix.is_absolute() or {path_type(path) for path in row["loaded"]} != expected
+            or not row["stdout"] or not runtime_ok):
+        raise ValueError(f"{archive.name}: incomplete {row['language']} execution evidence")
+
+
 def assemble(inputs, directory, version, sha):
     """Match native execution receipts to the producer archives before selecting release bytes."""
     source = inputs / "fixed-tlv-source"
     source_digests = verify(source, version, sha, source_only=True)
-    archives = [source / name for name in source_digests if name != CHECKSUMS]
-    for name, _, (os_name, arch, linkage) in contract.packages():
+    archives = {source / name: digest for name, digest in source_digests.items() if name != CHECKSUMS}
+    for name, _, (os_name, arch, _) in contract.packages():
         target = f"{os_name}-{arch}"
         producer = "linux" if os_name == "linux" else target
         archive = inputs / f"opentlv-native-{producer}" / name
         report = json.loads((inputs / f"qualification-{target}" / "results.json").read_text(encoding="utf-8"))
         record = report["archives"][name]
-        if (report["source_sha"] != sha or report["target"] != target or record["sha256"] != sha256(archive)
+        if (report["source_sha"] != sha or report["target"] != target
                 or [row["language"] for row in record["consumers"]] != ["C", "CXX"]):
             raise ValueError(f"{name}: receipts differ from the selected candidate")
+        manifest = contract.verify(archive, sha)
         for row in record["consumers"]:
-            if (row["exit_code"] != 0 or row["pointer_bits"] != (32 if arch == "x86" else 64)
-                    or len(row["loaded"]) != (5 if linkage == "shared" else 0) or not row["stdout"]):
-                raise ValueError(f"{name}: incomplete {row['language']} execution evidence")
-        archives.append(archive)
-    directory.mkdir(parents=True, exist_ok=False)
-    for archive in archives:
-        shutil.copyfile(archive, directory / archive.name)
-    write_checksums(*directory.iterdir())
-    return verify(directory, version, sha)
+            check_execution(archive, manifest, row)
+        archives[archive] = record["sha256"]
+    directory.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=directory.parent) as temporary:
+        stage = Path(temporary) / "assets"
+        stage.mkdir()
+        for archive, expected in archives.items():
+            copy = stage / archive.name
+            shutil.copyfile(archive, copy)
+            if sha256(copy) != expected:
+                raise ValueError(f"{archive.name}: receipts differ from the selected bytes")
+        write_checksums(*stage.iterdir())
+        digests = verify(stage, version, sha)
+        stage.rename(directory)
+    return digests
 
 
 def api(endpoint, *args):

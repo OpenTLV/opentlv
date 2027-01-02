@@ -333,7 +333,7 @@ ID and every expected digest. Use the observed remote state to interpret the ret
 | --- | --- |
 | No remote tag or release | Repeat the failed job. Staging validates the candidate and Full bytes before signing. |
 | Signed remote tag only | Verify the fingerprint, embedded tag name and direct commit target. Reuse that object ID and create a draft. If the create response is lost, the publisher repeats the lookup. |
-| Matching draft with a partial upload | Confirm the release ID, tag object, title, notes and prerelease flag. Stage only missing filenames. Download all three assets by ID and compare their digests with Full. |
+| Matching draft with a partial upload | Confirm the release ID, tag object, title, notes and prerelease flag. Stage only missing filenames. Download all thirteen assets by ID and compare their digests with Full. |
 | Read-back or consumer check failed | The release stays in draft. Repeat the failed checks on the original bytes. Finalization requires successful consumers and repeats the remote tag, release and asset checks. |
 | Publication response lost | Re-run the failed finalizer with its receipt. A matching published release passes by ID after all assets are downloaded and checked again. The retry performs no release writes. |
 

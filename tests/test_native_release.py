@@ -27,12 +27,17 @@ class NativeRelease(unittest.TestCase):
             producer = "linux" if system == "linux" else target
             archive = self.inputs / ("opentlv-native-" + producer) / name
             archive.parent.mkdir(exist_ok=True)
-            write_archive(archive, root, *fixture(system, arch, linkage))
+            files, manifest = fixture(system, arch, linkage)
+            write_archive(archive, root, files, manifest)
             path = self.inputs / ("qualification-" + target) / "results.json"
             path.parent.mkdir(exist_ok=True)
             report = json.loads(path.read_text()) if path.exists() else dict(source_sha=REVISION, target=target, archives={})
-            consumers = [dict(language=lang, exit_code=0, pointer_bits=32 if arch == "x86" else 64,
-                              loaded=list(contract.MODULES) if linkage == "shared" else [], stdout=["smoke"])
+            prefix = "C:/moved prefix/" + root if system == "windows" else "/moved prefix/" + root
+            binaries = [prefix + "/" + key for key, data in files.items() if isinstance(data, bytes)
+                        and (key.endswith(".dll") or (system != "windows" and key.startswith("lib/libopentlv_")))]
+            runtime = {"macos": "15.8", "deployment_target": "11.0", "glibc": "2.28", "vcruntime": "14.44.35207"}
+            consumers = [dict(prefix=prefix, runtime=runtime, language=lang, exit_code=0, pointer_bits=32 if arch == "x86" else 64,
+                              loaded=binaries if linkage == "shared" else [], stdout=["smoke"])
                          for lang in ("C", "CXX")]
             report["archives"][name] = dict(sha256=release_assets.sha256(archive), consumers=consumers)
             path.write_text(json.dumps(report))
@@ -69,4 +74,10 @@ class NativeRelease(unittest.TestCase):
             with patch.dict(record, update):
                 path.write_text(json.dumps(report))
                 with self.assertRaisesRegex(ValueError, "receipts differ"):
+                    release_assets.assemble(self.inputs, self.output, self.version, REVISION)
+                self.assertFalse(self.output.exists())
+        for update in ({"exit_code": 1}, {"pointer_bits": 32}, {"stdout": []}, {"loaded": ["/outside/lib.so"]}, {"runtime": {"glibc": "2.39"}}):
+            with patch.dict(record["consumers"][0], update):
+                path.write_text(json.dumps(report))
+                with self.assertRaisesRegex(ValueError, "execution evidence"):
                     release_assets.assemble(self.inputs, self.output, self.version, REVISION)
