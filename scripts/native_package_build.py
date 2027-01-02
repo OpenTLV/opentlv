@@ -131,15 +131,17 @@ def package_pair(system, arch, revision, output, build_archive, check_relocated)
                             changed.append(contract.MANIFEST)
                         raise ValueError(f"{name}: independent builds differ in {changed}")
         # Inspect the archived install after both producer paths have gone away.
-        with tempfile.TemporaryDirectory() as consumer:
+        with tempfile.TemporaryDirectory() as temporary:
+            # CMake expands Windows 8.3 aliases when recording the selected package.
+            consumer = Path(temporary).resolve()
             for name, root, linkage in variants:
                 archive = Path(pending) / name
-                extracted = Path(consumer) / "extracted"
-                moved = Path(consumer) / "moved prefix" / root
+                extracted = consumer / "extracted"
+                moved = consumer / "moved prefix" / root
                 shutil.unpack_archive(archive, extracted)  # verified member paths and link targets
                 moved.parent.mkdir(exist_ok=True)
                 (extracted / root).rename(moved)
-                check_relocated(moved, Path(consumer) / linkage, linkage=linkage)
+                check_relocated(moved, consumer / linkage, linkage=linkage)
         for name, _, _ in variants:
             candidate = Path(pending) / name
             print(f"{hashlib.sha256(candidate.read_bytes()).hexdigest()}  {name}", flush=True)
