@@ -228,8 +228,8 @@ It checks out the release tools separately from the candidate. The
    [Full workflow] once at that same SHA and runs the online zizmor audit.
    A manual Full run uses the offline audit. A manual or weekly Full run on
    the same SHA cannot replace this call. The archive check builds
-   and tests the source distribution for the requested version, including
-   any prerelease suffix, and writes its `SHA256SUMS`. Keep the [Full CI evidence](quality.md#full-ci-and-release-evidence).
+   and tests both distributions for the requested version, including
+   any prerelease suffix, and writes `SHA256SUMS`. Keep the [Full CI evidence](quality.md#full-ci-and-release-evidence).
    A preview ends after Full CI, before attestation, the signing key or the
    publisher is used.
 
@@ -303,8 +303,8 @@ and publication. Publication uses a single concurrency group for all
 versions. The [publication workflow](../.github/workflows/publish.yml) uses the
 protected `release` environment for staging and finalization.
 
-After Full CI passes, the `attest` job checks the `fixed-tlv-source`
-archive against its `SHA256SUMS` and the dispatch SHA and records its build
+After Full CI passes, the `attest` job checks both archives in `fixed-tlv-source`
+against `SHA256SUMS` and the dispatch SHA and records their build
 provenance. It is the only job with `id-token: write` and
 `attestations: write`, and it has no access to the `release` environment.
 Staging downloads the same immutable Full artifact ID and repeats the archive
@@ -316,9 +316,9 @@ object to GitHub. The GitHub Release title is `OpenTLV <version>` and
 its body comes from the dated changelog entry. A SemVer prerelease
 component sets GitHub's prerelease flag. A version with only build
 metadata is a final release. The publisher returns the verified release ID.
-Staging uploads the archive and `SHA256SUMS` to the draft, reads them back
+Staging uploads both archives and `SHA256SUMS` to the draft, reads them back
 by asset ID and checks their bytes.
-A separate read-only job runs both extracted package consumers. Finalization
+A separate read-only job runs the modular and standalone consumers. Finalization
 checks the release metadata, signed tag object and asset digests again before
 publishing that release ID.
 See [checksums and provenance](release-artifacts.md#checksums-and-provenance).
@@ -332,9 +332,9 @@ ID and both expected digests. Use the observed remote state to interpret the ret
 | --- | --- |
 | No remote tag or release | Repeat the failed job. Staging validates the candidate and Full bytes before signing. |
 | Signed remote tag only | Verify the fingerprint, embedded tag name and direct commit target. Reuse that object ID and create a draft. If the create response is lost, the publisher repeats the lookup. |
-| Matching draft, possibly with one asset | Confirm the release ID, tag object, title, notes and prerelease flag. Stage only missing filenames. Download both assets by ID and compare their digests with Full. |
+| Matching draft with a partial upload | Confirm the release ID, tag object, title, notes and prerelease flag. Stage only missing filenames. Download all three assets by ID and compare their digests with Full. |
 | Read-back or consumer check failed | The release stays in draft. Repeat the failed checks on the original bytes. Finalization requires successful consumers and repeats the remote tag, release and asset checks. |
-| Publication response lost | Re-run the failed finalizer with its receipt. A matching published release passes by ID after both assets are downloaded and checked again. The retry performs no release writes. |
+| Publication response lost | Re-run the failed finalizer with its receipt. A matching published release passes by ID after all assets are downloaded and checked again. The retry performs no release writes. |
 
 If tag identity, release metadata, asset inventory or bytes conflict, stop and
 retain the observed IDs and digests for review. Keep protected tags, conflicting
@@ -376,9 +376,9 @@ records the following results in the [CI and release handoff](ci-workflow-audit.
    the staging receipt. Confirm `draft: false`, `immutable: true`, and the
    expected tag, title, notes and prerelease flag. Compare the signed tag's
    embedded name and direct commit target with the approved version and SHA.
-3. Record both asset IDs and SHA-256 digests. Download the archive and
-   `SHA256SUMS`, compare both with the selected Full artifact, and verify
-   the archive's embedded commit and build provenance. Record elapsed time
+3. Record all asset IDs and SHA-256 digests. Download both archives and
+   `SHA256SUMS`, compare them with the selected Full artifact, and verify
+   each archive's embedded commit and build provenance. Record elapsed time
    through finalization and runner minutes for the publication sample.
    [Download and provenance verification](release-artifacts.md#verify-a-downloaded-release)
 

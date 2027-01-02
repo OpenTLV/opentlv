@@ -30,10 +30,15 @@ def sha256(path):
     return digest.hexdigest()
 
 
-def write_checksums(archive):
-    """Write SHA256SUMS for the archive in the sha256sum text format."""
-    checksums = archive.parent / CHECKSUMS
-    checksums.write_bytes(f"{sha256(archive)}  {archive.name}\n".encode("ascii"))
+def amalgamation_name(version):
+    return f"opentlv-{version}-amalgamation.tar.gz"
+
+
+def write_checksums(*archives):
+    """Write one sha256sum record per archive in filename order."""
+    checksums = archives[0].parent / CHECKSUMS
+    records = "".join(f"{sha256(path)}  {path.name}\n" for path in sorted(archives))
+    checksums.write_bytes(records.encode("ascii"))
     return checksums
 
 
@@ -41,30 +46,30 @@ def verify(directory, version, sha):
     """Check the archive against SHA256SUMS and the candidate, and return asset digests."""
     if not COMMIT.fullmatch(sha):
         raise ValueError(f"expected a full lowercase commit SHA, got {sha!r}")
-    name = archive_name(version)
+    names = sorted([archive_name(version), amalgamation_name(version)])
     found = sorted(path.name for path in directory.iterdir())
-    if found != sorted([CHECKSUMS, name]):
-        raise ValueError(f"{directory}: expected only {name} and {CHECKSUMS}, found {found}")
+    if found != sorted([CHECKSUMS, *names]):
+        raise ValueError(f"{directory}: expected only {CHECKSUMS} and {names}, found {found}")
 
     lines = (directory / CHECKSUMS).read_bytes().decode("ascii").split("\n")
     entries = [CHECKSUM_LINE.fullmatch(line) for line in lines[:-1]]
-    if lines[-1] or len(entries) != 1 or not entries[0] or entries[0][2] != name:
-        raise ValueError(f"{CHECKSUMS} must contain exactly one line for {name}")
-    expected = entries[0][1]
-    actual = sha256(directory / name)
-    if actual != expected:
-        raise ValueError(f"{name}: SHA-256 {actual} differs from {CHECKSUMS} ({expected})")
-
-    prefix = f"opentlv-{version}"
-    with tarfile.open(directory / name, "r:gz") as package:
-        # git archive stores the commit ID in the global PAX header.
-        commit = package.pax_headers.get("comment")
-        if commit != sha:
-            raise ValueError(f"{name}: built from commit {commit}, expected {sha}")
-        for member in package:
-            if member.name != prefix and not member.name.startswith(prefix + "/"):
-                raise ValueError(f"{name}: member {member.name} is outside {prefix}/")
-    return {name: actual, CHECKSUMS: sha256(directory / CHECKSUMS)}
+    if lines[-1] or not all(entries) or [entry[2] for entry in entries] != names:
+        raise ValueError(f"{CHECKSUMS} must contain exactly one line for each of {names} in order")
+    digests = {CHECKSUMS: sha256(directory / CHECKSUMS)}
+    for expected, name in (entry.groups() for entry in entries):
+        actual = sha256(directory / name)
+        if actual != expected:
+            raise ValueError(f"{name}: SHA-256 {actual} differs from {CHECKSUMS} ({expected})")
+        prefix = f"opentlv-{version}" if name == archive_name(version) else name[:-len(".tar.gz")]
+        with tarfile.open(directory / name, "r:gz") as package:
+            commit = package.pax_headers.get("comment")
+            if commit != sha:
+                raise ValueError(f"{name}: built from commit {commit}, expected {sha}")
+            for member in package:
+                if member.name != prefix and not member.name.startswith(prefix + "/"):
+                    raise ValueError(f"{name}: member {member.name} is outside {prefix}/")
+        digests[name] = actual
+    return digests
 
 
 def api(endpoint, *args):
@@ -158,7 +163,7 @@ def stage_or_finalize(directory, version, repo, receipt, digests, read_back):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("verify", "stage", "finalize"))
-    parser.add_argument("--dir", required=True, type=Path, help="directory with the two assets")
+    parser.add_argument("--dir", required=True, type=Path, help="directory with both archives and SHA256SUMS")
     parser.add_argument("--sha", required=True, help="full candidate commit SHA")
     parser.add_argument("--version", help="full release version (default: candidate CMake version)")
     parser.add_argument("--repo", help="OWNER/REPOSITORY of the release")

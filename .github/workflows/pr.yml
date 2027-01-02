@@ -185,7 +185,7 @@ jobs:
         run: python3 -m unittest discover -s tests -p test_check_symbols.py
       - name: Test Google Benchmark report validation
         run: python3 -m unittest discover -s benchmarks -p test_check_results.py
-      - name: Reproduce the source archive and test static and shared package consumers
+      - name: Reproduce both archives and test modular and standalone consumers
         env:
           RELEASE_VERSION: ${{ inputs.release-version }}
         shell: bash
@@ -194,13 +194,14 @@ jobs:
           if [[ -n "$RELEASE_VERSION" ]]; then args=(--version "$RELEASE_VERSION"); fi
           python3 -B tests/check_release_artifact.py "$RUNNER_TEMP/distribution" --ref "$GITHUB_SHA" --package-presets linux-static linux-shared "${args[@]}"
           python3 -B scripts/release_assets.py verify --dir "$RUNNER_TEMP/distribution" --sha "$GITHUB_SHA" "${args[@]}"
-      - name: Retain the verified source archive and checksums for Full CI
+      - name: Retain the verified archives and checksums for Full CI
         if: inputs.full
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fixed-tlv-source
           path: |
             ${{ runner.temp }}/distribution/opentlv-*-source.tar.gz
+            ${{ runner.temp }}/distribution/opentlv-*-amalgamation.tar.gz
             ${{ runner.temp }}/distribution/SHA256SUMS
           if-no-files-found: error
           compression-level: 0

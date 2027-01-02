@@ -136,4 +136,14 @@ function(opentlv_add_amalgamation)
             "-Dconfiguration=$<CONFIG>" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/write-manifest.cmake"
         DEPENDS ${generated_inputs}
         COMMENT "Generating the standalone OpenTLV C99 and C++17 files and composition manifest" VERBATIM)
+
+    # Install only the complete static composition, on explicit component requests.
+    list(SORT names)
+    if(requested STREQUAL names AND NOT BUILD_SHARED_LIBS)
+        set(directory "${CMAKE_CURRENT_BINARY_DIR}/amalgamation/$<CONFIG>")
+        install(FILES "${directory}/opentlv.h" "${directory}/opentlv.c" "${directory}/opentlv.hpp"
+            "${output}" "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
+            DESTINATION "${CMAKE_INSTALL_DATADIR}/OpenTLV/amalgamation"
+            COMPONENT amalgamation EXCLUDE_FROM_ALL)
+    endif()
 endfunction()

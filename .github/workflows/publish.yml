@@ -31,13 +31,13 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Download the source archive verified by Full CI
+      - name: Download the archives verified by Full CI
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ inputs.source-id }}
           merge-multiple: true
           path: ${{ runner.temp }}/release-assets
-      - name: Check the archive checksum and commit before signing
+      - name: Check the archive checksums and commit before signing
         env:
           VERSION: ${{ inputs.version }}
         run: |
@@ -124,7 +124,7 @@ jobs:
           artifact-ids: ${{ needs.stage.outputs.staged-id }}
           merge-multiple: true
           path: ${{ runner.temp }}/staged
-      - name: Check the downloaded archive against Git and run static and shared consumers
+      - name: Check the downloaded archives and run modular and standalone consumers
         env:
           VERSION: ${{ inputs.version }}
         run: |

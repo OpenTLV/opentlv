@@ -1,20 +1,21 @@
 # OpenTLV release artifacts
 
-## Artifact matrix for v0.3.0
+## Artifact matrix for the v0.4.0 candidate
 
 | Distribution | Filename | Contents | Target |
 | --- | --- | --- | --- |
-| Source | `opentlv-0.3.0-source.tar.gz` | Core, IO, generic Format IO, Document and bounded BER source, public C99 and C++17 headers, CMake project, examples, tests, documentation and MIT license | One archive for all [tested compiler and architecture combinations](testing.md#compiler-and-architecture-matrix) |
+| Source | `opentlv-0.4.0-source.tar.gz` | Modular libraries, CMake project, examples, tests, documentation and MIT license | All [tested compiler and architecture combinations](testing.md#compiler-and-architecture-matrix) |
+| Full amalgamation | `opentlv-0.4.0-amalgamation.tar.gz` | C99 implementation, C and C++17 headers, composition manifest, license, examples and compile instructions | [Standalone GCC, Clang and MSVC consumers](amalgamation.md) |
 
-Each GitHub Release also carries `SHA256SUMS`, which lists the archive's
-SHA-256 digest in `sha256sum` format, and has a build provenance
-attestation for the archive. [Verify a downloaded release](#verify-a-downloaded-release)
+The release also carries `SHA256SUMS`, which lists both archives'
+SHA-256 digests in `sha256sum` format, and has build provenance
+attestations covering both archives. [Verify a downloaded release](#verify-a-downloaded-release)
 before building it. The **Source code** archives that GitHub adds to every
 Release are not release artifacts and are not covered by these checks.
 
-OpenTLV uses a single source distribution. Build static or shared libraries using CMake
+From the modular source distribution, build static or shared libraries using CMake
 3.15 or newer and a C99 compiler. The default build works offline. Extract
-the archive, change to `opentlv-0.3.0/` and follow the
+the source archive, change to `opentlv-0.4.0/` and follow the
 [build and install instructions](../README.md#build-and-install).
 
 The archive contains the commit's tracked files, including `include/opentlv/`,
@@ -32,7 +33,7 @@ list its contents and print the commit ID stored in its tar header.
 
 ```bash
 candidate=$(git rev-parse HEAD)
-version=0.3.0
+version=0.4.0
 output=build/release/dist
 python3 -B scripts/package_source.py --ref "$candidate" --version "$version" --output-dir "$output"
 archive="$output/opentlv-$version-source.tar.gz"
@@ -56,23 +57,24 @@ C99 and C++17 compilers, and the symbol inspection tools used by the
 python3 -B tests/check_release_artifact.py build/release/verified --ref "$candidate" --version "$version"
 ```
 
-The check builds the archive in two clean checkouts, compares their bytes
+The check builds both archives in two clean checkouts, compares their bytes
 and checks the archive name, root, commit metadata, file inventory and
 contents against the candidate, including the license. It extracts the source
 and runs the static and shared package checks with symbol inspection. Those
 checks build and run C99 and C++17 consumers and the documented examples.
-On success, the check prints the tarball's SHA-256 digest and leaves the file
-with its `SHA256SUMS` in `build/release/verified/`. To check the pair, run the
-following command on a directory that contains only these two files.
+It also regenerates the full static composition from the verified source,
+compares every packaged file, checks module closure and each normalized
+input digest, then compiles and runs the extracted standalone examples.
+On success it writes both archives and `SHA256SUMS` to `build/release/verified/`.
+Check that directory with the following command.
 
 ```bash
 python3 -B scripts/release_assets.py verify --dir build/release/verified --sha "$candidate" --version "$version"
 ```
 
-It requires exactly one `SHA256SUMS` line for the expected archive name,
-recomputes the digest, and checks that the embedded commit ID is the
-candidate and that every member is under the versioned root. Full CI runs
-the same check and uploads both files in the Actions artifact
+It requires one `SHA256SUMS` line per archive, recomputes both digests,
+and checks each embedded commit ID and versioned root. Full CI runs
+the same check and uploads all three files in the Actions artifact
 `fixed-tlv-source`. The [Release workflow](governance.md#release-automation)
 supplies the full requested version. Direct Fixed TLV runs use the default
 CMake version.
@@ -82,12 +84,13 @@ Use clean checkouts with no local `.git/info/attributes` overrides. The
 gzip header uses time zero and omits the output filename. With the same
 commit, release version and packaging toolchain, clean checkouts at different
 paths produce identical archive bytes. Git, Python or zlib version changes
-can affect the compressed bytes. The reproducibility check covers the source
-tarball. Compiled library bytes depend on the consumer's build toolchain.
+can affect the compressed bytes. The amalgamation archive uses sorted member
+names, fixed file modes, zero timestamps and LF text. Compiled library bytes
+depend on the consumer's build toolchain.
 
 ## Checksums and provenance
 
-Full CI builds the archive and its `SHA256SUMS` once, in the same Release
+Full CI qualifies the archives and their `SHA256SUMS` in the same Release
 workflow run as the candidate's other checks. Publication uses those exact
 bytes and does not rebuild them. A manual or weekly Full run on the same
 commit cannot supply them.
@@ -95,16 +98,17 @@ commit cannot supply them.
 1. A separate `attest` job downloads `fixed-tlv-source`, repeats the
    `release_assets.py verify` check for the dispatch SHA, and records a
    [GitHub build provenance attestation](https://docs.github.com/en/actions/concepts/security/artifact-attestations)
-   for the archive. The attestation is signed through Sigstore and binds
+   for both archives. The attestation is signed through Sigstore and binds
    the archive digest to the repository, the `release.yml` workflow on
    `refs/heads/main`, the candidate commit and the run.
 2. Staging downloads the exact source artifact ID selected by the Full gate.
    The shared publisher verifies the signed annotated tag and identifies the
    release by its numeric ID. Staging uploads missing assets to that draft,
-   reads both files back by asset ID and compares their bytes with Full.
+   reads all three files back by asset ID and compares their bytes with Full.
 3. On a fresh runner with read-only permissions, the consumer job checks the
    downloaded archive against the candidate Git tree, then builds and runs
-   the static and shared package consumers from the extracted source.
+   the static and shared package consumers from the extracted source. It
+   checks the standalone archive against that source and runs its examples.
 4. Finalization rechecks the signed tag object, release ID, title, notes,
    flags, asset inventory and SHA-256 digests before publishing the draft.
    A matching published release passes verification without a write. Missing,
@@ -113,15 +117,16 @@ commit cannot supply them.
 
 ## Verify a downloaded release
 
-After publication, download the archive and `SHA256SUMS` from the GitHub Release into an empty
+After publication, download both archives and `SHA256SUMS` from the GitHub Release into an empty
 directory. The following Bash commands need only `sha256sum`, `gzip`, Git,
 GnuPG and `curl`. On macOS, use `shasum -a 256 --check SHA256SUMS`. Run
 this and the later blocks in one Bash session.
 
 ```bash
 set -o pipefail
-version=0.3.0
+version=0.4.0
 archive="opentlv-$version-source.tar.gz"
+standalone="opentlv-$version-amalgamation.tar.gz"
 sha256sum --check --strict SHA256SUMS
 export GNUPGHOME="$(mktemp -d)"
 curl --fail --silent --show-error --location \
@@ -134,6 +139,7 @@ git -C tag-check verify-tag --raw "v$version" 2>&1 |
   grep -F "[GNUPG:] VALIDSIG 49D8C15C82037347080054D15354E92EB8287A98 "
 commit=$(git -C tag-check rev-parse "v$version^{commit}")
 test "$(gzip -dc "$archive" | git get-tar-commit-id)" = "$commit"
+test "$(gzip -dc "$standalone" | git get-tar-commit-id)" = "$commit"
 ```
 
 On Windows, run the commands in Git Bash from Git for Windows. Git passes
@@ -154,17 +160,19 @@ import or `git verify-tag`, for example when the signing key has expired.
 The checksum detects a damaged or altered download. The signed tag
 identifies the reviewed commit, and the archive's embedded commit ID must
 match it. To confirm that the archive contents
-match the tagged source, rebuild it from the tag with Python 3.8 or newer
-and compare the uncompressed tar streams.
+match the tagged source, rebuild both distributions from the tag using the
+toolchain in [Verify the archive](#verify-the-archive) and compare the uncompressed tar streams.
 
 ```bash
 git -C tag-check checkout --quiet "v$version"
-python3 -B tag-check/scripts/package_source.py --ref "v$version" --version "$version" --output-dir rebuilt
+python3 -B tag-check/tests/check_release_artifact.py rebuilt --ref "v$version" --version "$version"
 cmp <(gzip -dc "$archive") <(gzip -dc "rebuilt/$archive")
+cmp <(gzip -dc "$standalone") <(gzip -dc "rebuilt/$standalone")
 ```
 
 With the [GitHub CLI](https://cli.github.com/), you can also check the
-provenance attestation. This step is optional.
+provenance attestation. Repeat the command with `"$standalone"` for the
+second archive. This step is optional.
 
 ```bash
 gh attestation verify "$archive" --repo OpenTLV/opentlv \
@@ -217,7 +225,7 @@ the signed tag during the interval before publication. The administrator's
 and hosted verification. [GitHub immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)
 
 `SHA256SUMS` is not signed. It detects transfer errors and changes to the
-archive alone. An attacker who can replace both release assets can also
+archive alone. An attacker who can replace all release assets can also
 replace the checksum. The embedded commit ID check alone does not stop such
 an attacker, because a tar header can be forged. Rebuilding the archive
 from the signed tag, or verifying the provenance attestation, binds the
