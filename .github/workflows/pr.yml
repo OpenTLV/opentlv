@@ -464,7 +464,7 @@ jobs:
       arch: ${{ matrix.arch }}
 
   native-consumers:
-    if: inputs.full
+    if: ${{ !cancelled() && inputs.full }}
     needs: [linux-package, windows-package, macos-package]
     name: native-consumers (${{ matrix.target }})
     strategy:
