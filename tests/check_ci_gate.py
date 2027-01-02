@@ -17,6 +17,7 @@ NATIVE_JOBS = (
     "fixed-tlv",
     "linux-coverage",
     "linux-package",
+    "macos-package",
     "linux-fuzz",
     "resource-usage",
     "callgrind",

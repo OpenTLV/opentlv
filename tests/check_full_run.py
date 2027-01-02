@@ -22,6 +22,7 @@ FULL_JOBS = {
     ),
     "linux-coverage": (),
     "linux-package": ("linux-static", "linux-shared"),
+    "macos-package": (),
     "linux-fuzz": (),
     "resource-usage (static)": (),
     "resource-usage (shared)": (),
@@ -37,6 +38,7 @@ FULL_JOBS = {
 
 FULL_ARTIFACTS = (
     "fixed-tlv-source",
+    "opentlv-native-macos-arm64",
     "ctest-reports",
     "ctest-reports-x86",
     "ctest-reports-x64",

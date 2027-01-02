@@ -16,8 +16,8 @@ Release are not release artifacts and are not covered by these checks.
 The [native package contract](native-packages.md) defines ten additional
 static and shared archives. The [Windows builder](native-packages.md#build-the-windows-zips)
 produces four candidate ZIPs and the [Linux builder](native-packages.md#build-the-linux-archives)
-produces four candidate tarballs. macOS builds and release-wide qualification
-are pending.
+produces four candidate tarballs. The [macOS builder](native-packages.md#build-the-macos-archives)
+produces two Apple Silicon candidate tarballs. Release-wide qualification is pending.
 
 From the modular source distribution, build static or shared libraries using CMake
 3.15 or newer and a C99 compiler. The default build works offline. Extract

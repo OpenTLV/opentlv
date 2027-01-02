@@ -78,7 +78,7 @@ def check_relocated(prefix, work, compiler, linkage, modules):
     common = ["-G", "Ninja Multi-Config", "-DCMAKE_CONFIGURATION_TYPES=Release",
               "-DCMAKE_TRY_COMPILE_CONFIGURATION=Release", "-DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF",
               "-DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF"]
-    subprocess.run(["cmake", "-S", ROOT / "tests/native_windows", "-B", work / "imports",
+    subprocess.run(["cmake", "-S", ROOT / "tests/native_imports", "-B", work / "imports",
                     *common, f"-DCMAKE_C_COMPILER={compiler}", f"-DPACKAGE_PREFIX={prefix.as_posix()}",
                     f"-DLINKAGE={linkage}"], check=True)
 
