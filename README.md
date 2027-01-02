@@ -1,46 +1,88 @@
 # OpenTLV
 
-OpenTLV reads and writes type-length-value (TLV) data in C99 and C++17.
-Include `<opentlv/tlv.h>` in C or `<opentlv/tlv.hpp>` in C++ for Core
-and IO. Choose the format that matches the bytes on the wire.
+**OpenTLV is a C99 library with C++17 headers for reading, writing and editing binary type-length-value (TLV) messages.**
 
-- **Fixed TLV** uses configured tag and length widths. Start with the
-  [wire layout and read/write guide](docs/fixed-tlv.md) and the
-  [runnable Fixed examples](#run-the-examples).
-- **BER-TLV** uses the identifier to distinguish primitive payloads from
-  constructed values. Link `OpenTLV::ber` and see the [reader](docs/ber-reading.md)
-  and [writer](docs/ber-writing.md) guides. The [C99 flat example](examples/ber.c)
-  shortens a padded length. The [C++17 tree example](examples/ber.cpp) writes
-  a definite child inside an indefinite container.
-- **Custom wire formats** supply their own framing rules through a
-  [C operation table](docs/format-core.md#custom-operations) or a
-  [C++17 policy](docs/format-core.md#bind-a-c17-policy). The descriptor
-  declares which read, measurement and write operations it supports.
+[![Build status on main](https://github.com/OpenTLV/opentlv/actions/workflows/main.yml/badge.svg?branch=main)](https://github.com/OpenTLV/opentlv/actions/workflows/main.yml)
+· [Releases](https://github.com/OpenTLV/opentlv/releases)
+· [Documentation](docs/architecture.md)
 
-The stable [v0.3.0 BER profile](docs/ber.md) supports definite lengths only.
-The [v0.4.0 candidate](docs/ber-v0.4.md) supports definite and indefinite
-forms in the same tree. Primitive values always use definite lengths and
-their payloads stay opaque. See the [BER migration guide](docs/ber-migration.md)
-for API and encoding changes and the [verification report](docs/release-verification-v0.4.0.md)
-for tested framing rules and limits.
+## Quick start
 
-Use [flat IO](docs/structural-io.md#generic-format-cursors) to read or write
-one complete element at a time. Use [tree IO](docs/structural-io.md) to visit
-or emit nested elements with caller-supplied frames. When you need to keep and
-edit the tree, link `OpenTLV::document` and [import](docs/document-import.md)
-the input into an owned [Document](docs/document.md). You can then
-[measure and encode](docs/document-encode.md) the edited tree.
+The [C99 writer](examples/write.c) and [C++17 reader](examples/read.cpp)
+use the same Fixed TLV format. The writer prints `12 34 00 03 AA BB CC`.
+The two-byte length counts only the payload.
 
-The [architecture guide](docs/architecture.md) covers module dependencies and
-buffer ownership. See the [C++17 API guide](docs/cpp-api.md) for typed views
-and cursors, the [error-handling contract](docs/error-handling.md) for
-diagnostics and recovery, and the [naming conventions](NAMING.md) for API names.
+| Tag | Length | Payload |
+| --- | --- | --- |
+| `12 34` | `00 03` (3 bytes, big-endian) | `AA BB CC` |
+
+The reader starts with those seven bytes in its own input array and prints
+`tag 12 34, value AA BB CC`.
+
+To run both programs, start at the root of a `main` checkout (the unreleased
+v0.4.0 candidate). Use a POSIX shell or PowerShell, CMake 3.15 or newer with
+CTest, and C99 and C++17 compilers. Build the examples against the local
+build directory.
+
+```sh
+cmake -S . -B build-quick -DCMAKE_BUILD_TYPE=Release
+cmake --build build-quick --config Release
+cd build-quick
+cmake -S ../examples -B examples "-DOpenTLV_DIR=$PWD" -DCMAKE_BUILD_TYPE=Release
+cmake --build examples --config Release --target opentlv-write opentlv-read
+cd examples
+ctest -C Release -V -R '^opentlv-(write|read)$'
+cd ../..
+```
+
+Look for the two output lines above in the verbose CTest log.
+
+## Choose an API
+
+- Use a [flat reader or writer](docs/fixed-tlv.md) to process one complete
+  element at a time without allocating a tree. The reader lends you views
+  into the input, so keep its bytes alive and unchanged while using them.
+  The writer fills an output buffer you supply.
+- Use [tree IO](docs/structural-io.md) to enter and leave nested containers.
+  You supply the stack frames for open containers. This lets you inspect
+  children or emit a hierarchy without allocating nodes.
+- Use [Document](docs/document.md) when you need to keep or edit nodes.
+  [Import](docs/document-import.md) copies identifiers and primitive payloads
+  into allocated storage, so you can release the input. After edits,
+  [measure and encode](docs/document-encode.md) the tree into your buffer.
+
+Include `<opentlv/tlv.h>` in C99 or `<opentlv/tlv.hpp>` in C++17 for Core
+and IO. See the [C++17 API guide](docs/cpp-api.md) for typed cursors and
+[error handling](docs/error-handling.md) for result codes, offsets and recovery.
+
+## Choose a wire format
+
+- **[Fixed TLV](docs/fixed-tlv.md)** fits protocols with known tag and length
+  widths. Choose the length byte order and, for nested input, supply a
+  classifier that identifies containers.
+- **BER-TLV** carries the primitive or constructed bit in the identifier.
+  The released [v0.3.0 profile](docs/ber.md) accepts minimal definite
+  lengths up to 65,535 payload bytes and tag numbers up to 16,383.
+  The unreleased [v0.4.0 reader](docs/ber-reading.md) and
+  [writer](docs/ber-writing.md) also support indefinite lengths for
+  constructed elements. Primitive payloads stay opaque and require a
+  definite length. See the [framing limits](docs/ber-v0.4.md#limits-and-workspace)
+  and [migration guide](docs/ber-migration.md). Link `OpenTLV::ber`.
+- **Custom formats** describe framing through a [C operation table](docs/format-core.md#custom-operations)
+  or a [C++17 policy](docs/format-core.md#bind-a-c17-policy). Use one when
+  your protocol needs different rules for decoding, measuring or writing an element.
 
 ## Build and install
 
-Run these commands from the v0.4.0 source tree. To compile OpenTLV directly
-into an application, use the [standalone C99 and C++17 guide](docs/amalgamation.md).
-The [release artifact guide](docs/release-artifacts.md) covers both distributions.
+For the **v0.3.0 release**, download the source archive and checksums from
+the [release page](https://github.com/OpenTLV/opentlv/releases/tag/v0.3.0)
+and follow the [v0.3.0 build instructions](https://github.com/OpenTLV/opentlv/blob/v0.3.0/README.md#build-and-install).
+
+For the **unreleased v0.4.0 candidate**, use the commands below from the
+root of the same checkout as the examples. To compile OpenTLV directly into
+an application, see the [standalone C99 and C++17 guide](docs/amalgamation.md).
+The [artifact guide](docs/release-artifacts.md) describes the candidate
+source and amalgamation archives.
 
 Build the libraries with CMake 3.15 or newer and a C99 compiler. Replace
 `/path/to/opentlv` with the absolute path where you want to install the package.
@@ -55,34 +97,6 @@ The default build produces static libraries. For shared libraries, add
 `-DBUILD_SHARED_LIBS=ON` to the configure command. On Windows, add the
 installation's `bin` directory to `PATH` when running a shared-library consumer.
 
-## Run the tests
-
-Build the Core, IO, Document and integration suites with a C99 compiler, a C++17
-compiler and CMake 3.18 or newer. The first test configure downloads GoogleTest.
-
-```sh
-cmake -S . -B build-debug -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Debug
-cmake --build build-debug --config Debug
-cd build-debug
-ctest -C Debug --output-on-failure
-cd ..
-```
-
-The [testing guide](docs/testing.md) covers offline setup, CTest filters and
-reports, sanitizers, coverage and fuzz reproduction. It also explains how to
-run the [formatting and static analysis checks](docs/testing.md#formatting-and-static-analysis).
-The [compiler and architecture
-matrix](docs/testing.md#compiler-and-architecture-matrix) lists the supported
-configurations for Core, IO and Document. The [API and ABI guide](docs/api-abi.md#additions-for-v020)
-records the v0.2.0 interfaces and native layouts and explains how to check the v0.1.0 baseline.
-The [benchmark workload catalog](docs/testing.md#benchmark-workload-catalog)
-provides equivalent C99 and C++17 inputs. The [Google Benchmark runner](docs/testing.md#runtime-and-throughput)
-measures Core and IO latency and throughput and writes JSON reports.
-The [allocation and footprint checks](docs/testing.md#heap-allocation-and-binary-size)
-measure heap use during those calls and report the sizes of libraries and linked programs.
-The [performance baseline](docs/performance-baseline.md) explains how to reproduce
-the CI comparison and read the instruction-count, size and timing results.
-
 ## Run the examples
 
 After installing OpenTLV, run these commands from the repository root with
@@ -93,14 +107,8 @@ cmake -S examples -B build-examples -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_P
 cmake --build build-examples --config Release
 cd build-examples
 ctest -C Release -V
+cd ..
 ```
-
-Both Fixed TLV writers encode the tag `12 34` and a three-byte payload. The C++ reader
-decodes the same seven wire bytes. Both tree examples encode a constructed
-`20` element that contains `01` with the payload `AA` and an empty `02`, then
-read it back and print its events. The Document examples parse two occurrences
-of tag `01` followed by an empty `02`. They navigate to the second occurrence,
-erase it in C or replace its payload in C++, and print the edited wire bytes.
 
 | Fixed TLV example | Output |
 | --- | --- |
@@ -112,17 +120,18 @@ erase it in C or replace its payload in C++, and print the edited wire bytes.
 | [C99 Document erase](examples/document.c) | `01 01 AA 02 00` |
 | [C++17 Document replace](examples/document.cpp) | `01 01 AA 01 01 CC 02 00` |
 
-## Use the installed package
+For the candidate BER format, try the [C99 flat example](examples/ber.c)
+or the [C++17 nested example](examples/ber.cpp).
+
+## Integrate with CMake
+
+### Use the installed package
 
 For a minimal C99 consumer, put the [C99 writer](examples/write.c) and this
 `CMakeLists.txt` in the same directory. Link `OpenTLV::io` for the reader
 and writer. IO also links Core. Link `OpenTLV::core` directly for format
-descriptors, Fixed TLV operations, size calculations and result codes.
-
-For an owned tree, link `OpenTLV::document`. C99 callers include
-`<opentlv/document/document.h>`, with `import.h` for parsing and `encode.h`
-for serialization from the same directory. C++17 callers include
-`<opentlv/document/document.hpp>` for the owner and node handles.
+descriptors, Fixed TLV operations, size calculations and result codes. For
+compiled generic cursors, see [linking `OpenTLV::format_io`](docs/cmake-integration.md#link-generic-cursors).
 
 ```cmake
 cmake_minimum_required(VERSION 3.15)
@@ -152,16 +161,12 @@ language enabled. A C++ project can use the same targets with module headers
 such as `<opentlv/io/writer/writer.hpp>` and `<opentlv/io/reader/tree_reader.hpp>`
 or the umbrella `<opentlv/tlv.hpp>`.
 
-Generic cursor users can link `OpenTLV::format_io` to share the compiled
-implementation used by Document. The target selects the linked declarations
-in both C99 and C++17. These resolve to `opentlv_linked_format_*` symbols.
-Linking only `OpenTLV::io` keeps the generic cursor
-definitions in the headers. Both modes can coexist in one program. At a
-boundary between translation units built in different modes, exchange C
-cursor structs or views. The C++ cursor classes have a distinct type
-identity in linked mode so their inline methods call the selected backend.
-
 ### Use Document from an installed package
+
+For an owned tree, link `OpenTLV::document`. C99 callers include
+`<opentlv/document/document.h>`, with `import.h` for parsing and `encode.h`
+for serialization from the same directory. C++17 callers include
+`<opentlv/document/document.hpp>` for the owner and node handles.
 
 Place the [C++17 example](examples/document.cpp) beside this `CMakeLists.txt` and use
 the consumer build commands above. The exported target supplies its link
@@ -177,30 +182,10 @@ set_target_properties(document-example PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(document-example PRIVATE OpenTLV::document)
 ```
 
-Document owns each identifier and primitive payload. The Fixed examples
-supply tag and length widths and a classifier that identifies containers.
-Generic callers supply a [home format](docs/document.md#home-format-and-editing)
-and can measure the same tree for other destinations. The examples use
-primitive roots, so parsing and encoding need zero workspace frames. For
-nested data, supply one frame per open constructed node.
+See [Document ownership and invalidation](docs/document-cpp.md#ownership-and-invalidation)
+for allocator lifetimes, borrowed node handles and the effects of edits.
 
-A null allocator selects `malloc` and `free`. For a custom allocator, supply
-both callbacks and keep their context and the classifier context alive through
-destruction. C callers release the tree with `opentlv_document_destroy`. In
-C++17 the move-only owner releases it on scope exit. Node handles and element
-views borrow from that tree. See the [ownership and invalidation table](docs/document-cpp.md#ownership-and-invalidation)
-for the effects of edits, moves and destruction.
-
-Check each result before using its output. Navigation reports success with a
-null node at the end of a sibling sequence. A failed edit preserves existing
-handles and views. Document returns result codes alone. For field offsets
-during parsing, use a Tree Reader with diagnostics and feed its events to the
-[Document builder](docs/document-import.md). MSVC C has no strict C99 mode
-and can accept discarded results without a warning. The same explicit checks
-apply there. See the [compiler portability policy](docs/compiler-portability.md)
-and [error-handling contract](docs/error-handling.md).
-
-## Use the build-tree package
+### Use the build-tree package
 
 Build OpenTLV, then configure the consumer with
 `-DOpenTLV_DIR=/absolute/path/to/build`. The same `find_package` and target
@@ -208,44 +193,30 @@ names work before installation. Keep the OpenTLV source and build directories
 in place. On Windows, put the directory containing the built DLLs on `PATH`
 when running a shared-library consumer.
 
-## Build OpenTLV as a dependency
+### Build OpenTLV as a dependency
 
-Put the OpenTLV source checkout in `vendor/opentlv` under the consumer
-directory. In the consumer's `CMakeLists.txt` above, replace the
-`find_package` line with either of these alternatives.
+To compile OpenTLV as part of your application, follow the
+[`add_subdirectory` and `FetchContent` recipes](docs/cmake-integration.md#build-from-source-in-a-parent-project).
+They cover local checkouts, source archives, shared builds and running
+OpenTLV's tests from a parent project.
 
-With `add_subdirectory`, the checkout builds as a subproject.
+## Run the tests
 
-```cmake
-add_subdirectory(vendor/opentlv)
-```
-
-With `FetchContent`, set `SOURCE_DIR` to use the same checkout offline.
-
-```cmake
-include(FetchContent)
-FetchContent_Declare(opentlv SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/vendor/opentlv")
-FetchContent_MakeAvailable(opentlv)
-```
-
-To build from a source archive, replace `SOURCE_DIR` and its path with
-`URL "/absolute/path/to/opentlv-<version>-source.tar.gz"`. For a remote archive,
-supply its URL and expected `URL_HASH SHA256=<digest>`.
-
-Configure and build the consumer from its directory.
+Build the Core, IO, Document and integration suites with a C99 compiler, a C++17
+compiler and CMake 3.18 or newer. The first test configure downloads GoogleTest.
 
 ```sh
-cmake -S . -B build-source -DCMAKE_BUILD_TYPE=Release
-cmake --build build-source --config Release
+cmake -S . -B build-debug -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Debug
+cmake --build build-debug --config Debug
+cd build-debug
+ctest -C Debug --output-on-failure
+cd ..
 ```
 
-Both modes build static libraries by default. Add `-DBUILD_SHARED_LIBS=ON`
-when configuring the consumer for shared libraries. On Windows, add the
-directory containing the built OpenTLV DLLs to `PATH` before running the
-executable. To build OpenTLV's tests as part of the parent build, add
-`-DOPENTLV_BUILD_TESTS=ON`. To discover them with CTest from the parent
-build directory, call `include(CTest)` with `BUILD_TESTING=ON` or call
-`enable_testing()` in the top-level project before adding OpenTLV.
+The [testing guide](docs/testing.md) covers offline setup, test filters,
+sanitizers and coverage. See the [compiler matrix](docs/testing.md#compiler-and-architecture-matrix)
+for supported targets and the [performance baseline](docs/performance-baseline.md)
+for instruction counts, size and timing.
 
 ## Contributing
 
