@@ -19,13 +19,14 @@ def check_macho(path, kind, sdk):
     if not re.search(rf"^\s*MH_MAGIC_64\s+ARM64\s+ALL\s+\S+\s+{kind}\s", header, re.MULTILINE):
         raise ValueError(f"{path}: unexpected Mach-O header\n{header}")
     commands = apple("otool", "-l", path)
-    versions = re.findall(r"^\s*cmd LC_BUILD_VERSION\s+cmdsize \d+\s+platform (\S+)"
-                          r"\s+minos (\S+)\s+sdk (\S+)", commands, re.MULTILINE)
+    versions = [block for block in re.split(r"^Load command \d+\s*$", commands, flags=re.MULTILINE)
+                if re.search(r"^\s*cmd LC_BUILD_VERSION$", block, re.MULTILINE)]
     if len(versions) != 1:
-        raise ValueError(f"{path}: expected one LC_BUILD_VERSION, found {versions}")
-    platform, minimum, image_sdk = versions[0]
-    if platform.lower() not in ("1", "macos") or minimum != "11.0" or (kind != "OBJECT" and image_sdk != sdk):
-        raise ValueError(f"{path}: unexpected platform, deployment target or SDK {versions}")
+        raise ValueError(f"{path}: expected one LC_BUILD_VERSION, found {len(versions)}")
+    fields = dict(re.findall(r"^\s*(platform|sdk|minos)\s+(\S+)$", versions[0], re.MULTILINE))
+    if (fields.get("platform", "").lower() not in ("1", "macos") or fields.get("minos") != "11.0"
+            or (kind != "OBJECT" and fields.get("sdk") != sdk)):
+        raise ValueError(f"{path}: unexpected platform, deployment target or SDK {fields}")
     return commands
 
 

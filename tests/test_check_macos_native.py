@@ -43,6 +43,11 @@ class MacOSInspection(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     check_macho(self.path, "DYLIB", "15.5")
 
+    def test_numeric_platform_and_sdk_before_deployment_target(self):
+        self.output["-l"] = self.commands.replace("MACOS", "1").replace(
+            "minos 11.0\n      sdk 15.5", "sdk 15.5\n    minos 11.0")
+        check_macho(self.path, "DYLIB", "15.5")
+
     def test_require_relocatable_install_names_and_search_paths(self):
         names = {self.name, "@rpath/libopentlv_core.dylib"}
         check_dylib(self.path, names, "15.5")
