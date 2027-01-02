@@ -68,13 +68,14 @@ jobs:
           done
       - name: Build and verify reproducible Windows ZIPs
         if: inputs.config == ''
-        shell: cmd
+        shell: pwsh
         run: |
-          set "TARGET=amd64"
-          if "%ARCH%"=="x86" set "TARGET=amd64_x86"
-          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" %TARGET% 10.0.26100.0 -vcvars_ver=14.44.35207 || exit /b 1
-          python -m pip install --only-binary=:all: jsonschema==4.25.1 || exit /b 1
-          python -B scripts\package_windows.py --arch "%ARCH%" --source-sha "%GITHUB_SHA%" --output-dir "%RUNNER_TEMP%\native"
+          $vs = "$env:ProgramFiles\Microsoft Visual Studio\2022\Enterprise"
+          Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $vs -HostArch amd64 -Arch $env:ARCH -SkipAutomaticLocation -DevCmdArguments '-winsdk=10.0.26100.0 -vcvars_ver=14.44.35207'
+          python -m pip install --only-binary=:all: jsonschema==4.25.1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B scripts/package_windows.py --arch $env:ARCH --source-sha $env:GITHUB_SHA --output-dir "$env:RUNNER_TEMP\native"
       - name: Retain Windows package candidates
         if: inputs.config == ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
