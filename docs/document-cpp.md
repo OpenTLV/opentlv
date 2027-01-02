@@ -4,7 +4,7 @@ The header `<opentlv/document/document.hpp>` exposes one owner,
 `opentlv::document`, and two borrowed node types, `opentlv::document_node`
 and `opentlv::const_document_node`. All three belong to the flat
 `opentlv` namespace. Link `OpenTLV::document` from the source build or
-the [installed package](../README.md#use-document-from-an-installed-package).
+the [installed package](cmake-integration.md#use-document-from-an-installed-package).
 The owner supports creation, parsing, navigation, metadata access, ordered edits
 and serialization of a whole document or a selected subtree.
 
