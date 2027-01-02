@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from check_doc_examples import code_block, readme_outputs, write_cpp_examples
+from check_doc_examples import check_writer_excerpt, code_block, readme_outputs, write_cpp_examples
 from check_symbols import check_symbols
 from release_baseline import package_headers
 
@@ -130,14 +130,14 @@ def check_documented_output(executable, expected, env):
     print(f"{executable.name}: {expected}")
 
 
-def check_readme_examples(work, prefix):
-    readme = ROOT / "README.md"
+def check_documented_examples(work, prefix):
+    guide = ROOT / "docs" / "cmake-integration.md"
     programs = {"example": "examples/write.c", "opentlv-write": "examples/write.c",
                 "opentlv-write-cpp": "examples/write.cpp", "opentlv-read": "examples/read.cpp",
                 "opentlv-tree": "examples/tree.c", "opentlv-tree-cpp": "examples/tree.cpp",
                 "opentlv-document": "examples/document.c", "opentlv-document-cpp": "examples/document.cpp",
                 "document-example": "examples/document.cpp"}
-    outputs = readme_outputs(readme, set(programs.values()))
+    outputs = readme_outputs(ROOT / "README.md", set(programs.values()))
     env = runtime_environment(prefix)
     binaries = work / "example binaries"
     options = [f"-DCMAKE_PREFIX_PATH={prefix}", f"-DCMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE={binaries}"]
@@ -145,11 +145,11 @@ def check_readme_examples(work, prefix):
     projects = [(ROOT / "examples", work / "examples", False)]
     for heading, filename in (("Use the installed package", "write.c"),
                               ("Use Document from an installed package", "document.cpp")):
-        source = work / f"README {filename}"
+        source = work / f"consumer {filename}"
         source.mkdir()
-        (source / "CMakeLists.txt").write_text(code_block(readme, heading, "cmake"), encoding="utf-8")
+        (source / "CMakeLists.txt").write_text(code_block(guide, heading, "cmake"), encoding="utf-8")
         shutil.copy2(ROOT / "examples" / filename, source)
-        projects.append((source, work / f"README {filename} build", filename.endswith(".c")))
+        projects.append((source, work / f"consumer {filename} build", filename.endswith(".c")))
     package_dir = next(prefix.rglob("OpenTLVConfig.cmake")).parent
     for project, build, c_only in projects:
         build_project(project, build, *options, c_only=c_only)
@@ -162,6 +162,7 @@ def check_readme_examples(work, prefix):
 
 
 def check_package(work, shared, audit_symbols=False):
+    check_writer_excerpt(ROOT / "README.md", ROOT / "examples" / "write.c")
     prefix = work / "original install"
     relocated = work / "relocated install"
     # Only the installation survives this scope. Both installed consumer runs
@@ -191,7 +192,7 @@ def check_package(work, shared, audit_symbols=False):
     write_cpp_examples(doc_examples)
     check_consumers(work / "relocated consumers", relocated, relocated / "include", shared,
                     doc_examples=doc_examples)
-    check_readme_examples(work, relocated)
+    check_documented_examples(work, relocated)
 
 
 if __name__ == "__main__":

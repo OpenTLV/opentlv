@@ -96,9 +96,10 @@ Git reports renames as a deletion and an addition. Both paths must qualify.
 An empty, unavailable or malformed diff selects native verification. So does
 any other path, including a new Markdown guide. Before expanding the list,
 check how tests, builds, packages, examples and releases consume the file.
-For example, coverage reads the API mapping in `docs/coverage.md`, package
-tests extract examples from the README and C++ guide, header checks compile
-examples from several guides, and Release reads `CHANGELOG.md`.
+Coverage reads the API mapping in `docs/coverage.md`. Package tests read
+the README output table and extract examples from the CMake and C++ guides.
+Header checks compile examples from several guides, and Release reads
+`CHANGELOG.md`.
 
 The table gives the native PR inventory. For a prose PR, only `classify`,
 `workflow-analyzers` and the aggregate run. The analyzers check Markdown

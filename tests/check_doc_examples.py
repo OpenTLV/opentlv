@@ -26,6 +26,15 @@ def code_block(document, heading, language):
     return examples[0]
 
 
+def check_writer_excerpt(readme, writer):
+    """Match the Quick start C block against consecutive lines of the example."""
+    excerpt = code_block(readme, "Quick start", "c")
+    lines = [line.lstrip() for line in excerpt.splitlines()]
+    source = [line.lstrip() for line in writer.read_text(encoding="utf-8").splitlines()]
+    if not excerpt.strip() or not any(source[i:i + len(lines)] == lines for i in range(len(source))):
+        raise SystemExit(f"{readme}: Quick start C excerpt must match consecutive lines in {writer}")
+
+
 def write_cpp_examples(directory):
     document = ROOT / "docs" / "cpp-api.md"
     directory.mkdir(parents=True, exist_ok=True)

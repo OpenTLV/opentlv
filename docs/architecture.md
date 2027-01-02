@@ -402,7 +402,8 @@ and calls Core through IO's transitive dependency.
 The checks disable GTest discovery in the consumer projects and look for test
 artifacts in the install tree. They inspect installed CMake files for test
 dependencies and paths to the source, build or original installation. They
-also build the README's C99 IO and C++17 Document consumers and compare
+also build the C99 IO and C++17 Document consumers from the
+[CMake guide](cmake-integration.md) and compare
 their output and the seven example programs' output with the
 [README table](../README.md#run-the-examples). The two programs in the
 [C++17 API guide](cpp-api.md) run against the relocated Core and IO targets.

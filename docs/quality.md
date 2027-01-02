@@ -107,14 +107,14 @@ python3 -B tests/check_cmake_package.py --check-symbols
 python3 -B tests/check_cmake_package.py --shared --check-symbols
 ```
 
-In each relocated installation, the README's CMake projects build the writer
+In each relocated installation, the [CMake guide's projects](cmake-integration.md) build the writer
 with only C enabled and the Document replacement example with only C++ enabled.
 Both executables and every program in `examples/` must print the output in
 the README table. The check builds both C++17 API guide
 programs and runs them through the `doc-core` and `doc-io` CTest cases
 to verify the documented element size, bytes consumed and borrowed views.
 
-The README recipes passed locally with static and shared installations on
+The consumer recipes passed locally with static and shared installations on
 Linux x64 (GCC 15.2) and on Windows x64 and Win32 (MSVC 19.52). The
 Windows x64 run used CMake 3.15.7. Each profile ran the writer using the
 installed package, the build tree, `add_subdirectory`, and `FetchContent`
