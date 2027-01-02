@@ -14,7 +14,9 @@ before building it. The **Source code** archives that GitHub adds to every
 Release are not release artifacts and are not covered by these checks.
 
 The [native package contract](native-packages.md) defines ten additional
-static and shared archives. Their platform builds and qualification are pending.
+static and shared archives. The [Windows builder](native-packages.md#build-the-windows-zips)
+produces four verified candidate ZIPs. Linux and macOS builds and release-wide
+qualification are pending.
 
 From the modular source distribution, build static or shared libraries using CMake
 3.15 or newer and a C99 compiler. The default build works offline. Extract

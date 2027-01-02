@@ -1,8 +1,9 @@
 # Native package contract for v0.4.0
 
 This specification fixes the inputs and acceptance checks for ten Release
-archives of the modular library. Windows, Linux and macOS package builds and
-native execution results are pending. Use headers, libraries and CMake metadata
+archives of the modular library. The Windows builder produces and checks four
+candidate ZIPs. Linux and macOS packaging and release-wide qualification are
+pending. Use headers, libraries and CMake metadata
 from the same archive. Rebuild consumers when changing pre-1.0 releases. Each
 release qualifies its own ABI.
 
@@ -19,6 +20,47 @@ It is the filename with the entire suffix in the last column removed.
 | linux-x64 | `opentlv-0.4.0-linux-x64-static.tar.gz` | `opentlv-0.4.0-linux-x64-shared.tar.gz` | `.tar.gz` |
 | linux-arm64 | `opentlv-0.4.0-linux-arm64-static.tar.gz` | `opentlv-0.4.0-linux-arm64-shared.tar.gz` | `.tar.gz` |
 | macos-arm64 | `opentlv-0.4.0-macos-arm64-static.tar.gz` | `opentlv-0.4.0-macos-arm64-shared.tar.gz` | `.tar.gz` |
+
+## Build the Windows ZIPs
+
+Use an x64-hosted Visual Studio developer command prompt with the v143
+14.44.35207 toolset, Windows SDK 10.0.26100.0, Git, CMake 3.17 or newer,
+Ninja, and Python with `jsonschema` 4.x. From the repository root, select the
+x64 target and build both linkages. These commands use interactive `cmd.exe`.
+
+```bat
+call "%VSINSTALLDIR%VC\Auxiliary\Build\vcvarsall.bat" amd64 10.0.26100.0 -vcvars_ver=14.44.35207
+for /f %S in ('git rev-parse HEAD') do python -B scripts\package_windows.py --arch x64 --source-sha %S --output-dir build\native-windows
+```
+
+In a fresh developer prompt, select Win32 and write its two ZIPs alongside them.
+
+```bat
+call "%VSINSTALLDIR%VC\Auxiliary\Build\vcvarsall.bat" amd64_x86 10.0.26100.0 -vcvars_ver=14.44.35207
+for /f %S in ('git rev-parse HEAD') do python -B scripts\package_windows.py --arch x86 --source-sha %S --output-dir build\native-windows
+```
+
+The [Windows builder](../scripts/package_windows.py) checks out the selected
+commit twice with LF line endings and builds Release with Ninja Multi-Config.
+MSVC maps each temporary producer directory to the same relative path during
+compilation. The linker and librarian use `/Brepro`. The builder fixes ZIP
+member order, timestamps and permissions, then compares the two complete ZIPs.
+Repeat comparisons use the same compiler patch, SDK, CMake, Ninja, Python and
+zlib. The build log identifies these tools and prints the final SHA-256 digests.
+
+Both linkages use the dynamic Release CRT. The manifest records the toolset
+directory version and the compiler patch separately. Its redistributable floor
+uses the corresponding v14 compiler build number for the target architecture.
+MSVC uses its default target ISA, calling convention and packing. The installed
+CMake targets supply module-specific import and compile definitions.
+
+The [binary checks](../tests/check_windows_native.py) inspect every library's
+machine type and public symbols, static-object CRT directives, DLL exports,
+import-library records and runtime dependencies. After the producer trees are
+gone, the builder moves each extracted prefix to a path containing a space,
+checks all five Release imports and exact version selection, then builds and
+runs both packaged examples. Full CI retains the verified candidates in the
+`opentlv-native-windows-x64` and `opentlv-native-windows-x86` artifacts.
 
 ## Installed files and target interfaces
 
