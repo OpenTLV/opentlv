@@ -304,7 +304,7 @@ and publication. Publication uses a single concurrency group for all
 versions. The [publication workflow](../.github/workflows/publish.yml) uses the
 protected `release` environment for staging and finalization.
 
-After Full CI passes, the `attest` job checks both archives in `fixed-tlv-source`
+After Full CI passes, the `attest` job checks all twelve archives in the selected Full release bundle
 against `SHA256SUMS` and the dispatch SHA and records their build
 provenance. It is the only job with `id-token: write` and
 `attestations: write`, and it has no access to the `release` environment.
@@ -317,7 +317,7 @@ object to GitHub. The GitHub Release title is `OpenTLV <version>` and
 its body comes from the dated changelog entry. A SemVer prerelease
 component sets GitHub's prerelease flag. A version with only build
 metadata is a final release. The publisher returns the verified release ID.
-Staging uploads both archives and `SHA256SUMS` to the draft, reads them back
+Staging uploads all twelve archives and `SHA256SUMS` to the draft, reads them back
 by asset ID and checks their bytes.
 A separate read-only job runs the modular and standalone consumers. Finalization
 checks the release metadata, signed tag object and asset digests again before
@@ -327,7 +327,7 @@ See [checksums and provenance](release-artifacts.md#checksums-and-provenance).
 After an interruption, choose **Re-run failed jobs** on the original run
 to retain the reviewed SHA and the successful upstream jobs, even if `main`
 has advanced. Retain the run and attempt IDs, version, candidate, Full artifact
-ID and both expected digests. Use the observed remote state to interpret the retry.
+ID and every expected digest. Use the observed remote state to interpret the retry.
 
 | State after interruption | Expected recovery |
 | --- | --- |
@@ -377,7 +377,7 @@ records the following results in the [CI and release handoff](ci-workflow-audit.
    the staging receipt. Confirm `draft: false`, `immutable: true`, and the
    expected tag, title, notes and prerelease flag. Compare the signed tag's
    embedded name and direct commit target with the approved version and SHA.
-3. Record all asset IDs and SHA-256 digests. Download both archives and
+3. Record all asset IDs and SHA-256 digests. Download all twelve archives and
    `SHA256SUMS`, compare them with the selected Full artifact, and verify
    each archive's embedded commit and build provenance. Record elapsed time
    through finalization and runner minutes for the publication sample.

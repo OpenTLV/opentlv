@@ -19,6 +19,7 @@ def qualification_results(windows_package):
         "first-party-analysis": {"result": "success"},
         "workflow-analyzers": {"result": "success"},
         "windows-package": {"result": windows_package},
+        "native-consumers": {"result": windows_package},
     }
 
 

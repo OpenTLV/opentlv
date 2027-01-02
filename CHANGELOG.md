@@ -17,6 +17,7 @@ and this project adheres to Semantic Versioning.
 
 ### Added
 
+- Qualify all ten native archives with relocated C99 and C++17 applications and bind their verified bytes to the twelve-archive release inventory. [Package selection and usage](docs/native-packages.md#use-a-downloaded-package) (#287)
 - Added [Apple Silicon macOS packages](docs/native-packages.md#build-the-macos-archives) with reproducible static and shared tarballs, Mach-O checks and relocated C99 and C++17 examples. (#286)
 - Added [Linux x64 and ARM64 native packages](docs/native-packages.md#build-the-linux-archives) with reproducible static and shared tarballs, glibc symbol-version checks and relocated CMake imports. (#285)
 - Added [Windows x64 and Win32 native packages](docs/native-packages.md#build-the-windows-zips) with byte-for-byte rebuild checks, PE/COFF inspection and relocated static and shared consumer tests. (#284)

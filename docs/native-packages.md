@@ -3,7 +3,8 @@
 This specification fixes the inputs and acceptance checks for ten Release
 archives of the modular library. The Windows and Linux builders each produce
 and check four candidate archives. The macOS builder produces two for Apple
-Silicon. Release-wide qualification is pending. Use headers, libraries and CMake metadata
+Silicon. Full CI runs two independent consumers per extracted archive and
+binds all twenty results to the release inventory. Use headers, libraries and CMake metadata
 from the same archive. Rebuild consumers when changing pre-1.0 releases. Each
 release qualifies its own ABI.
 
@@ -20,6 +21,49 @@ It is the filename with the entire suffix in the last column removed.
 | linux-x64 | `opentlv-0.4.0-linux-x64-static.tar.gz` | `opentlv-0.4.0-linux-x64-shared.tar.gz` | `.tar.gz` |
 | linux-arm64 | `opentlv-0.4.0-linux-arm64-static.tar.gz` | `opentlv-0.4.0-linux-arm64-shared.tar.gz` | `.tar.gz` |
 | macos-arm64 | `opentlv-0.4.0-macos-arm64-static.tar.gz` | `opentlv-0.4.0-macos-arm64-shared.tar.gz` | `.tar.gz` |
+
+## Use a downloaded package
+
+Choose your OS, the architecture of the application and one linkage from the
+table above. Download that archive from the [release assets](https://github.com/OpenTLV/opentlv/releases)
+and [verify its checksum and provenance](release-artifacts.md#verify-a-downloaded-release).
+Extract it into any directory and set `prefix` to the absolute path of the
+versioned directory inside it. Install CMake and a C99 or C++17 compiler.
+
+| Application | Package selection and runtime requirements |
+| --- | --- |
+| Windows x64 or Win32 | Select the MSVC target matching the application. Both linkages use the dynamic Release CRT. Install the matching-architecture v14 redistributable at least as recent as `target.redist_min` in the manifest. For shared applications ship the five DLLs beside the executable or add the package's `bin` to `PATH`. |
+| Linux x86-64 or AArch64 | Select the matching GCC/glibc package. Full CI executes both languages on the native architecture with glibc 2.28. Keep the shared objects together under `lib`. |
+| Apple Silicon | Use the arm64 archive and Apple Clang. The dylibs target macOS 11.0 and resolve siblings through `@loader_path`. The qualification receipt records the macOS version that actually ran the consumers. |
+
+Each archive includes a C99 BER application and a C++17 Document application.
+In a POSIX shell, run both projects from outside the extracted tree.
+
+```sh
+for lang in c99 cpp17; do
+  cmake -S "$prefix/share/OpenTLV/examples/$lang" -B "build-$lang" \
+    -DCMAKE_PREFIX_PATH="$prefix" -DCMAKE_BUILD_TYPE=Release
+  cmake --build "build-$lang" --config Release
+  (cd "build-$lang" && ctest -C Release --output-on-failure)
+done
+```
+
+On Windows use PowerShell and set `$prefix` to the extracted prefix. Select
+`-A Win32` for the x86 package or `-A x64` for x64.
+
+```powershell
+$env:PATH = "$prefix/bin;$env:PATH"
+foreach ($lang in 'c99', 'cpp17') {
+    cmake -S "$prefix/share/OpenTLV/examples/$lang" -B "build-$lang" -A x64 "-DCMAKE_PREFIX_PATH=$prefix"
+    cmake --build "build-$lang" --config Release
+    ctest --test-dir "build-$lang" -C Release --output-on-failure
+}
+```
+
+In your own CMake project call `find_package(OpenTLV 0.4.0 EXACT CONFIG REQUIRED)`
+and link the modules you use. For example, `target_link_libraries(app PRIVATE
+OpenTLV::ber OpenTLV::document)` works for both linkages. Each shared
+application needs a runtime search path to the installed libraries.
 
 ## Build the Windows ZIPs
 
@@ -253,7 +297,7 @@ the external archive SHA-256 against the qualified release bytes.
    moved prefix's `bin` on Windows for shared DLL lookup. On Unix verify the
    consumer run path and packaged sibling resolution with a clean loader
    environment. Capture resolved module paths using the Windows module list,
-   Linux `LD_DEBUG=libs` or macOS `DYLD_PRINT_LIBRARIES=1`. Every loaded
+   Linux program headers or the macOS dyld image list. Every loaded
    OpenTLV module must come from the moved prefix. A static consumer must
    load zero OpenTLV modules dynamically.
 4. Record the archive digest, expected commit, target machine and runtime,

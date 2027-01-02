@@ -146,7 +146,7 @@ or the [C++17 nested example](examples/ber.cpp).
 ## Integrate with CMake
 
 - <a id="use-the-installed-package"></a>[Link a C99 reader or writer to the installed package](docs/cmake-integration.md#use-the-installed-package)
-- [Native package layout and qualification requirements for v0.4.0](docs/native-packages.md)
+- [Choose a prebuilt package and run its C99 or C++17 example](docs/native-packages.md#use-a-downloaded-package)
 - <a id="use-document-from-an-installed-package"></a>[Use the installed Document target from C++17](docs/cmake-integration.md#use-document-from-an-installed-package)
 - <a id="use-the-build-tree-package"></a>[Use the package from a local build directory](docs/cmake-integration.md#use-the-build-tree-package)
 - <a id="build-opentlv-as-a-dependency"></a>[Build OpenTLV as a dependency with your application](docs/cmake-integration.md#build-from-source-in-a-parent-project)

@@ -92,19 +92,24 @@ jobs:
       - name: Download the archives verified by Full CI
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          artifact-ids: ${{ needs.full-ci.outputs.source-id }}
+          artifact-ids: ${{ needs.full-ci.outputs.assets-id }}
           merge-multiple: true
           path: ${{ runner.temp }}/release-assets
       - name: Check the archive checksums and commit
         env:
           VERSION: ${{ inputs.version }}
         run: |
-          python3 -B scripts/release_assets.py verify --dir "$RUNNER_TEMP/release-assets" \
+          if ! /usr/bin/python3 -c 'from jsonschema import Draft202012Validator'; then
+            bash .github/scripts/install-ubuntu-packages.sh python3-jsonschema
+          fi
+          /usr/bin/python3 -B scripts/release_assets.py verify --dir "$RUNNER_TEMP/release-assets" \
             --sha "$GITHUB_SHA" --version "$VERSION"
-      - name: Attest both release archives
+      - name: Attest all twelve release archives
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: ${{ runner.temp }}/release-assets/opentlv-*.tar.gz
+          subject-path: |
+            ${{ runner.temp }}/release-assets/opentlv-*.tar.gz
+            ${{ runner.temp }}/release-assets/opentlv-*.zip
 
   publish:
     needs: [full-ci, attest]
@@ -120,4 +125,4 @@ jobs:
       RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
     with:
       version: ${{ inputs.version }}
-      source-id: ${{ needs.full-ci.outputs.source-id }}
+      assets-id: ${{ needs.full-ci.outputs.assets-id }}

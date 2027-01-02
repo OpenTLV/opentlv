@@ -7,9 +7,9 @@
 | Source | `opentlv-0.4.0-source.tar.gz` | Modular libraries, CMake project, examples, tests, documentation and MIT license | All [tested compiler and architecture combinations](testing.md#compiler-and-architecture-matrix) |
 | Full amalgamation | `opentlv-0.4.0-amalgamation.tar.gz` | C99 implementation, C and C++17 headers, composition manifest, license, examples and compile instructions | [Standalone GCC, Clang and MSVC consumers](amalgamation.md) |
 
-The release also carries `SHA256SUMS`, which lists both archives'
+The release also carries `SHA256SUMS`, which lists all twelve archives'
 SHA-256 digests in `sha256sum` format, and has build provenance
-attestations covering both archives. [Verify a downloaded release](#verify-a-downloaded-release)
+attestations covering all twelve archives. [Verify a downloaded release](#verify-a-downloaded-release)
 before building it. The **Source code** archives that GitHub adds to every
 Release are not release artifacts and are not covered by these checks.
 
@@ -17,7 +17,8 @@ The [native package contract](native-packages.md) defines ten additional
 static and shared archives. The [Windows builder](native-packages.md#build-the-windows-zips)
 produces four candidate ZIPs and the [Linux builder](native-packages.md#build-the-linux-archives)
 produces four candidate tarballs. The [macOS builder](native-packages.md#build-the-macos-archives)
-produces two Apple Silicon candidate tarballs. Release-wide qualification is pending.
+produces two Apple Silicon candidate tarballs. Full CI tests these ten native archives
+on five targets. [Choose and use a native package](native-packages.md#use-a-downloaded-package).
 
 From the modular source distribution, build static or shared libraries using CMake
 3.15 or newer and a C99 compiler. The default build works offline. Extract
@@ -75,7 +76,7 @@ On success it writes both archives and `SHA256SUMS` to `build/release/verified/`
 Check that directory with the following command.
 
 ```bash
-python3 -B scripts/release_assets.py verify --dir build/release/verified --sha "$candidate" --version "$version"
+python3 -B scripts/release_assets.py verify-source --dir build/release/verified --sha "$candidate" --version "$version"
 ```
 
 It requires one `SHA256SUMS` line per archive, recomputes both digests,
@@ -101,16 +102,21 @@ workflow run as the candidate's other checks. Publication uses those exact
 bytes and does not rebuild them. A manual or weekly Full run on the same
 commit cannot supply them.
 
-1. A separate `attest` job downloads `fixed-tlv-source`, repeats the
+1. Full selects the producer artifacts and five qualification reports by ID.
+   Each report identifies the source SHA, archive digest, host, runtime, two
+   exit statuses and loaded module paths per archive. Full checks all twenty
+   results before copying the verified archives into `qualified-release-<attempt>`
+   and writing its twelve-line checksum file. A separate `attest` job downloads
+   this bundle by ID, repeats the
    `release_assets.py verify` check for the dispatch SHA, and records a
    [GitHub build provenance attestation](https://docs.github.com/en/actions/concepts/security/artifact-attestations)
-   for both archives. The attestation is signed through Sigstore and binds
+   for all twelve archives. The attestation is signed through Sigstore and binds
    the archive digest to the repository, the `release.yml` workflow on
    `refs/heads/main`, the candidate commit and the run.
-2. Staging downloads the exact source artifact ID selected by the Full gate.
+2. Staging downloads the exact qualified bundle ID selected by the Full gate.
    The shared publisher verifies the signed annotated tag and identifies the
    release by its numeric ID. Staging uploads missing assets to that draft,
-   reads all three files back by asset ID and compares their bytes with Full.
+   reads all thirteen files back by asset ID and compares their bytes with Full.
 3. On a fresh runner with read-only permissions, the consumer job checks the
    downloaded archive against the candidate Git tree, then builds and runs
    the static and shared package consumers from the extracted source. It
@@ -123,7 +129,7 @@ commit cannot supply them.
 
 ## Verify a downloaded release
 
-After publication, download both archives and `SHA256SUMS` from the GitHub Release into an empty
+After publication, download all twelve archives and `SHA256SUMS` from the GitHub Release into an empty
 directory. The following Bash commands need only `sha256sum`, `gzip`, Git,
 GnuPG and `curl`. On macOS, use `shasum -a 256 --check SHA256SUMS`. Run
 this and the later blocks in one Bash session.
@@ -177,8 +183,7 @@ cmp <(gzip -dc "$standalone") <(gzip -dc "rebuilt/$standalone")
 ```
 
 With the [GitHub CLI](https://cli.github.com/), you can also check the
-provenance attestation. Repeat the command with `"$standalone"` for the
-second archive. This step is optional.
+provenance attestation. Repeat the command for each tarball and ZIP. This step is optional.
 
 ```bash
 gh attestation verify "$archive" --repo OpenTLV/opentlv \

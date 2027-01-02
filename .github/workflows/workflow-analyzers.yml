@@ -33,6 +33,7 @@ jobs:
             bash .github/scripts/install-ubuntu-packages.sh python3-jsonschema
           fi
           /usr/bin/python3 -B -m unittest discover -s tests -p test_native_package_contract.py
+          /usr/bin/python3 -B -m unittest discover -s tests -p test_native_release.py
       - name: Check workflow syntax and expressions
         shell: bash
         run: |

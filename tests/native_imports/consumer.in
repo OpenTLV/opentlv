@@ -1,0 +1,65 @@
+/* SPDX-License-Identifier: MIT */
+#if defined(__linux__) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE
+#endif
+#include <stdio.h>
+#if defined(_WIN32)
+#include <windows.h>
+#include <tlhelp32.h>
+#elif defined(__APPLE__)
+#include <mach-o/dyld.h>
+#else
+#include <link.h>
+#include <gnu/libc-version.h>
+#endif
+
+int smoke_write(void);
+int smoke_ber(void);
+int smoke_document(void);
+
+#if defined(__linux__)
+static int report_image(struct dl_phdr_info *image, size_t size, void *context)
+{
+    (void)size;
+    (void)context;
+    if (*image->dlpi_name) {
+        printf("image %s\n", image->dlpi_name);
+    }
+    return 0;
+}
+#endif
+
+int main(void)
+{
+    if (smoke_write() || smoke_ber() || smoke_document()) {
+        return 1;
+    }
+    printf("pointer-bits %u\n", (unsigned)(sizeof(void *) * 8));
+#if defined(_WIN32)
+    HANDLE modules = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, GetCurrentProcessId());
+    MODULEENTRY32W entry = {0};
+    entry.dwSize = sizeof(entry);
+    if (modules == INVALID_HANDLE_VALUE || !Module32FirstW(modules, &entry)) {
+        return 1;
+    }
+    do {
+        char path[MAX_PATH * 4];
+        if (!WideCharToMultiByte(CP_UTF8, 0, entry.szExePath, -1, path, sizeof(path), NULL, NULL)) {
+            CloseHandle(modules);
+            return 1;
+        }
+        printf("image %s\n", path);
+    } while (Module32NextW(modules, &entry));
+    DWORD error = GetLastError();
+    CloseHandle(modules);
+    return error != ERROR_NO_MORE_FILES;
+#elif defined(__APPLE__)
+    for (uint32_t i = 0; i < _dyld_image_count(); ++i) {
+        printf("image %s\n", _dyld_get_image_name(i));
+    }
+#else
+    printf("glibc %s\n", gnu_get_libc_version());
+    return dl_iterate_phdr(report_image, NULL);
+#endif
+    return 0;
+}

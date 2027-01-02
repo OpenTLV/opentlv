@@ -219,7 +219,8 @@ the comparison. Review timing changes alongside the raw measurements.
 | Artifact | What to check |
 | --- | --- |
 | `fixed-tlv-full-evidence` | `full-evidence.json` records `success`, the candidate SHA, trigger, ref, run ID and attempt, the archive version, each job leg with its CMake presets and conclusion, and the ID, size and digest of the newest copy of every artifact below. IDs of earlier copies left by a re-run are listed as superseded. |
-| `fixed-tlv-source` | Extract both release tarballs and `SHA256SUMS` from the Actions ZIP. Check both versions, embedded commits and SHA-256 digests using `scripts/release_assets.py verify`. See the [release artifact guide](release-artifacts.md#verify-the-archive). |
+| `fixed-tlv-source` | Extract both release tarballs and `SHA256SUMS` from the Actions ZIP. Check both versions, embedded commits and SHA-256 digests using `scripts/release_assets.py verify-source`. See the [release artifact guide](release-artifacts.md#verify-the-archive). |
+| `qualified-release-<attempt>` | Twelve archives and `SHA256SUMS`. Compare the ten native digests with the five `qualification-<target>/results.json` reports retained in Full evidence. Verify the complete bundle with `scripts/release_assets.py verify`. |
 | `ctest-reports` | GCC Debug and Release, Clang Release and Clang Debug ASan/UBSan results. Check the sanitizer flags for the production C sources and C++ callers in `sanitizers/compile_commands.json`. In Full CI, `Release/passed-cases.txt` and `Release-repeat/passed-cases.txt` agree. |
 | `ctest-reports-x86`, `ctest-reports-x64` | MSVC Win32 Release and x64 Debug results, including the ABI and native-size cases. In each Full CI artifact, `passed-cases.txt` and `repeat/passed-cases.txt` agree. |
 | `coverage-reports` | Both GCC/gcov reports agree and meet the [production coverage gates](coverage.md). |

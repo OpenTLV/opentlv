@@ -28,7 +28,7 @@ jobs:
       - name: Install, relocate and consume the merged library from its source archive
         run: |
           python3 -B tests/check_release_artifact.py "$RUNNER_TEMP/distribution" --ref "$GITHUB_SHA" --package-presets linux-static linux-shared
-          python3 -B scripts/release_assets.py verify --dir "$RUNNER_TEMP/distribution" --sha "$GITHUB_SHA"
+          python3 -B scripts/release_assets.py verify-source --dir "$RUNNER_TEMP/distribution" --sha "$GITHUB_SHA"
 
   workflow-analyzers:
     # The PR workflow calls the same analyzers with the offline audit.
