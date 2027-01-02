@@ -17,6 +17,7 @@ and this project adheres to Semantic Versioning.
 
 ### Added
 
+- Defined the [v0.4.0 native package contract](docs/native-packages.md) for ten archives, with a versioned build manifest, inventory verification and platform qualification requirements. (#283)
 - Added a reproducible full amalgamation archive with standalone C99 and C++17 examples, release checksums and an optional CMake install component. [Build and install instructions](docs/amalgamation.md) (#274)
 - Added [standalone consumer checks and footprint measurements](docs/amalgamation-validation.md) for Core, BER and full static linking, including separate section collection and LTO profiles. (#273)
 - Generate `opentlv.hpp` for the selected modules and link C++17 callers to one compiled copy of `opentlv.c`. [Standalone C++17 instructions](docs/architecture.md#compile-a-standalone-c17-application) (#272)
