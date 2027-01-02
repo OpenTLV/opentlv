@@ -10,6 +10,7 @@ def qualification_results(windows_package):
         "classify": {"result": "success", "outputs": {"mode": "native"}},
         "fixed-tlv": {"result": "success"},
         "linux-coverage": {"result": "success"},
+        "macos-package": {"result": "success"},
         "linux-package": {"result": "success"},
         "linux-fuzz": {"result": "success"},
         "callgrind": {"result": "success"},

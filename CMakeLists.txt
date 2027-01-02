@@ -57,7 +57,9 @@ include(cmake/amalgamation.cmake)
 opentlv_add_amalgamation()
 
 # Resolve shared module dependencies beside the installed libraries.
-if(BUILD_SHARED_LIBS AND UNIX AND NOT APPLE)
+if(BUILD_SHARED_LIBS AND APPLE)
+    set_target_properties(${opentlv_module_targets} PROPERTIES INSTALL_NAME_DIR "@rpath" INSTALL_RPATH "@loader_path")
+elseif(BUILD_SHARED_LIBS AND UNIX)
     set_target_properties(opentlv_ber opentlv_io opentlv_format_io opentlv_document PROPERTIES INSTALL_RPATH "$ORIGIN")
 endif()
 

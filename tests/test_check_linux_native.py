@@ -12,7 +12,7 @@ from check_linux_native import check_headers, required_glibc
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from native_package_contract import inventory
-from package_linux import write_archive
+from native_package_build import write_tar_archive
 
 
 class LinuxNativeChecks(unittest.TestCase):
@@ -57,7 +57,7 @@ Version needs section '.gnu.version_r' contains 1 entry:
                 os.utime(binary, (attempt, attempt))
                 (lib / "libopentlv_core.so").symlink_to(binary.name)
                 archive = prefix.parent / "candidate.tar.gz"
-                write_archive(prefix, archive, {})
+                write_tar_archive(prefix, archive, {})
                 manifest, files = inventory(archive, "candidate")
                 self.assertEqual(manifest["files"], files)
                 self.assertEqual(files["lib/libopentlv_core.so"]["target"], binary.name)

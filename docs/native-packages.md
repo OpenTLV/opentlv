@@ -2,8 +2,8 @@
 
 This specification fixes the inputs and acceptance checks for ten Release
 archives of the modular library. The Windows and Linux builders each produce
-and check four candidate archives. macOS packaging and release-wide
-qualification are pending. Use headers, libraries and CMake metadata
+and check four candidate archives. The macOS builder produces two for Apple
+Silicon. Release-wide qualification is pending. Use headers, libraries and CMake metadata
 from the same archive. Rebuild consumers when changing pre-1.0 releases. Each
 release qualifies its own ABI.
 
@@ -109,6 +109,34 @@ the two builds. The highest required symbol versions for both linkages were
 `GLIBC_2.14` on x64 and `GLIBC_2.17` on ARM64. Both x64 probes passed under
 glibc 2.28. The static probe loaded zero OpenTLV shared objects and the shared
 probe loaded all five from the relocated prefix.
+
+## Build the macOS archives
+
+On Apple Silicon, select Xcode 16.4 (build 16F6), which supplies Apple Clang
+and the macOS 15.5 SDK. Use Git, CMake 3.17+, Ninja and Python 3.8+ with
+`jsonschema` 4.x. Run from the repository root.
+
+```sh
+export DEVELOPER_DIR=/Applications/Xcode_16.4.app/Contents/Developer
+python3 -B scripts/package_macos.py --source-sha "$(git rev-parse --verify HEAD)" \
+  --output-dir build/native-macos
+```
+
+The [builder](../scripts/package_macos.py) targets arm64 and sets the minimum
+deployment version to macOS 11.0. Each manifest identifies the source commit,
+Apple Clang version, SDK, target and ABI flags. For reproducibility, keep
+Xcode, CMake, Ninja, Python and zlib fixed. The builder sets `ZERO_AR_DATE`
+for archive members and uses normalized tar and gzip metadata. It builds twice
+in separate directories and compares the complete compressed archives.
+
+The [Mach-O checks](../tests/check_macos_native.py) inspect the architecture
+and minimum OS of every archive object and dylib and compare external symbols
+to the five module API inventories. Each dylib uses an `@rpath` install name
+and `@loader_path` for sibling lookup. After the producer trees are removed,
+the builder checks all five relocated CMake imports and runs the packaged C99
+BER and C++17 Document examples. Their dyld traces identify the loaded module
+paths. Native CI retains both tarballs in `opentlv-native-macos-arm64`.
+Execution on the macOS 11 deployment floor belongs to qualification in #287.
 
 ## Installed files and target interfaces
 

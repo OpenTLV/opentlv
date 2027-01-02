@@ -2,18 +2,16 @@
 
 import argparse
 from functools import partial
-import gzip
 import json
 import os
 from pathlib import Path
 import platform
 import re
 import subprocess
-import tarfile
 import zlib
 
 import native_package_contract as contract
-from native_package_build import manifest_members, package_pair, stage_public_files
+from native_package_build import package_pair, stage_public_files, write_tar_archive
 from check_linux_native import inspect, LOADERS
 from check_symbols import tool_output
 
@@ -74,25 +72,6 @@ def link_probe(prefix, build, toolchain, linkage):
     return build / "probe"
 
 
-def write_archive(prefix, archive, manifest):
-    members = manifest_members(prefix, manifest)
-    root = archive.name[:-len(".tar.gz")]
-    with archive.open("wb") as raw, gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as compressed:
-        with tarfile.open(fileobj=compressed, mode="w", format=tarfile.GNU_FORMAT) as tar:
-            for path in members:
-                entry = tarfile.TarInfo(root + "/" + path.relative_to(prefix).as_posix())
-                if path.is_symlink():
-                    entry.type = tarfile.SYMTYPE
-                    entry.linkname = os.readlink(path)
-                    entry.mode = 0o777
-                    tar.addfile(entry)
-                else:
-                    entry.mode = 0o644
-                    entry.size = path.stat().st_size
-                    with path.open("rb") as stream:
-                        tar.addfile(entry, stream)
-
-
 def build_archive(work, source, archive, revision, toolchain, linkage):
     build = work / "build"
     prefix = work / "stage"
@@ -115,7 +94,7 @@ def build_archive(work, source, archive, revision, toolchain, linkage):
                     abi=dict(configuration="Release", c_standard=99, c_extensions=False, cxx_interface=17,
                              c_flags=toolchain.c_flags + (["-fPIC", "-fvisibility=hidden"] if shared else []),
                              link_flags=link_flags))
-    write_archive(prefix, archive, manifest)
+    write_tar_archive(prefix, archive, manifest)
 
 
 def check_relocated(prefix, work, toolchain, linkage):

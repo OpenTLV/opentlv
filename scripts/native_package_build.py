@@ -1,6 +1,7 @@
 """Common staging, reproducibility and relocation checks for native packages."""
 
 import filecmp
+import gzip
 import hashlib
 import json
 import os
@@ -9,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 
 import native_package_contract as contract
@@ -77,6 +79,25 @@ def manifest_members(prefix, manifest):
     path = prefix / contract.MANIFEST
     path.write_bytes((json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8"))
     return sorted([*paths, path], key=lambda p: p.relative_to(prefix).as_posix())
+
+
+def write_tar_archive(prefix, archive, manifest):
+    members = manifest_members(prefix, manifest)
+    root = archive.name[:-len(".tar.gz")]
+    with archive.open("wb") as raw, gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as compressed:
+        with tarfile.open(fileobj=compressed, mode="w", format=tarfile.GNU_FORMAT) as tar:
+            for path in members:
+                entry = tarfile.TarInfo(root + "/" + path.relative_to(prefix).as_posix())
+                if path.is_symlink():
+                    entry.type = tarfile.SYMTYPE
+                    entry.linkname = os.readlink(path)
+                    entry.mode = 0o777
+                    tar.addfile(entry)
+                else:
+                    entry.mode = 0o644
+                    entry.size = path.stat().st_size
+                    with path.open("rb") as stream:
+                        tar.addfile(entry, stream)
 
 
 def package_pair(system, arch, revision, output, build_archive, check_relocated):
